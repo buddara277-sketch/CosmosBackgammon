@@ -443,13 +443,6 @@ class MainActivity : Activity() {
             // Вся боковая полоса, а не только узкая внутренняя часть желоба, принимает касание.
             leftOffHitArea = RectF(outer.left, inner.top, inner.left + dp(4), inner.bottom)
             rightOffHitArea = RectF(inner.right - dp(4), inner.top, outer.right, inner.bottom)
-            val whiteInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.WHITE) 1 else 0
-            val blackInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.BLACK) 1 else 0
-            val canBearOffSelected = selected >= 0 && game.legalMovePath(selected, -1).isNotEmpty()
-            // Дом белых расположен справа, дом чёрных — слева: каждый снимает
-            // шашки в ближайший к своему домашнему сектору желоб.
-            drawOffTray(canvas, leftGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
-            drawOffTray(canvas, rightGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
             p.color = 0x5530140B
             canvas.drawRoundRect(RectF(inner.left + 3f, inner.top + 3f, inner.right - 3f, inner.bottom - 3f), 7f, 7f, p)
             barWidth = max(dp(48).toFloat(), w * 0.075f)
@@ -460,6 +453,15 @@ class MainActivity : Activity() {
             topEdge = inner.top + 8f
             bottomEdge = inner.bottom - 8f
             middle = inner.centerY()
+
+            // Сначала рассчитана геометрия пунктов: drawOffTray использует pointWidth
+            // для того же радиуса фишки, что и игровое поле.
+            val whiteInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.WHITE) 1 else 0
+            val blackInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.BLACK) 1 else 0
+            val canBearOffSelected = selected >= 0 && game.legalMovePath(selected, -1).isNotEmpty()
+            // Дом белых расположен справа, дом чёрных — слева.
+            drawOffTray(canvas, leftGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
+            drawOffTray(canvas, rightGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
             for (col in 0..11) {
                 val x = if (col < 6) leftStart + col * pointWidth else rightStart + (col - 6) * pointWidth
                 val topIndex = 11 - col
