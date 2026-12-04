@@ -1,126 +1,356 @@
 package ru.cosmosa27.backgammon
 
 import android.app.Activity
-import android.os.Bundle
+import android.app.AlertDialog
+import android.content.pm.ActivityInfo
 import android.graphics.*
-import android.view.*
+import android.media.SoundPool
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.widget.*
-import android.media.ToneGenerator
-import android.media.AudioManager
+import kotlin.math.max
+import kotlin.math.min
 
 class MainActivity : Activity() {
-    private val game=GameEngine()
-    private lateinit var board:BoardView
-    private lateinit var status:TextView
-    private lateinit var stats:TextView
-    private val tone by lazy { ToneGenerator(AudioManager.STREAM_MUSIC,65) }
-    private var wins=0
-    private var losses=0
-    private var recorded=false
+    private val game = GameEngine()
+    private lateinit var root: LinearLayout
+    private var wins = 0
+    private var losses = 0
+    private var selected = -1
+    private var matchRecorded = false
+    private var soundPool: SoundPool? = null
+    private var diceSound = 0
+    private var moveSound = 0
+    private var endSound = 0
 
-    override fun onCreate(savedInstanceState:Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs=getSharedPreferences("history",MODE_PRIVATE)
-        wins=prefs.getInt("wins",0);losses=prefs.getInt("losses",0)
-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(14,12,14,10);setBackgroundColor(Color.rgb(36,23,15)) }
-        val title=TextView(this).apply { text="COSMOS  •  ДЛИННЫЕ НАРДЫ";textSize=21f;setTextColor(0xFFEFD3A4.toInt());gravity=Gravity.CENTER;setPadding(4,8,4,12);typeface=Typeface.SERIF }
-        status=TextView(this).apply { text=game.lastMessage;textSize=16f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(4,8,4,8) }
-        board=BoardView()
-        val levelRow=LinearLayout(this).apply { gravity=Gravity.CENTER }
-        levelRow.addView(TextView(this).apply { text="Сложность бота";setTextColor(0xFFEED8B4.toInt()) })
-        val levels=Spinner(this).apply {
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("1 • Новичок","2 • Лёгкий","3 • Средний","4 • Сильный","5 • Мастер"))
-            setSelection(2)
-            onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent:AdapterView<*>?) {}
-                override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) { game.difficulty=position+1 }
-            }
-        }
-        levelRow.addView(levels)
-        val buttons=LinearLayout(this).apply { gravity=Gravity.CENTER }
-        fun addButton(label:String,action:()->Unit) {
-            buttons.addView(Button(this).apply { text=label;setOnClickListener { action() } },LinearLayout.LayoutParams(0,52,1f))
-        }
-        addButton("🎲 Бросить") { rollDice() }
-        addButton("↻ Новая игра") { game.reset();recorded=false;board.invalidate();refresh() }
-        addButton("История") { showHistory() }
-        stats=TextView(this).apply { gravity=Gravity.CENTER;setTextColor(0xFFEED8B4.toInt());textSize=13f }
-        root.addView(title);root.addView(status);root.addView(board,LinearLayout.LayoutParams(-1,0,1f));root.addView(levelRow);root.addView(buttons);root.addView(stats)
-        setContentView(root);refresh()
-    }
-    private fun rollDice() {
-        if(!game.whiteTurn || game.gameOver || game.dice.isNotEmpty()) return
-        game.roll();tone.startTone(ToneGenerator.TONE_PROP_BEEP,180)
-        board.invalidate();refresh()
-        if(!game.whiteTurn && !game.gameOver) board.postDelayed({game.botTurn();finishIfNeeded();board.invalidate();refresh()},650)
-    }
-    private fun finishIfNeeded() {
-        if(game.gameOver && !recorded) {
-            recorded=true
-            if(game.lastMessage.startsWith("Победа")) wins++ else losses++
-            getSharedPreferences("history",MODE_PRIVATE).edit().putInt("wins",wins).putInt("losses",losses).apply()
-            tone.startTone(ToneGenerator.TONE_PROP_ACK,450)
-        }
-    }
-    private fun refresh() {
-        status.text=game.lastMessage+(if(game.dice.isNotEmpty()) "   🎲 "+game.dice.joinToString(" · ") else "")
-        stats.text="Победы: $wins    Поражения: $losses    Побед: "+if(wins+losses==0) "—" else "${wins*100/(wins+losses)}%"
-    }
-    private fun showHistory() {
-        val rate=if(wins+losses==0) "—" else "${wins*100/(wins+losses)}%"
-        android.app.AlertDialog.Builder(this).setTitle("История партий")
-            .setMessage("Побед: $wins\nПоражений: $losses\nВсего: ${wins+losses}\nПроцент побед: $rate")
-            .setPositiveButton("Закрыть",null).show()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        val prefs = getSharedPreferences("history", MODE_PRIVATE)
+        wins = prefs.getInt("wins", 0)
+        losses = prefs.getInt("losses", 0)
+        soundPool = SoundPool.Builder().setMaxStreams(3).build()
+        diceSound = soundPool!!.load(this, android.provider.Settings.System.DEFAULT_NOTIFICATION_URI, 1)
+        moveSound = soundPool!!.load(this, android.provider.Settings.System.DEFAULT_NOTIFICATION_URI, 1)
+        endSound = soundPool!!.load(this, android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI, 1)
+        showMenu()
     }
 
-    inner class BoardView:View(this) {
-        private val paint=Paint(3)
-        private var selected=-1
-        override fun onDraw(c:Canvas) {
-            super.onDraw(c)
-            val w=width.toFloat();val h=height.toFloat();val mid=h/2
-            c.drawColor(Color.rgb(57,32,20))
-            paint.color=Color.rgb(185,129,73);c.drawRoundRect(RectF(5f,5f,w-5,h-5),18f,18f,paint)
-            paint.color=Color.rgb(72,40,25);c.drawRoundRect(RectF(17f,17f,w-17,h-17),9f,9f,paint)
-            val cw=(w-48f)/12f
-            for(i in 0..11) {
-                val x=24f+i*cw
-                val path=Path()
-                path.moveTo(x,24f);path.lineTo(x+cw-2,24f);path.lineTo(x+(cw-2)/2,mid-35);path.close()
-                paint.color=if(i%2==0) Color.rgb(112,53,34) else Color.rgb(231,197,143);c.drawPath(path,paint)
-                val lower=Path();lower.moveTo(x, h-24);lower.lineTo(x+cw-2,h-24);lower.lineTo(x+(cw-2)/2,mid+35);lower.close()
-                paint.color=if(i%2==0) Color.rgb(231,197,143) else Color.rgb(112,53,34);c.drawPath(lower,paint)
-                drawCheckers(c,11-i,x,mid-42,true,cw)
-                drawCheckers(c,12+i,x,mid+42,false,cw)
-            }
-            paint.color=0xFFE7C28A.toInt();paint.textSize=16f;paint.typeface=Typeface.DEFAULT_BOLD
-            c.drawText("COSMOS",w/2-34,mid+5,paint)
-            if(game.dice.isNotEmpty()) { paint.color=Color.WHITE;paint.textSize=17f;c.drawText(game.dice.joinToString("  •  "),w/2-25,mid+27,paint) }
+    private fun makeRoot() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(22, 10, 22, 10)
+        setBackgroundColor(Color.rgb(35, 20, 14))
+    }
+
+    private fun label(text: String, size: Float, color: Int = 0xFFF2D7AC.toInt()) =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("serif", Typeface.BOLD)
+            setPadding(8, 4, 8, 4)
         }
-        private fun drawCheckers(c:Canvas,index:Int,x:Float,edge:Float,top:Boolean,cw:Float) {
-            val n=kotlin.math.abs(game.points[index]);if(n==0)return
-            val r=(cw/2.7f).coerceAtLeast(7f)
-            for(k in 0 until minOf(n,7)) {
-                val cy=if(top) edge+r+k*r*1.65f else edge-r-k*r*1.65f
-                paint.color=if(game.points[index]>0) 0xFFF4E6C9.toInt() else 0xFF211C19.toInt()
-                c.drawCircle(x+cw/2,cy,r,paint)
-                paint.color=0xFFC69A61.toInt();paint.style=Paint.Style.STROKE;paint.strokeWidth=2f;c.drawCircle(x+cw/2,cy,r,paint);paint.style=Paint.Style.FILL
+
+    private fun actionButton(text: String, action: () -> Unit) =
+        Button(this).apply {
+            this.text = text
+            textSize = 16f
+            setOnClickListener { action() }
+        }
+
+    private fun showMenu() {
+        root = makeRoot()
+        root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(label("COSMOS  •  КЛАССИЧЕСКАЯ ИГРА", 17f, 0xFFD4A66B.toInt()))
+        root.addView(label("Сложность соперника", 16f))
+        val levels = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер"))
+            setSelection((game.difficulty - 1).coerceIn(0, 4))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    game.difficulty = position + 1
+                }
             }
         }
-        override fun onTouchEvent(e:MotionEvent):Boolean {
-            if(e.action!=MotionEvent.ACTION_UP || !game.whiteTurn || game.dice.isEmpty()) return true
-            val cw=(width-48f)/12f;val col=((e.x-24f)/cw).toInt().coerceIn(0,11)
-            val idx=if(e.y<height/2) 11-col else 12+col
-            if(selected<0) { if(game.points[idx]>0) selected=idx }
-            else {
-                if(idx==selected) selected=-1
-                else if(game.move(selected,idx)) {
-                    tone.startTone(ToneGenerator.TONE_PROP_CLICK,90)
-                    selected=-1;finishIfNeeded()
-                    if(!game.whiteTurn && !game.gameOver) postDelayed({game.botTurn();finishIfNeeded();invalidate();refresh()},650)
-                } else if(game.points[idx]>0) selected=idx
+        root.addView(levels, LinearLayout.LayoutParams(300, 52))
+        root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(300, 56))
+        root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(300, 52))
+        root.addView(label("Белые шашки • деревянная доска • игра офлайн", 13f, 0xFFC9AE8B.toInt()))
+        setContentView(root)
+    }
+
+    private fun startGame() {
+        game.reset()
+        selected = -1
+        matchRecorded = false
+        showGame()
+        game.openingRoll()
+        playDice()
+        refreshBoard()
+        if (!game.whiteTurn && !game.gameOver) runBotTurn()
+    }
+
+    private fun showGame() {
+        root = makeRoot()
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(actionButton("← НАЗАД") { confirmExit() }, LinearLayout.LayoutParams(145, 46))
+        val status = label(game.lastMessage, 16f)
+        status.tag = "gameStatus"
+        top.addView(status, LinearLayout.LayoutParams(0, 46, 1f))
+        top.addView(actionButton("НОВАЯ ПАРТИЯ") {
+            AlertDialog.Builder(this).setTitle("Начать заново?")
+                .setMessage("Текущая партия будет засчитана как поражение.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Начать") { _, _ -> recordLoss(); startGame() }.show()
+        }, LinearLayout.LayoutParams(165, 46))
+        root.addView(top)
+        val hint = label("Первый бросок определяет, кто начинает. Кубики — в центре доски.", 13f, 0xFFE0C49B.toInt())
+        hint.tag = "gameHint"
+        root.addView(hint)
+        val board = BoardView()
+        board.tag = "board"
+        root.addView(board, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun refreshBoard() {
+        root.findViewWithTag<View>("board")?.invalidate()
+        root.findViewWithTag<TextView>("gameStatus")?.text =
+            game.lastMessage + if (game.dice.isNotEmpty()) "   •   " + game.dice.joinToString("  ") else ""
+        root.findViewWithTag<TextView>("gameHint")?.text = when {
+            game.gameOver -> game.lastMessage
+            !game.whiteTurn -> "Ход бота…"
+            game.dice.isEmpty() -> "Нажмите на доску, чтобы бросить кубики"
+            selected >= 0 -> "Выберите подсвеченный пункт для хода"
+            else -> "Ваш ход: выберите белую шашку"
+        }
+    }
+
+    private fun playDice() { soundPool?.play(diceSound, 0.9f, 0.9f, 1, 0, 1f) }
+    private fun playMove() { soundPool?.play(moveSound, 0.65f, 0.65f, 1, 0, 1f) }
+
+    private fun rollForPlayer() {
+        if (!game.whiteTurn || game.gameOver || game.dice.isNotEmpty()) return
+        game.roll()
+        playDice()
+        refreshBoard()
+        if (!game.whiteTurn && !game.gameOver) runBotTurn()
+    }
+
+    private fun runBotTurn() {
+        refreshBoard()
+        root.findViewWithTag<View>("board")?.postDelayed({
+            if (!game.gameOver && !game.whiteTurn) {
+                game.botTurn()
+                playDice()
+                playMove()
+                finishIfNeeded()
+                refreshBoard()
             }
-            invalidate();refresh();return true
+        }, 700)
+    }
+
+    private fun finishIfNeeded() {
+        if (!game.gameOver || matchRecorded) return
+        matchRecorded = true
+        if (game.lastMessage.startsWith("Победа")) wins++ else losses++
+        saveStats()
+        soundPool?.play(endSound, 1f, 1f, 1, 0, 1f)
+        AlertDialog.Builder(this)
+            .setTitle(if (game.lastMessage.startsWith("Победа")) "Победа!" else "Партия окончена")
+            .setMessage(game.lastMessage + "\n\nПобед: $wins   Поражений: $losses")
+            .setPositiveButton("В главное меню") { _, _ -> showMenu() }
+            .setNegativeButton("Ещё партию") { _, _ -> startGame() }
+            .setCancelable(false).show()
+    }
+
+    private fun recordLoss() {
+        if (matchRecorded || game.gameOver) return
+        matchRecorded = true
+        losses++
+        saveStats()
+    }
+
+    private fun saveStats() {
+        getSharedPreferences("history", MODE_PRIVATE).edit()
+            .putInt("wins", wins).putInt("losses", losses).apply()
+    }
+
+    private fun confirmExit() {
+        if (game.gameOver) { showMenu(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Покинуть партию?")
+            .setMessage("Если выйти сейчас, партия будет засчитана как поражение.")
+            .setNegativeButton("Продолжить игру", null)
+            .setPositiveButton("Сдаться и выйти") { _, _ -> recordLoss(); showMenu() }
+            .show()
+    }
+
+    private fun showStatistics() {
+        val total = wins + losses
+        val percent = if (total == 0) 0 else wins * 100 / total
+        AlertDialog.Builder(this).setTitle("Статистика игр")
+            .setMessage("Всего партий: $total\nПобеды: $wins\nПоражения: $losses\nПроцент побед: $percent%")
+            .setPositiveButton("Назад", null).show()
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onBackPressed() { confirmExit() }
+
+    override fun onDestroy() {
+        soundPool?.release()
+        soundPool = null
+        super.onDestroy()
+    }
+
+    inner class BoardView : View(this) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var pointWidth = 0f
+        private var leftStart = 0f
+        private var rightStart = 0f
+        private var topEdge = 0f
+        private var bottomEdge = 0f
+        private var middle = 0f
+        private var barWidth = 0f
+        private var legalTargets = emptySet<Int>()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            canvas.drawColor(0xFF23140E.toInt())
+            val outer = RectF(8f, 5f, w - 8f, h - 5f)
+            p.color = 0xFFB77B42.toInt()
+            canvas.drawRoundRect(outer, 18f, 18f, p)
+            val inner = RectF(20f, 16f, w - 20f, h - 16f)
+            p.color = 0xFF54301E.toInt()
+            canvas.drawRoundRect(inner, 9f, 9f, p)
+            barWidth = max(34f, w * 0.045f)
+            val halfWidth = (inner.width() - barWidth - 20f) / 2f
+            pointWidth = halfWidth / 6f
+            leftStart = inner.left + 10f
+            rightStart = inner.centerX() + barWidth / 2f
+            topEdge = inner.top + 8f
+            bottomEdge = inner.bottom - 8f
+            middle = inner.centerY()
+            for (col in 0..11) {
+                val x = if (col < 6) leftStart + col * pointWidth else rightStart + (col - 6) * pointWidth
+                val topIndex = 11 - col
+                val bottomIndex = 12 + col
+                drawPoint(canvas, x, topEdge, middle - 15f, col, topIndex, true)
+                drawPoint(canvas, x, middle + 15f, bottomEdge, col, bottomIndex, false)
+                drawStack(canvas, topIndex, x + pointWidth / 2f, topEdge, true)
+                drawStack(canvas, bottomIndex, x + pointWidth / 2f, bottomEdge, false)
+            }
+            p.color = 0xFF28170F.toInt()
+            canvas.drawRect(inner.centerX() - barWidth / 2f, inner.top, inner.centerX() + barWidth / 2f, inner.bottom, p)
+            drawDice(canvas, inner.centerX(), middle)
+            p.color = 0xFFE8C99A.toInt()
+            p.textSize = 12f
+            p.typeface = Typeface.create("serif", Typeface.BOLD)
+            canvas.drawText("БЕЛЫЕ", inner.left + 12f, inner.top + 14f, p)
+            canvas.drawText("ЧЁРНЫЕ", inner.left + 12f, inner.bottom - 4f, p)
+        }
+
+        private fun drawPoint(c: Canvas, x: Float, y1: Float, y2: Float, col: Int, index: Int, upper: Boolean) {
+            val path = Path()
+            path.moveTo(x + 2f, y1)
+            path.lineTo(x + pointWidth - 2f, y1)
+            path.lineTo(x + pointWidth / 2f, y2)
+            path.close()
+            p.color = if (col % 2 == 0) 0xFF9B4F32.toInt() else 0xFFE8C895.toInt()
+            c.drawPath(path, p)
+            if (index == selected || index in legalTargets) {
+                p.color = if (index == selected) 0x8879C7A1.toInt() else 0x88F6E27A.toInt()
+                c.drawCircle(x + pointWidth / 2f, if (upper) y1 + 8f else y1 - 8f, 10f, p)
+            }
+        }
+
+        private fun drawStack(c: Canvas, index: Int, cx: Float, edge: Float, upper: Boolean) {
+            val count = kotlin.math.abs(game.points[index])
+            if (count == 0) return
+            val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
+            val step = min(radius * 1.5f, (middle - topEdge - 22f) / 5.2f)
+            for (i in 0 until min(count, 5)) {
+                val cy = if (upper) edge + radius + i * step else edge - radius - i * step
+                p.color = if (game.points[index] > 0) 0xFFF7E9CD.toInt() else 0xFF201D1A.toInt()
+                c.drawCircle(cx, cy, radius, p)
+                p.color = 0xFFC89B62.toInt()
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2f
+                c.drawCircle(cx, cy, radius, p)
+                p.style = Paint.Style.FILL
+                if (i == 4 && count > 5) {
+                    p.color = if (game.points[index] > 0) Color.BLACK else Color.WHITE
+                    p.textSize = 12f
+                    c.drawText(count.toString(), cx - 5f, cy + 4f, p)
+                }
+            }
+        }
+
+        private fun drawDice(c: Canvas, cx: Float, cy: Float) {
+            val size = min(36f, height * 0.14f)
+            val shown = if (game.dice.isEmpty()) listOf(0, 0) else game.dice.take(2)
+            for (i in shown.indices) {
+                val x = cx + (i - 0.5f) * (size + 8f)
+                val rect = RectF(x - size / 2f, cy - size / 2f, x + size / 2f, cy + size / 2f)
+                p.color = 0xFFFFF3DC.toInt()
+                c.drawRoundRect(rect, 7f, 7f, p)
+                p.color = 0xFF5B3824.toInt()
+                p.textSize = size * 0.58f
+                p.typeface = Typeface.DEFAULT_BOLD
+                val value = if (shown[i] == 0) "•" else shown[i].toString()
+                c.drawText(value, x - p.measureText(value) / 2f, cy + size * 0.2f, p)
+            }
+            if (game.dice.isEmpty() && game.whiteTurn && !game.gameOver) {
+                p.color = 0xFFEFD3A4.toInt()
+                p.textSize = 10f
+                c.drawText("БРОСОК", cx - 22f, cy + size + 14f, p)
+            }
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.action != MotionEvent.ACTION_UP || game.gameOver || !game.whiteTurn) return true
+            if (game.dice.isEmpty()) {
+                rollForPlayer()
+                return true
+            }
+            val col = if (event.x < width / 2f - barWidth / 2f) {
+                ((event.x - leftStart) / pointWidth).toInt().coerceIn(0, 5)
+            } else if (event.x > width / 2f + barWidth / 2f) {
+                6 + ((event.x - rightStart) / pointWidth).toInt().coerceIn(0, 5)
+            } else return true
+            val index = if (event.y < height / 2f) 11 - col else 12 + col
+            if (selected < 0) {
+                if (game.points[index] > 0) {
+                    selected = index
+                    legalTargets = game.legalMoves().filter { it.from == index }.map { it.to }.toSet()
+                }
+            } else {
+                val move = game.legalMoves().firstOrNull { it.from == selected && it.to == index }
+                if (move != null && game.move(selected, index)) {
+                    selected = -1
+                    legalTargets = emptySet()
+                    playMove()
+                    finishIfNeeded()
+                    if (!game.whiteTurn && !game.gameOver) runBotTurn()
+                } else if (game.points[index] > 0) {
+                    selected = index
+                    legalTargets = game.legalMoves().filter { it.from == index }.map { it.to }.toSet()
+                } else {
+                    selected = -1
+                    legalTargets = emptySet()
+                }
+            }
+            invalidate()
+            refreshBoard()
+            return true
         }
     }
 }
