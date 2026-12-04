@@ -78,6 +78,7 @@ class MainActivity : Activity() {
         }
 
     private fun showMenu() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         gameSessionId++
         selected = -1
         root = makeRoot()
@@ -141,38 +142,21 @@ class MainActivity : Activity() {
 
     private fun showGame() {
         root = makeRoot()
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(actionButton("← НАЗАД") { confirmExit() }, LinearLayout.LayoutParams(dp(126), dp(44)))
-        val status = label(game.lastMessage, 14f)
-        status.tag = "gameStatus"
-        top.addView(status, LinearLayout.LayoutParams(0, dp(44), 1f))
-        top.addView(actionButton("НОВАЯ ПАРТИЯ") {
-            AlertDialog.Builder(this).setTitle("Начать заново?")
-                .setMessage("Текущая партия будет засчитана как поражение.")
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Начать") { _, _ -> recordLoss(); startGame() }.show()
-        }, LinearLayout.LayoutParams(dp(146), dp(44)))
-        root.addView(top, LinearLayout.LayoutParams(-1, dp(46)))
-        val hint = label("Первый бросок определяет, кто начинает. Кубики — в центре доски.", 12f, 0xFFE0C49B.toInt())
-        hint.tag = "gameHint"
-        root.addView(hint, LinearLayout.LayoutParams(-1, dp(28)))
+        root.setPadding(0, 0, 0, 0)
+        // Игровой режим без панелей: доска занимает всю высоту экрана.
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         val board = BoardView()
         board.tag = "board"
-        root.addView(board, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(board, LinearLayout.LayoutParams(-1, -1))
         setContentView(root)
     }
 
     private fun refreshBoard() {
         root.findViewWithTag<View>("board")?.invalidate()
-        root.findViewWithTag<TextView>("gameStatus")?.text = game.lastMessage
-        root.findViewWithTag<TextView>("gameHint")?.text = when {
-            game.gameOver -> game.lastMessage
-            !game.whiteTurn -> "Ход бота…"
-            game.awaitingOpeningRoll -> "Нажмите на кубики в центре доски — первый бросок определит очередность"
-            game.dice.isEmpty() -> "Кубики бросаются автоматически"
-            selected >= 0 -> "Нажмите на подсвеченную лунку для хода"
-            else -> "Ваш ход: выберите белую шашку"
-        }
     }
 
     private fun playDice() { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180) }
@@ -302,6 +286,7 @@ class MainActivity : Activity() {
         private var movingFrom: PointF? = null
         private var movingTo: PointF? = null
         private var movingSide = Side.WHITE
+        private var movingToIndex = -1
         private var movingProgress = 0f
         private var pointWidth = 0f
         private var leftStart = 0f
@@ -347,6 +332,7 @@ class MainActivity : Activity() {
             movingTo = if (move.to == -1) PointF(width / 2f, middle)
                 else pointCenter(move.to, kotlin.math.abs(game.points[move.to]))
             movingSide = side
+            movingToIndex = move.to
             movingProgress = 0f
             moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 360L
@@ -359,6 +345,7 @@ class MainActivity : Activity() {
                     override fun onAnimationEnd(animation: android.animation.Animator) {
                         movingFrom = null
                         movingTo = null
+                        movingToIndex = -1
                         movingProgress = 0f
                         invalidate()
                     }
@@ -474,18 +461,21 @@ class MainActivity : Activity() {
             val y = baseY - sin(t * PI).toFloat() * height * 0.075f
             val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
             val light = movingSide == Side.WHITE
-            p.setShadowLayer(9f, 2f, 6f, 0xCC000000.toInt())
-            p.color = if (light) 0xFFFFFFFF.toInt() else 0xFF6A6055.toInt()
-            c.drawCircle(x, y, radius, p)
+            p.setShadowLayer(9f, 2f, 7f, 0xDD000000.toInt())
+            p.shader = LinearGradient(x - radius, y - radius * 0.3f, x + radius, y + radius,
+                if (light) 0xFFE6D4B5.toInt() else 0xFF494038.toInt(),
+                if (light) 0xFF8B6947.toInt() else 0xFF050403.toInt(), Shader.TileMode.CLAMP)
+            c.drawOval(RectF(x - radius, y - radius * 0.45f, x + radius, y + radius), p)
             p.clearShadowLayer()
+            p.shader = null
             p.shader = LinearGradient(x - radius, y - radius, x + radius, y + radius,
-                if (light) 0xFFFFFFFF.toInt() else 0xFF68615A.toInt(),
-                if (light) 0xFFD8C5A5.toInt() else 0xFF080706.toInt(), Shader.TileMode.CLAMP)
+                if (light) 0xFFFFFFFF.toInt() else 0xFF777067.toInt(),
+                if (light) 0xFFD5C09B.toInt() else 0xFF090807.toInt(), Shader.TileMode.CLAMP)
             c.drawCircle(x, y, radius - 1f, p)
             p.shader = null
-            p.color = if (light) 0xFFB38D5B.toInt() else 0xFF8A765F.toInt()
+            p.color = if (light) 0xFF8E6B45.toInt() else 0xFFB09A7D.toInt()
             p.style = Paint.Style.STROKE
-            p.strokeWidth = 2f
+            p.strokeWidth = max(2f, radius * 0.11f)
             c.drawCircle(x, y, radius - 1f, p)
             p.style = Paint.Style.FILL
         }
@@ -533,32 +523,40 @@ class MainActivity : Activity() {
         }
 
         private fun drawStack(c: Canvas, index: Int, cx: Float, edge: Float, upper: Boolean) {
-            val count = kotlin.math.abs(game.points[index])
+            val boardCount = kotlin.math.abs(game.points[index])
+            val count = (boardCount - if (movingFrom != null && movingToIndex == index) 1 else 0).coerceAtLeast(0)
             if (count == 0) return
             val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
             val step = min(radius * 1.5f, (middle - topEdge - 22f) / 5.2f)
             for (i in 0 until min(count, 5)) {
                 val cy = if (upper) edge + radius + i * step else edge - radius - i * step
                 val light = game.points[index] > 0
-                // Мягкая тень и несколько слоёв создают вид толстой полированной фишки.
-                p.setShadowLayer(5f, 2f, 4f, 0x99000000.toInt())
-                p.color = if (light) 0xFFB9A17D.toInt() else 0xFF080706.toInt()
-                c.drawCircle(cx, cy + 2.5f, radius, p)
+                // Выраженная боковая стенка, нижняя фаска и полированная верхняя поверхность.
+                p.setShadowLayer(7f, 2f, 5f, 0xCC000000.toInt())
+                p.shader = LinearGradient(cx - radius, cy - radius * 0.4f, cx + radius, cy + radius,
+                    if (light) 0xFFE7D6B8.toInt() else 0xFF4A4036.toInt(),
+                    if (light) 0xFF8B6947.toInt() else 0xFF050403.toInt(), Shader.TileMode.CLAMP)
+                c.drawOval(RectF(cx - radius, cy - radius * 0.48f, cx + radius, cy + radius * 1.02f), p)
                 p.clearShadowLayer()
+                p.shader = null
                 p.shader = LinearGradient(cx - radius, cy - radius, cx + radius, cy + radius,
-                    if (light) 0xFFFFFFFF.toInt() else 0xFF5A5148.toInt(),
-                    if (light) 0xFFD8C5A5.toInt() else 0xFF100F0E.toInt(), Shader.TileMode.CLAMP)
+                    if (light) 0xFFFFFFFF.toInt() else 0xFF777067.toInt(),
+                    if (light) 0xFFD5C09B.toInt() else 0xFF090807.toInt(), Shader.TileMode.CLAMP)
                 c.drawCircle(cx, cy, radius - 1f, p)
                 p.shader = null
-                p.color = if (light) 0xFFB38D5B.toInt() else 0xFF8A765F.toInt()
+                p.color = if (light) 0xFF8E6B45.toInt() else 0xFFB09A7D.toInt()
                 p.style = Paint.Style.STROKE
-                p.strokeWidth = max(1.5f, radius * 0.07f)
+                p.strokeWidth = max(2f, radius * 0.11f)
                 c.drawCircle(cx, cy, radius - 1f, p)
+                p.color = if (light) 0xFFFFF8E8.toInt() else 0xFFB9B0A4.toInt()
+                p.strokeWidth = max(1f, radius * 0.035f)
+                c.drawArc(RectF(cx - radius * 0.78f, cy - radius * 0.78f, cx + radius * 0.78f, cy + radius * 0.78f),
+                    205f, 115f, false, p)
                 p.style = Paint.Style.FILL
-                p.color = if (light) 0x66FFFFFF else 0x668F8375
-                c.drawArc(RectF(cx - radius * 0.72f, cy - radius * 0.72f, cx + radius * 0.72f, cy + radius * 0.72f),
-                    205f, 125f, false, p.apply { style = Paint.Style.STROKE; strokeWidth = max(1f, radius * 0.08f) })
-                p.style = Paint.Style.FILL
+                p.shader = RadialGradient(cx - radius * 0.34f, cy - radius * 0.38f, radius * 1.15f,
+                    if (light) 0x66FFFFFF else 0x557F776D, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                c.drawCircle(cx, cy, radius - 2f, p)
+                p.shader = null
                 if (i == 4 && count > 5) {
                     p.color = if (game.points[index] > 0) Color.BLACK else Color.WHITE
                     p.textSize = 12f * resources.displayMetrics.density
@@ -630,7 +628,8 @@ class MainActivity : Activity() {
             if (selected >= 0 && -1 in legalTargets &&
                 kotlin.math.abs(event.x - width / 2f) < barWidth &&
                 kotlin.math.abs(event.y - height / 2f) < height * 0.18f) {
-                val move = game.legalMoves().firstOrNull { it.from == selected && it.to == -1 }
+                val path = game.legalMovePath(selected, -1)
+                val move = path.takeIf { it.isNotEmpty() }?.let { Move(selected, -1, it.sumOf { step -> step.die }) }
                 if (move != null && game.move(selected, -1)) {
                     (this@MainActivity.root.findViewWithTag<View>("board") as? BoardView)
                         ?.animateMove(move, Side.WHITE)
@@ -653,10 +652,11 @@ class MainActivity : Activity() {
             if (selected < 0) {
                 if (game.points[index] > 0) {
                     selected = index
-                    legalTargets = game.legalMoves().filter { it.from == index }.map { it.to }.toSet()
+                    legalTargets = game.legalDestinations(index).toSet()
                 }
             } else {
-                val move = game.legalMoves().firstOrNull { it.from == selected && it.to == index }
+                val path = game.legalMovePath(selected, index)
+                val move = path.takeIf { it.isNotEmpty() }?.let { Move(selected, index, it.sumOf { step -> step.die }) }
                 if (move != null && game.move(selected, index)) {
                     animateMove(move, Side.WHITE)
                     selected = -1
@@ -666,7 +666,7 @@ class MainActivity : Activity() {
                     if (!game.whiteTurn && !game.gameOver) runBotTurn()
                 } else if (game.points[index] > 0) {
                     selected = index
-                    legalTargets = game.legalMoves().filter { it.from == index }.map { it.to }.toSet()
+                    legalTargets = game.legalDestinations(index).toSet()
                 } else {
                     selected = -1
                     legalTargets = emptySet()
