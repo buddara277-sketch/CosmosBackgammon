@@ -249,30 +249,41 @@ class RulesTest {
         assertEquals(GameResultType.HOME_MARS, Rules.classifyResult(homeMars, Side.WHITE))
         assertEquals(GameResultType.COX, Rules.classifyResult(cox, Side.WHITE))
     }
-    @Test fun oversizedDieCanBearOffFromNextPointWhenNoFartherCheckerExists() {
+    @Test fun oversizedFiveAndOneBearOffFromPointsFourAndOne() {
+        // Белый дом: пункт 1 = progress 23, пункт 3 = 21, пункт 4 = 20.
+        // При костях 5 и 1 переброс с пункта 4 разрешён:
+        // шашки на пунктах 3 и 1 ближе к желобу и не мешают.
         val p = Position(List(24) { i -> when (i) {
-            19 -> 1 // пятый пункт дома: до выхода 5, выпало 6
+            20, 21, 23 -> 1
             12 -> -15
             else -> 0
         } })
-        val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 0)
+        val paths = Rules.legalMovePaths(p, Side.WHITE, listOf(5, 1), 0)
 
-        assertTrue("При отсутствии шашки на шестом пункте можно снять с пятого перебросом",
-            moves.any { it.from == 19 && it.to == -1 && it.die == 6 })
+        assertTrue("Обе кости должны снять шашки с пунктов 4 и 1",
+            paths.any { path ->
+                path.size == 2 &&
+                    path.all { it.to == -1 } &&
+                    path.map { it.from }.toSet() == setOf(20, 23) &&
+                    path.map { it.die }.toSet() == setOf(5, 1)
+            })
     }
 
-    @Test fun oversizedDieCannotSkipCheckerOnPointCloserToExit() {
+    @Test fun oversizedDieCannotSkipCheckerOnFartherPointFiveOrSix() {
+        // Пункт 5 (progress 19) нельзя снять перебросом 6,
+        // если шашка остаётся на более дальнем пункте 6 (progress 18).
+        // Шашки на пунктах 3 и 1 при этом не должны мешать выносу с 4.
         val p = Position(List(24) { i -> when (i) {
-            19, 20 -> 1
+            18, 19, 21, 23 -> 1
             12 -> -15
             else -> 0
         } })
         val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 0)
 
-        assertFalse("Нельзя снять с пятого, пока шашка стоит на более близком четвёртом пункте",
+        assertFalse("Нельзя перепрыгнуть шашку на пункте 6",
             moves.any { it.from == 19 && it.to == -1 })
-        assertTrue("Переброс снимает самую дальнюю занятую шашку",
-            moves.any { it.from == 20 && it.to == -1 })
+        assertTrue("С пункта 6 можно снять точным броском 6",
+            moves.any { it.from == 18 && it.to == -1 })
     }
 
 }
