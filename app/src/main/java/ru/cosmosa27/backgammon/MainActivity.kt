@@ -473,6 +473,7 @@ class MainActivity : Activity() {
                 if (light) 0xFFD5C09B.toInt() else 0xFF090807.toInt(), Shader.TileMode.CLAMP)
             c.drawCircle(x, y, radius - 1f, p)
             p.shader = null
+            drawCheckerTexture(c, x, y, radius, light)
             p.color = if (light) 0xFF8E6B45.toInt() else 0xFFB09A7D.toInt()
             p.style = Paint.Style.STROKE
             p.strokeWidth = max(2f, radius * 0.11f)
@@ -522,6 +523,29 @@ class MainActivity : Activity() {
             }
         }
 
+        private fun drawCheckerTexture(c: Canvas, cx: Float, cy: Float, radius: Float, light: Boolean) {
+            // Непрозрачная матовая фактура: тонкие прожилки и небольшие естественные точки.
+            p.style = Paint.Style.STROKE
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeWidth = max(0.8f, radius * 0.025f)
+            p.color = if (light) 0xFFB8A27F.toInt() else 0xFF302820.toInt()
+            for (i in 0..2) {
+                val offset = (i - 1) * radius * 0.28f
+                val grain = Path().apply {
+                    moveTo(cx - radius * 0.48f, cy + offset)
+                    quadTo(cx - radius * 0.06f, cy + offset - radius * 0.10f,
+                        cx + radius * 0.46f, cy + offset + radius * 0.035f)
+                }
+                c.drawPath(grain, p)
+            }
+            p.style = Paint.Style.FILL
+            p.color = if (light) 0xFFD9C8A8.toInt() else 0xFF40372E.toInt()
+            val dot = max(0.7f, radius * 0.025f)
+            c.drawCircle(cx - radius * 0.30f, cy + radius * 0.18f, dot, p)
+            c.drawCircle(cx + radius * 0.24f, cy - radius * 0.12f, dot * 0.8f, p)
+            c.drawCircle(cx + radius * 0.04f, cy + radius * 0.34f, dot * 0.65f, p)
+        }
+
         private fun drawStack(c: Canvas, index: Int, cx: Float, edge: Float, upper: Boolean) {
             val boardCount = kotlin.math.abs(game.points[index])
             val count = (boardCount - if (movingFrom != null && movingToIndex == index) 1 else 0).coerceAtLeast(0)
@@ -552,11 +576,8 @@ class MainActivity : Activity() {
                 p.strokeWidth = max(1f, radius * 0.035f)
                 c.drawArc(RectF(cx - radius * 0.78f, cy - radius * 0.78f, cx + radius * 0.78f, cy + radius * 0.78f),
                     205f, 115f, false, p)
-                p.style = Paint.Style.FILL
-                p.shader = RadialGradient(cx - radius * 0.34f, cy - radius * 0.38f, radius * 1.15f,
-                    if (light) 0x66FFFFFF else 0x557F776D, Color.TRANSPARENT, Shader.TileMode.CLAMP)
-                c.drawCircle(cx, cy, radius - 2f, p)
                 p.shader = null
+                drawCheckerTexture(c, cx, cy, radius, light)
                 if (i == 4 && count > 5) {
                     p.color = if (game.points[index] > 0) Color.BLACK else Color.WHITE
                     p.textSize = 12f * resources.displayMetrics.density
