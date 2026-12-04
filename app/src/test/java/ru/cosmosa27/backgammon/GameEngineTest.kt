@@ -22,7 +22,7 @@ class GameEngineTest {
         assertNotNull(move)
         assertNotEquals(before, engine.points.toList())
         if (!engine.whiteTurn) {
-            assertEquals("Only one checker move should be consumed", 1, engine.dice.size)
+            assertEquals("Only one checker move should be consumed", 1L, engine.dice.size.toLong())
         } else {
             assertTrue("The bot may finish its turn after its first move", engine.dice.isEmpty())
         }
