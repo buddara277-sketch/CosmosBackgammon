@@ -2,8 +2,12 @@ package ru.cosmosa27.backgammon
 
 enum class Side(val sign: Int) {
     WHITE(1), BLACK(-1);
+
+    // В длинных нардах обе стороны движутся по доске в одном направлении.
     val head: Int get() = if (this == WHITE) 0 else 12
     fun opponent(): Side = if (this == WHITE) BLACK else WHITE
+    fun progress(point: Int): Int = (point - head + 24) % 24
+    fun pointAt(progress: Int): Int = (head + progress) % 24
 }
 
 data class Move(val from: Int, val to: Int, val die: Int)
