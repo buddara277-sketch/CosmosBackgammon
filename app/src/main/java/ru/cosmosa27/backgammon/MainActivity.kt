@@ -88,15 +88,20 @@ class MainActivity : Activity() {
             adapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, options
             ) {
-                private fun row(position: Int, dropdown: Boolean): TextView =
-                    TextView(this@MainActivity).apply {
-                        text = getItem(position)
+                private fun row(position: Int, dropdown: Boolean): TextView {
+                    val value = getItem(position).orEmpty()
+                    return TextView(this@MainActivity).apply {
+                        text = value
                         textSize = 16f
                         gravity = Gravity.CENTER
                         setTextColor(0xFFFFE8C6.toInt())
-                        setPadding(dp(12), dp(9), dp(12), dp(9))
+                        setPadding(
+                            this@MainActivity.dp(12), this@MainActivity.dp(9),
+                            this@MainActivity.dp(12), this@MainActivity.dp(9)
+                        )
                         if (dropdown) setBackgroundColor(0xFF382217.toInt())
                     }
+                }
 
                 override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
                     row(position, false)
