@@ -85,12 +85,34 @@ class GameEngine {
     }
     private fun chooseBotMove(moves:List<Move>):Move {
         if(difficulty==1) return moves.random()
+        fun positionValue(board:IntArray):Double {
+            var pipProgress=0.0
+            var occupied=0
+            var homeCheckers=0
+            var madePoints=0
+            for(i in 0..23) {
+                val n=maxOf(0,-board[i])
+                if(n>0) {
+                    occupied++
+                    pipProgress += n*(12-i).toDouble()
+                    if(i in 0..5) homeCheckers += n
+                    if(n>=2) madePoints++
+                }
+            }
+            return when(difficulty) {
+                2 -> pipProgress
+                3 -> pipProgress + homeCheckers*1.8 + occupied*0.25
+                4 -> pipProgress + homeCheckers*2.8 + madePoints*1.4 + occupied*0.35
+                else -> pipProgress + homeCheckers*3.2 + madePoints*2.0 + occupied*0.5
+            }
+        }
         fun value(m:Move):Double {
-            val advance=if(m.to==-1) 100.0 else (m.from-m.to).toDouble()
-            val homeBonus=if(m.to>=0 && home(-1,m.to)) 1.5 else 0.0
-            val stackPenalty=if(m.to>=0) maxOf(0,-points[m.to])*0.12 else 0.0
-            val jitter=Random.nextDouble()*when(difficulty){2->3.0;3->1.5;4->0.7;else->0.2}
-            return advance+homeBonus-stackPenalty+jitter
+            val next=points.copyOf()
+            next[m.from]++
+            if(m.to>=0) next[m.to]--
+            val bearingOff=if(m.to==-1) 100.0 else 0.0
+            val noise=Random.nextDouble()*when(difficulty){2->3.0;3->1.2;4->0.35;else->0.08}
+            return positionValue(next)+bearingOff+noise
         }
         return moves.maxBy { value(it) }
     }
