@@ -90,18 +90,32 @@ class GameEngine(
             .firstOrNull { path -> path.firstOrNull()?.from == from && path.lastOrNull()?.to == to }
             .orEmpty()
 
-    fun legalDestinations(from: Int): List<Int> =
-        Rules.legalMovePaths(position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead)
+    fun legalDestinations(from: Int): List<Int> {
+        val atomic = legalMoves().filter { it.from == from }.map { it.to }
+        val combined = Rules.legalMovePaths(position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead)
             .filter { it.firstOrNull()?.from == from }
             .mapNotNull { it.lastOrNull()?.to }
-            .distinct()
+        return (atomic + combined).distinct()
+    }
 
-    /** Одно касание перемещает шашку на конечный пункт всего выбранного маршрута. */
+    /** Обычный ход одной костью — используется ботом и пошаговыми сценариями. */
     fun move(from: Int, to: Int): Boolean {
+        if (gameOver) return false
+        val step = legalMoves().firstOrNull { it.from == from && it.to == to } ?: return false
+        apply(step)
+        return completeMoveIfNeeded()
+    }
+
+    /** Одно касание перемещает шашку на конечный пункт маршрута обеих костей. */
+    fun moveTo(from: Int, to: Int): Boolean {
         if (gameOver) return false
         val path = legalMovePath(from, to)
         if (path.isEmpty()) return false
         for (step in path) apply(step)
+        return completeMoveIfNeeded()
+    }
+
+    private fun completeMoveIfNeeded(): Boolean {
         val side = if (whiteTurn) Side.WHITE else Side.BLACK
         if (position.off(side) >= 15) {
             gameOver = true
