@@ -180,4 +180,24 @@ class RulesTest {
         assertFalse(moves.any { it.from == 15 && it.to == 21 })
     }
 
+    @Test fun fourEqualThreesCanBeCombinedIntoOneTwelvePointCheckerMove() {
+        val position = Position(List(24) { i -> when (i) {
+            0 -> 2
+            18 -> -15
+            else -> 0
+        } })
+
+        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(3, 3, 3, 3), 0)
+        val route = paths.firstOrNull {
+            it.firstOrNull()?.from == 0 &&
+                it.lastOrNull()?.to == 12 &&
+                Rules.isSingleCheckerPath(it)
+        }
+
+        assertNotNull("A checker must be able to travel 3+3+3+3 as one continuous route", route)
+        assertEquals(4, route!!.size)
+        assertEquals(12, route.sumOf { it.die })
+        assertEquals(listOf(3, 6, 9, 12), route.map { it.to })
+    }
+
 }

@@ -47,7 +47,7 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(dp(18), dp(8), dp(18), dp(8))
-        setBackground(android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17231B.toInt(), 0xFF354633.toInt(), 0xFF19251D.toInt())).apply { cornerRadius = 0f })
+        setBackground(android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF241711.toInt(), 0xFF493021.toInt(), 0xFF1D120D.toInt())).apply { cornerRadius = 0f })
     }
 
     private fun label(text: String, size: Float, color: Int = 0xFFF1E7D2.toInt()) =
@@ -69,9 +69,9 @@ class MainActivity : Activity() {
             isAllCaps = false
             setTextColor(0xFFF5EAD4.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF60452F.toInt())
-                cornerRadius = dp(9).toFloat()
-                setStroke(dp(1), 0xFFC6A477.toInt())
+                setColor(0xFF43251A.toInt())
+                cornerRadius = dp(7).toFloat()
+                setStroke(dp(1), 0xFFD0AD72.toInt())
             }
             setPadding(dp(10), dp(5), dp(10), dp(5))
             setOnClickListener { action() }
@@ -96,7 +96,7 @@ class MainActivity : Activity() {
                         text = value
                         textSize = 16f
                         gravity = Gravity.CENTER
-                        setTextColor(0xFFFFE8C6.toInt())
+                        setTextColor(0xFFF2DDB8.toInt())
                         setPadding(
                             this@MainActivity.dp(12), this@MainActivity.dp(9),
                             this@MainActivity.dp(12), this@MainActivity.dp(9)
@@ -112,9 +112,9 @@ class MainActivity : Activity() {
                     row(position, true)
             }
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF382217.toInt())
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), 0xFFD4A66B.toInt())
+                setColor(0xFF2C1912.toInt())
+                cornerRadius = dp(6).toFloat()
+                setStroke(dp(1), 0xFFC49A61.toInt())
             }
             setSelection((game.difficulty - 1).coerceIn(0, 4))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -382,7 +382,7 @@ class MainActivity : Activity() {
             val h = height.toFloat()
             canvas.drawColor(0xFF1B241C.toInt())
             val outer = RectF(dp(12).toFloat(), dp(10).toFloat(), w - dp(12), h - dp(10))
-            p.shader = LinearGradient(outer.left, outer.top, outer.right, outer.bottom, 0xFFB88E5C.toInt(), 0xFF543923.toInt(), Shader.TileMode.CLAMP)
+            p.shader = LinearGradient(outer.left, outer.top, outer.right, outer.bottom, 0xFF9A683F.toInt(), 0xFF321B12.toInt(), Shader.TileMode.CLAMP)
             p.setShadowLayer(dp(12).toFloat(), 0f, dp(6).toFloat(), 0xCC000000.toInt())
             canvas.drawRoundRect(outer, dp(18).toFloat(), dp(18).toFloat(), p)
             p.clearShadowLayer()
@@ -390,16 +390,16 @@ class MainActivity : Activity() {
             p.color = 0x66F7D69A
             val gutterWidth = max(dp(34).toFloat(), w * 0.045f)
             val inner = RectF(dp(24).toFloat() + gutterWidth, dp(22).toFloat(), w - dp(24).toFloat() - gutterWidth, h - dp(22).toFloat())
-            p.shader = LinearGradient(inner.left, inner.top, inner.right, inner.bottom, 0xFF356047.toInt(), 0xFF1B3B2C.toInt(), Shader.TileMode.CLAMP)
+            p.shader = LinearGradient(inner.left, inner.top, inner.right, inner.bottom, 0xFF68483B.toInt(), 0xFF3B241E.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(inner, dp(9).toFloat(), dp(9).toFloat(), p)
             p.shader = null
             // Многослойная лакированная древесина и тонкие волокна.
             p.style = Paint.Style.STROKE
             p.strokeWidth = dp(2).toFloat()
-            p.color = 0xFFFFDFA5.toInt()
+            p.color = 0xFFD7B477.toInt()
             canvas.drawRoundRect(outer, dp(18).toFloat(), dp(18).toFloat(), p)
             p.strokeWidth = dp(3).toFloat()
-            p.color = 0xFF3B2114.toInt()
+            p.color = 0xFF29150E.toInt()
             canvas.drawRoundRect(RectF(dp(17).toFloat(), dp(15).toFloat(), w - dp(17), h - dp(15)), dp(14).toFloat(), dp(14).toFloat(), p)
             p.style = Paint.Style.FILL
             drawWoodGrain(canvas, outer)
@@ -438,8 +438,7 @@ class MainActivity : Activity() {
             canvas.drawRect(inner.centerX() - barWidth / 2f, inner.top, inner.centerX() + barWidth / 2f, inner.bottom, p)
             p.style = Paint.Style.FILL
             drawDice(canvas, inner.centerX(), middle)
-            val dieSize = min(width * 0.068f, height * 0.14f).coerceAtLeast(dp(38).toFloat())
-            undoRect = RectF(inner.centerX() - barWidth * 0.48f, middle - dieSize * 1.48f, inner.centerX() + barWidth * 0.48f, middle - dieSize * 0.98f)
+            undoRect = RectF(inner.centerX() - dp(25).toFloat(), outer.bottom - dp(37).toFloat(), inner.centerX() + dp(25).toFloat(), outer.bottom - dp(5).toFloat())
             drawUndoButton(canvas)
             drawMovingChecker(canvas)
 
@@ -493,9 +492,9 @@ class MainActivity : Activity() {
             c.drawRoundRect(undoRect, dp(5).toFloat(), dp(5).toFloat(), p)
             p.style = Paint.Style.FILL
             p.textAlign = Paint.Align.CENTER
-            p.textSize = dp(9).toFloat()
-            p.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            c.drawText("↶ ОТМЕНА", undoRect.centerX(), undoRect.centerY() + dp(3).toFloat(), p)
+            p.textSize = dp(27).toFloat()
+            p.typeface = Typeface.create("serif", Typeface.BOLD)
+            c.drawText("↶", undoRect.centerX(), undoRect.centerY() + dp(9).toFloat(), p)
             p.textAlign = Paint.Align.LEFT
         }
 
@@ -511,7 +510,7 @@ class MainActivity : Activity() {
                         lineTo(x, y + wave)
                     }
                 }
-                p.color = if (i % 4 == 0) 0x287A4828 else 0x185A321D
+                p.color = if (i % 4 == 0) 0x557A4828 else 0x3D5A321D
                 p.strokeWidth = if (i % 5 == 0) 1.6f else 0.8f
                 p.style = Paint.Style.STROKE
                 c.drawPath(path, p)
@@ -530,18 +529,18 @@ class MainActivity : Activity() {
             val light = movingSide == Side.WHITE
             p.setShadowLayer(9f, 2f, 7f, 0xDD000000.toInt())
             p.shader = LinearGradient(x - radius, y - radius * 0.3f, x + radius, y + radius,
-                if (light) 0xFFFFF8E8.toInt() else 0xFF5B5146.toInt(),
-                if (light) 0xFFD8C7A7.toInt() else 0xFF211D19.toInt(), Shader.TileMode.CLAMP)
+                if (light) 0xFFFFF1D2.toInt() else 0xFF493027.toInt(),
+                if (light) 0xFFD6B77F.toInt() else 0xFF160D09.toInt(), Shader.TileMode.CLAMP)
             c.drawOval(RectF(x - radius, y - radius * 0.45f, x + radius, y + radius), p)
             p.clearShadowLayer()
             p.shader = null
             p.shader = LinearGradient(x - radius, y - radius, x + radius, y + radius,
-                if (light) 0xFFFFFFFF.toInt() else 0xFF777067.toInt(),
-                if (light) 0xFFD5C09B.toInt() else 0xFF090807.toInt(), Shader.TileMode.CLAMP)
+                if (light) 0xFFFFF8E8.toInt() else 0xFF624031.toInt(),
+                if (light) 0xFFE0C28A.toInt() else 0xFF1C100B.toInt(), Shader.TileMode.CLAMP)
             c.drawCircle(x, y, radius - 1f, p)
             p.shader = null
             drawCheckerTexture(c, x, y, radius, light)
-            p.color = if (light) 0xFF8E6B45.toInt() else 0xFFB09A7D.toInt()
+            p.color = if (light) 0xFF8B5D35.toInt() else 0xFFC29A62.toInt()
             p.style = Paint.Style.STROKE
             p.strokeWidth = max(2f, radius * 0.11f)
             c.drawCircle(x, y, radius - 1f, p)
@@ -596,7 +595,7 @@ class MainActivity : Activity() {
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
             p.strokeWidth = max(0.8f, radius * 0.025f)
-            p.color = if (light) 0xFFB8A27F.toInt() else 0xFF302820.toInt()
+            p.color = if (light) 0xFF9A7446.toInt() else 0xFF160D09.toInt()
             for (i in 0..2) {
                 val offset = (i - 1) * radius * 0.28f
                 val grain = Path().apply {
@@ -607,7 +606,7 @@ class MainActivity : Activity() {
                 c.drawPath(grain, p)
             }
             p.style = Paint.Style.FILL
-            p.color = if (light) 0xFFD9C8A8.toInt() else 0xFF40372E.toInt()
+            p.color = if (light) 0xFFE9D4A8.toInt() else 0xFF493027.toInt()
             val dot = max(0.7f, radius * 0.025f)
             c.drawCircle(cx - radius * 0.30f, cy + radius * 0.18f, dot, p)
             c.drawCircle(cx + radius * 0.24f, cy - radius * 0.12f, dot * 0.8f, p)
@@ -626,17 +625,17 @@ class MainActivity : Activity() {
                 // Выраженная боковая стенка, нижняя фаска и полированная верхняя поверхность.
                 p.setShadowLayer(7f, 2f, 5f, 0xCC000000.toInt())
                 p.shader = LinearGradient(cx - radius, cy - radius * 0.4f, cx + radius, cy + radius,
-                    if (light) 0xFFE7D6B8.toInt() else 0xFF4A4036.toInt(),
-                    if (light) 0xFF8B6947.toInt() else 0xFF050403.toInt(), Shader.TileMode.CLAMP)
+                    if (light) 0xFFFFEBC8.toInt() else 0xFF56372A.toInt(),
+                    if (light) 0xFF9A653A.toInt() else 0xFF100906.toInt(), Shader.TileMode.CLAMP)
                 c.drawOval(RectF(cx - radius, cy - radius * 0.48f, cx + radius, cy + radius * 1.02f), p)
                 p.clearShadowLayer()
                 p.shader = null
                 p.shader = LinearGradient(cx - radius, cy - radius, cx + radius, cy + radius,
-                    if (light) 0xFFFFF8E8.toInt() else 0xFF5B5146.toInt(),
-                    if (light) 0xFFD8C7A7.toInt() else 0xFF211D19.toInt(), Shader.TileMode.CLAMP)
+                    if (light) 0xFFFFF3D9.toInt() else 0xFF624031.toInt(),
+                    if (light) 0xFFE1C38E.toInt() else 0xFF1D100B.toInt(), Shader.TileMode.CLAMP)
                 c.drawCircle(cx, cy, radius - 1f, p)
                 p.shader = null
-                p.color = if (light) 0xFF8E6B45.toInt() else 0xFFB09A7D.toInt()
+                p.color = if (light) 0xFF8B5D35.toInt() else 0xFFC29A62.toInt()
                 p.style = Paint.Style.STROKE
                 p.strokeWidth = max(2f, radius * 0.11f)
                 c.drawCircle(cx, cy, radius - 1f, p)

@@ -137,19 +137,19 @@ class GameEngine(
             }?.take(1).orEmpty()
         }
 
-        // Объединяем кости только если каждый шаг продолжает путь той же шашки.
-        // Вариант, где второй шаг начинается с другой шашки, здесь недопустим.
-        val complete = paths.firstOrNull { path ->
-            path.firstOrNull()?.from == from &&
-                path.lastOrNull()?.to == to &&
-                Rules.isSingleCheckerPath(path)
+        // Сначала ищем полный непрерывный маршрут одной и той же шашки.
+        // Для дубля 3+3+3+3 это позволяет выбрать конечную точку после всех четырёх шагов.
+        val sameCheckerPaths = paths.filter { path ->
+            path.firstOrNull()?.from == from && Rules.isSingleCheckerPath(path)
         }
+        val complete = sameCheckerPaths
+            .filter { it.lastOrNull()?.to == to }
+            .maxByOrNull { it.size }
         if (complete != null) return complete
 
-        // Выбран промежуточный пункт или второй шаг относился к другой шашке:
-        // перемещаем только одну шашку на одну кость.
-        return paths.firstOrNull { path ->
-            path.firstOrNull()?.from == from && path.firstOrNull()?.to == to
+        // Если выбрана промежуточная точка, разрешаем только один отдельный шаг.
+        return sameCheckerPaths.firstOrNull { path ->
+            path.size == 1 && path.first().to == to
         }?.take(1).orEmpty()
     }
 
