@@ -249,4 +249,30 @@ class RulesTest {
         assertEquals(GameResultType.HOME_MARS, Rules.classifyResult(homeMars, Side.WHITE))
         assertEquals(GameResultType.COX, Rules.classifyResult(cox, Side.WHITE))
     }
+    @Test fun oversizedDieCanBearOffFromNextPointWhenNoFartherCheckerExists() {
+        val p = Position(List(24) { i -> when (i) {
+            19 -> 1 // пятый пункт дома: до выхода 5, выпало 6
+            12 -> -15
+            else -> 0
+        } })
+        val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 0)
+
+        assertTrue("При отсутствии шашки на шестом пункте можно снять с пятого перебросом",
+            moves.any { it.from == 19 && it.to == -1 && it.die == 6 })
+    }
+
+    @Test fun oversizedDieCannotSkipCheckerOnPointCloserToExit() {
+        val p = Position(List(24) { i -> when (i) {
+            19, 20 -> 1
+            12 -> -15
+            else -> 0
+        } })
+        val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 0)
+
+        assertFalse("Нельзя снять с пятого, пока шашка стоит на более близком четвёртом пункте",
+            moves.any { it.from == 19 && it.to == -1 })
+        assertTrue("Переброс снимает самую дальнюю занятую шашку",
+            moves.any { it.from == 20 && it.to == -1 })
+    }
+
 }
