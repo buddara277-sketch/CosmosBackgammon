@@ -192,7 +192,9 @@ class MainActivity : Activity() {
         }
         if (!ready) {
             refreshBoard()
-            if (session == gameSessionId && !game.gameOver && game.whiteTurn && game.dice.isEmpty()) startPlayerTurn(session)
+            if (session == gameSessionId && !game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
+                root.findViewWithTag<View>("board")?.postDelayed({ startPlayerTurn(session) }, 980)
+            }
             return
         }
         refreshBoard()
@@ -213,7 +215,7 @@ class MainActivity : Activity() {
         if (!game.gameOver && !game.whiteTurn && game.dice.isNotEmpty()) {
             root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 520)
         } else if (session == gameSessionId && !game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
-            startPlayerTurn(session)
+            root.findViewWithTag<View>("board")?.postDelayed({ startPlayerTurn(session) }, 420)
         }
     }
 
