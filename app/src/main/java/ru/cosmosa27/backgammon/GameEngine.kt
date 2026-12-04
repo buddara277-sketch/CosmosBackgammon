@@ -10,6 +10,8 @@ class GameEngine {
     val blackBarredOff: Int get() = position.blackOff
     var dice = mutableListOf<Int>()
         private set
+    var lastRolledDice: List<Int> = emptyList()
+        private set
     var usedDice = mutableListOf<Int>()
         private set
     var whiteTurn = true
@@ -27,6 +29,7 @@ class GameEngine {
     fun reset() {
         position = Position.initial()
         dice.clear()
+        lastRolledDice = emptyList()
         usedDice.clear()
         whiteTurn = true
         gameOver = false
@@ -48,6 +51,7 @@ class GameEngine {
         whiteTurn = white > black
         isDoubleRoll = false
         dice = mutableListOf(white, black)
+        lastRolledDice = dice.toList()
         usedDice.clear()
         lastMessage = if (whiteTurn) "Первый ход за вами: $white против $black"
             else "Бот начинает: $black против $white"
@@ -59,6 +63,7 @@ class GameEngine {
         val b = Random.nextInt(1, 7)
         isDoubleRoll = a == b
         dice = if (isDoubleRoll) mutableListOf(a, a, a, a) else mutableListOf(a, b)
+        lastRolledDice = dice.toList()
         usedDice.clear()
         lastMessage = "Кубики: $a и $b"
         if (legalMoves().isEmpty()) endTurn()
