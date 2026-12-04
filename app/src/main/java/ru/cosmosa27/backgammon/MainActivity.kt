@@ -367,8 +367,13 @@ class MainActivity : Activity() {
         fun animateMove(move: Move, side: Side) {
             moveAnimator?.cancel()
             movingFrom = pointCenter(move.from, kotlin.math.abs(game.points[move.from]) + 1)
-            movingTo = if (move.to == -1) PointF(if (side == Side.WHITE) rightGutter.centerX() else leftGutter.centerX(), middle)
-                else pointCenter(move.to, kotlin.math.abs(game.points[move.to]))
+            // При снятии шашка выходит из домашнего сектора прямо в соседний боковой желоб.
+            // Сохраняем её высоту: диагональ к центру доски визуально отправляла шашку
+            // через всё поле и выглядела как зеркально перепутанный вынос.
+            movingTo = if (move.to == -1) {
+                val gutterX = if (side == Side.WHITE) rightGutter.centerX() else leftGutter.centerX()
+                PointF(gutterX, movingFrom!!.y)
+            } else pointCenter(move.to, kotlin.math.abs(game.points[move.to]))
             movingSide = side
             movingToIndex = move.to
             movingProgress = 0f
@@ -591,7 +596,8 @@ class MainActivity : Activity() {
             val t = movingProgress
             val x = from.x + (to.x - from.x) * t
             val baseY = from.y + (to.y - from.y) * t
-            val y = baseY - sin(t * PI).toFloat() * height * 0.075f
+            val jumpHeight = if (movingToIndex == -1) height * 0.018f else height * 0.075f
+            val y = baseY - sin(t * PI).toFloat() * jumpHeight
             val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
             val light = movingSide == Side.WHITE
             p.setShadowLayer(9f, 2f, 7f, 0xDD000000.toInt())
