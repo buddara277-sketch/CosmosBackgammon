@@ -1,24 +1,31 @@
 # Cosmos Backgammon
 
-Offline Android game of long backgammon against an AI opponent.
+Русскоязычная офлайн-игра в длинные нарды для Android.
 
-## Features
-- Classic wooden board; player is always White and sits at the top.
-- Five AI difficulty levels.
-- Long-backgammon move validation, dice, head-entry and bearing-off rules.
-- Local match history (wins, losses and win rate).
-- Dice and checker sound effects generated locally; no network or account required.
+## Экран и управление
+- Альбомная ориентация.
+- Главное меню: «Играть», «Статистика», выбор одного из пяти уровней сложности.
+- Классическая деревянная доска; пользователь играет белыми, белые шашки расположены сверху.
+- Первый бросок определяет, кто начинает партию.
+- Кубики отображаются в центре доски; бросок игрока выполняется нажатием на доску.
+- Допустимые пункты подсвечиваются после выбора шашки.
+- Ход бота выполняется автоматически.
+- Кнопка «Назад» предлагает сдаться; незавершённая партия учитывается как поражение.
+- Локальная статистика: партии, победы, поражения и процент побед.
 
-## Build
-Open this project in Android Studio (Giraffe or newer), let Gradle sync, then run the `app` configuration.
+## Звук и данные
+- Звуковые эффекты воспроизводятся локально средствами Android.
+- Статистика хранится на устройстве. Интернет, регистрация и сервер не нужны.
 
-To build an APK locally:
+## Сборка
+Откройте проект в Android Studio (Giraffe или новее) и соберите конфигурацию `app`.
 
+В GitHub Actions настроена сборка debug APK:
 ```bash
 gradle assembleDebug
 ```
 
-The GitHub Actions workflow also builds a debug APK on every push and makes it available as a workflow artifact.
+Артефакт сборки называется `CosmosBackgammon-debug`.
 
-## Project status
-The first playable implementation is being assembled. Rules and AI are kept offline and self-contained.
+## Статус
+Интерфейс и сценарий игры находятся в доработке. Перед публикацией необходимо завершить проверку правил длинных нард и тестирование на реальном Android-устройстве.
