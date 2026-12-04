@@ -39,6 +39,16 @@ object Rules {
     ): List<Move> = legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
         .mapNotNull { it.firstOrNull() }.distinct()
 
+    /**
+     * True only when every die continues moving the same checker.
+     * A legal turn may contain moves by different checkers; the UI must not
+     * animate or apply such a turn as one combined tap.
+     */
+    fun isSingleCheckerPath(path: List<Move>): Boolean =
+        path.isNotEmpty() && path.zipWithNext().all { (current, next) ->
+            current.to >= 0 && current.to == next.from
+        }
+
     fun apply(position: Position, side: Side, move: Move): Position {
         require(move.from in 0..23 && move.die in 1..6)
         val board = position.points.toMutableList()
