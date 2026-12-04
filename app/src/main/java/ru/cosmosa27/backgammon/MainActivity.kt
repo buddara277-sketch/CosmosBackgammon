@@ -338,8 +338,9 @@ class MainActivity : Activity() {
 
         fun animateMove(move: Move, side: Side) {
             moveAnimator?.cancel()
-            movingFrom = pointCenter(move.from)
-            movingTo = if (move.to == -1) PointF(width / 2f, middle) else pointCenter(move.to)
+            movingFrom = pointCenter(move.from, kotlin.math.abs(game.points[move.from]) + 1)
+            movingTo = if (move.to == -1) PointF(width / 2f, middle)
+                else pointCenter(move.to, kotlin.math.abs(game.points[move.to]))
             movingSide = side
             movingProgress = 0f
             moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -361,20 +362,16 @@ class MainActivity : Activity() {
             }
         }
 
-        private fun pointCenter(index: Int): PointF {
-            val x: Float
-            val y: Float
-            if (index in 0..11) {
-                val col = 11 - index
-                x = if (col < 6) leftStart + (col + 0.5f) * pointWidth
-                    else rightStart + (col - 6 + 0.5f) * pointWidth
-                y = topEdge + (middle - topEdge) * 0.43f
-            } else {
-                val col = index - 12
-                x = if (col < 6) leftStart + (col + 0.5f) * pointWidth
-                    else rightStart + (col - 6 + 0.5f) * pointWidth
-                y = middle + (bottomEdge - middle) * 0.57f
-            }
+        private fun pointCenter(index: Int, stackCount: Int): PointF {
+            val upper = index in 0..11
+            val col = if (upper) 11 - index else index - 12
+            val x = if (col < 6) leftStart + (col + 0.5f) * pointWidth
+                else rightStart + (col - 6 + 0.5f) * pointWidth
+            val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
+            val step = min(radius * 1.5f, (middle - topEdge - 22f) / 5.2f)
+            val visibleLevel = (stackCount - 1).coerceIn(0, 4)
+            val y = if (upper) topEdge + radius + visibleLevel * step
+                else bottomEdge - radius - visibleLevel * step
             return PointF(x, y)
         }
 
