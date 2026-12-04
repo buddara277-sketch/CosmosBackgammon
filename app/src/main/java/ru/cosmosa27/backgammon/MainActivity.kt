@@ -410,7 +410,7 @@ class MainActivity : Activity() {
             drawWoodGrain(canvas, inner)
             p.color = 0x5530140B
             canvas.drawRoundRect(RectF(inner.left + 3f, inner.top + 3f, inner.right - 3f, inner.bottom - 3f), 7f, 7f, p)
-            barWidth = max(34f, w * 0.045f)
+            barWidth = max(dp(48).toFloat(), w * 0.075f)
             val halfWidth = (inner.width() - barWidth - 20f) / 2f
             pointWidth = halfWidth / 6f
             leftStart = inner.left + 10f
@@ -568,15 +568,15 @@ class MainActivity : Activity() {
         }
 
         private fun drawDice(c: Canvas, cx: Float, cy: Float) {
-            val size = min(width * 0.068f, height * 0.255f).coerceAtLeast(dp(40).toFloat())
+            val size = min(width * 0.068f, height * 0.14f).coerceAtLeast(dp(38).toFloat())
             val visibleDice = if (isDiceAnimating) diceAnimationValues
                 else if (game.dice.isNotEmpty()) game.lastRolledDice.take(2) else emptyList()
             val shown = if (visibleDice.isEmpty()) listOf(0, 0) else visibleDice.take(2)
             val gap = size * 0.20f
             for (i in shown.indices) {
-                val x = cx + (i - 0.5f) * (size + gap)
+                val y = cy + (i - 0.5f) * (size + gap)
                 c.save()
-                c.translate(x, cy)
+                c.translate(cx, y)
                 c.rotate(diceRotation * (if (i == 0) 1f else -1f))
                 c.scale(diceScale * diceFlipScaleX, diceScale)
                 val rect = RectF(-size / 2f, -size / 2f, size / 2f, size / 2f)
