@@ -158,8 +158,7 @@ class MainActivity : Activity() {
 
     private fun refreshBoard() {
         root.findViewWithTag<View>("board")?.invalidate()
-        root.findViewWithTag<TextView>("gameStatus")?.text =
-            game.lastMessage + if (game.dice.isNotEmpty()) "   •   " + game.lastRolledDice.joinToString("  ") else ""
+        root.findViewWithTag<TextView>("gameStatus")?.text = game.lastMessage
         root.findViewWithTag<TextView>("gameHint")?.text = when {
             game.gameOver -> game.lastMessage
             !game.whiteTurn -> "Ход бота…"
