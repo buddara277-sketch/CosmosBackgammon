@@ -105,27 +105,50 @@ class GameEngine {
         lastMessage = if (whiteTurn) "Ваш ход — белые. Бросьте кубики" else "Ход бота…"
     }
 
-    fun botTurn() {
-        if (gameOver || whiteTurn) return
+    /**
+     * Подготавливает ход бота. Бросок выполняется здесь только если это не
+     * первый бросок партии, уже переданный победителю openingRoll().
+     */
+    fun prepareBotTurn(): Boolean {
+        if (gameOver || whiteTurn) return false
         if (dice.isEmpty()) roll()
-        if (whiteTurn || gameOver) return
-        var guard = 0
-        while (!gameOver && dice.isNotEmpty() && guard++ < 8) {
-            val moves = legalMoves()
-            if (moves.isEmpty()) {
-                endTurn()
-                break
-            }
-            val side = Side.BLACK
-            val chosen = Bot.chooseMove(position, side, moves, dice, headMoves, difficulty, isDoubleRoll)
-            apply(chosen)
-            if (position.blackOff >= 15) {
-                gameOver = true
-                lastMessage = "Бот выиграл"
-                break
-            }
+        if (gameOver || whiteTurn) return false
+        if (dice.isNotEmpty() && legalMoves().isEmpty()) {
+            endTurn()
+            return false
         }
-        if (!gameOver && dice.isNotEmpty()) endTurn()
-        else if (!gameOver && !whiteTurn) endTurn()
+        return !whiteTurn && dice.isNotEmpty()
+    }
+
+    /** Выполняет ровно один ход бота, чтобы интерфейс успел показать анимацию. */
+    fun botStep(): Move? {
+        if (gameOver || whiteTurn || dice.isEmpty()) return null
+        val moves = legalMoves()
+        if (moves.isEmpty()) {
+            endTurn()
+            return null
+        }
+        val chosen = Bot.chooseMove(
+            position, Side.BLACK, moves, dice, headMoves, difficulty, isDoubleRoll
+        )
+        apply(chosen)
+        if (position.blackOff >= 15) {
+            gameOver = true
+            lastMessage = "Бот выиграл"
+        } else if (dice.isEmpty() || legalMoves().isEmpty()) {
+            endTurn()
+        } else {
+            lastMessage = "Бот делает ход"
+        }
+        return chosen
+    }
+
+    /** Синхронный вариант оставлен для тестов и неинтерактивных сценариев. */
+    fun botTurn() {
+        if (!prepareBotTurn()) return
+        var guard = 0
+        while (!gameOver && !whiteTurn && dice.isNotEmpty() && guard++ < 4) {
+            botStep()
+        }
     }
 }
