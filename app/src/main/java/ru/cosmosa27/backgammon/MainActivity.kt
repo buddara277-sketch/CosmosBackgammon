@@ -39,10 +39,13 @@ class MainActivity : Activity() {
         showMenu()
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
     private fun makeRoot() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setPadding(22, 10, 22, 10)
+        setPadding(dp(18), dp(8), dp(18), dp(8))
         setBackground(android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17100C.toInt(), 0xFF51301D.toInt(), 0xFF21140E.toInt())).apply { cornerRadius = 0f })
     }
 
@@ -61,7 +64,15 @@ class MainActivity : Activity() {
     private fun actionButton(text: String, action: () -> Unit) =
         Button(this).apply {
             this.text = text
-            textSize = 16f
+            textSize = 15f
+            isAllCaps = false
+            setTextColor(0xFFFFE8C6.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF59351F.toInt())
+                cornerRadius = dp(9).toFloat()
+                setStroke(dp(1), 0xFFD4A66B.toInt())
+            }
+            setPadding(dp(10), dp(5), dp(10), dp(5))
             setOnClickListener { action() }
         }
 
@@ -71,8 +82,31 @@ class MainActivity : Activity() {
         root.addView(label("COSMOS  •  КЛАССИЧЕСКАЯ ИГРА", 17f, 0xFFD4A66B.toInt()))
         root.addView(label("Сложность соперника", 16f))
         val levels = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер"))
+            val options = listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер")
+            adapter = object : ArrayAdapter<String>(
+                this@MainActivity, android.R.layout.simple_spinner_item, options
+            ) {
+                private fun row(position: Int, dropdown: Boolean): TextView =
+                    TextView(this@MainActivity).apply {
+                        text = getItem(position)
+                        textSize = 16f
+                        gravity = Gravity.CENTER
+                        setTextColor(0xFFFFE8C6.toInt())
+                        setPadding(dp(12), dp(9), dp(12), dp(9))
+                        if (dropdown) setBackgroundColor(0xFF382217.toInt())
+                    }
+
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                    row(position, false)
+
+                override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                    row(position, true)
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF382217.toInt())
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), 0xFFD4A66B.toInt())
+            }
             setSelection((game.difficulty - 1).coerceIn(0, 4))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -81,9 +115,9 @@ class MainActivity : Activity() {
                 }
             }
         }
-        root.addView(levels, LinearLayout.LayoutParams(300, 52))
-        root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(300, 56))
-        root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(300, 52))
+        root.addView(levels, LinearLayout.LayoutParams(dp(300), dp(52)))
+        root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(dp(300), dp(54)))
+        root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
         root.addView(label("Белые шашки • деревянная доска • игра офлайн", 13f, 0xFFC9AE8B.toInt()))
         setContentView(root)
     }
@@ -99,20 +133,20 @@ class MainActivity : Activity() {
     private fun showGame() {
         root = makeRoot()
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(actionButton("← НАЗАД") { confirmExit() }, LinearLayout.LayoutParams(145, 46))
-        val status = label(game.lastMessage, 16f)
+        top.addView(actionButton("← НАЗАД") { confirmExit() }, LinearLayout.LayoutParams(dp(126), dp(44)))
+        val status = label(game.lastMessage, 14f)
         status.tag = "gameStatus"
-        top.addView(status, LinearLayout.LayoutParams(0, 46, 1f))
+        top.addView(status, LinearLayout.LayoutParams(0, dp(44), 1f))
         top.addView(actionButton("НОВАЯ ПАРТИЯ") {
             AlertDialog.Builder(this).setTitle("Начать заново?")
                 .setMessage("Текущая партия будет засчитана как поражение.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Начать") { _, _ -> recordLoss(); startGame() }.show()
-        }, LinearLayout.LayoutParams(165, 46))
-        root.addView(top)
-        val hint = label("Первый бросок определяет, кто начинает. Кубики — в центре доски.", 13f, 0xFFE0C49B.toInt())
+        }, LinearLayout.LayoutParams(dp(146), dp(44)))
+        root.addView(top, LinearLayout.LayoutParams(-1, dp(46)))
+        val hint = label("Первый бросок определяет, кто начинает. Кубики — в центре доски.", 12f, 0xFFE0C49B.toInt())
         hint.tag = "gameHint"
-        root.addView(hint)
+        root.addView(hint, LinearLayout.LayoutParams(-1, dp(28)))
         val board = BoardView()
         board.tag = "board"
         root.addView(board, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -122,7 +156,7 @@ class MainActivity : Activity() {
     private fun refreshBoard() {
         root.findViewWithTag<View>("board")?.invalidate()
         root.findViewWithTag<TextView>("gameStatus")?.text =
-            game.lastMessage + if (game.dice.isNotEmpty()) "   •   " + game.dice.joinToString("  ") else ""
+            game.lastMessage + if (game.dice.isNotEmpty()) "   •   " + game.lastRolledDice.joinToString("  ") else ""
         root.findViewWithTag<TextView>("gameHint")?.text = when {
             game.gameOver -> game.lastMessage
             !game.whiteTurn -> "Ход бота…"
