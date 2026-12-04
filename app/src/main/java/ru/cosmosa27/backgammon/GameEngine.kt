@@ -149,7 +149,7 @@ class GameEngine(
 
         // Если выбрана промежуточная точка, разрешаем только один отдельный шаг.
         return sameCheckerPaths.firstOrNull { path ->
-            path.size == 1 && path.first().to == to
+            path.firstOrNull()?.to == to
         }?.take(1).orEmpty()
     }
 
