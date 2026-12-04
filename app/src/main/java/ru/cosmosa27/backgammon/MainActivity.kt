@@ -10,9 +10,12 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.animation.ValueAnimator
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.PI
 
 class MainActivity : Activity() {
     private val game = GameEngine()
@@ -36,7 +39,7 @@ class MainActivity : Activity() {
     private fun makeRoot() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setPadding(22, 10, 22, 10)
+        setPadding(12, 6, 12, 6)
         setBackground(android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17100C.toInt(), 0xFF51301D.toInt(), 0xFF21140E.toInt())).apply { cornerRadius = 0f })
     }
 
@@ -47,7 +50,9 @@ class MainActivity : Activity() {
             setTextColor(color)
             gravity = Gravity.CENTER
             typeface = Typeface.create("serif", Typeface.BOLD)
-            setPadding(8, 4, 8, 4)
+            setPadding(6, 3, 6, 3)
+            includeFontPadding = false
+            maxLines = 2
         }
 
     private fun actionButton(text: String, action: () -> Unit) =
@@ -59,9 +64,9 @@ class MainActivity : Activity() {
 
     private fun showMenu() {
         root = makeRoot()
-        root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(label("COSMOS  •  КЛАССИЧЕСКАЯ ИГРА", 17f, 0xFFD4A66B.toInt()))
-        root.addView(label("Сложность соперника", 16f))
+        root.addView(label("ДЛИННЫЕ НАРДЫ", 30f), LinearLayout.LayoutParams(-1, 48))
+        root.addView(label("COSMOS  •  КЛАССИЧЕСКАЯ ИГРА", 14f, 0xFFD4A66B.toInt()), LinearLayout.LayoutParams(-1, 28))
+        root.addView(label("Сложность соперника", 15f), LinearLayout.LayoutParams(-1, 30))
         val levels = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер"))
@@ -73,10 +78,10 @@ class MainActivity : Activity() {
                 }
             }
         }
-        root.addView(levels, LinearLayout.LayoutParams(300, 52))
-        root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(300, 56))
-        root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(300, 52))
-        root.addView(label("Белые шашки • деревянная доска • игра офлайн", 13f, 0xFFC9AE8B.toInt()))
+        root.addView(levels, LinearLayout.LayoutParams(300, 46))
+        root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(300, 50))
+        root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(300, 46))
+        root.addView(label("Белые шашки • деревянная доска • игра офлайн", 12f, 0xFFC9AE8B.toInt()), LinearLayout.LayoutParams(-1, 28))
         setContentView(root)
     }
 
@@ -92,7 +97,8 @@ class MainActivity : Activity() {
         root = makeRoot()
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(actionButton("← НАЗАД") { confirmExit() }, LinearLayout.LayoutParams(145, 46))
-        val status = label(game.lastMessage, 16f)
+        val status = label(game.lastMessage, 14f)
+        status.maxLines = 1
         status.tag = "gameStatus"
         top.addView(status, LinearLayout.LayoutParams(0, 46, 1f))
         top.addView(actionButton("НОВАЯ ПАРТИЯ") {
@@ -102,9 +108,10 @@ class MainActivity : Activity() {
                 .setPositiveButton("Начать") { _, _ -> recordLoss(); startGame() }.show()
         }, LinearLayout.LayoutParams(165, 46))
         root.addView(top)
-        val hint = label("Первый бросок определяет, кто начинает. Кубики — в центре доски.", 13f, 0xFFE0C49B.toInt())
+        val hint = label("Первый бросок определяет, кто начинает. Кубики — в центре доски.", 12f, 0xFFE0C49B.toInt())
+        hint.maxLines = 2
         hint.tag = "gameHint"
-        root.addView(hint)
+        root.addView(hint, LinearLayout.LayoutParams(-1, 38))
         val board = BoardView()
         board.tag = "board"
         root.addView(board, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -125,7 +132,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun playDice() { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180) }
+    private fun playDice() {
+        toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+        root.findViewWithTag<BoardView>("board")?.animateDice()
+    }
     private fun playMove() { toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
 
     private fun rollForPlayer() {
@@ -221,6 +231,24 @@ class MainActivity : Activity() {
         private var middle = 0f
         private var barWidth = 0f
         private var legalTargets = emptySet<Int>()
+        private var diceRotation = 0f
+        private var diceScale = 1f
+        private var diceAnimator: ValueAnimator? = null
+
+        fun animateDice() {
+            diceAnimator?.cancel()
+            diceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 620L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { animator ->
+                    val t = animator.animatedValue as Float
+                    diceRotation = 540f * (1f - t)
+                    diceScale = 0.78f + 0.22f * (0.5f - 0.5f * kotlin.math.cos(t * PI.toFloat() * 5f))
+                    invalidate()
+                }
+                start()
+            }
+        }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -256,7 +284,7 @@ class MainActivity : Activity() {
                 val topIndex = 11 - col
                 val bottomIndex = 12 + col
                 drawPoint(canvas, x, topEdge, middle - 15f, col, topIndex, true)
-                drawPoint(canvas, x, middle + 15f, bottomEdge, col, bottomIndex, false)
+                drawPoint(canvas, x, bottomEdge, middle + 15f, col, bottomIndex, false)
                 drawStack(canvas, topIndex, x + pointWidth / 2f, topEdge, true)
                 drawStack(canvas, bottomIndex, x + pointWidth / 2f, bottomEdge, false)
             }
@@ -272,15 +300,22 @@ class MainActivity : Activity() {
 
         private fun drawPoint(c: Canvas, x: Float, y1: Float, y2: Float, col: Int, index: Int, upper: Boolean) {
             val path = Path()
-            path.moveTo(x + 2f, y1)
-            path.lineTo(x + pointWidth - 2f, y1)
-            path.lineTo(x + pointWidth / 2f, y2)
+            val baseY = if (upper) y1 else y2
+            val tipY = if (upper) y2 else y1
+            path.moveTo(x + 2f, baseY)
+            path.lineTo(x + pointWidth - 2f, baseY)
+            path.lineTo(x + pointWidth / 2f, tipY)
             path.close()
             p.color = if (col % 2 == 0) 0xFF9B4F32.toInt() else 0xFFE8C895.toInt()
             c.drawPath(path, p)
             if (index == selected || index in legalTargets) {
-                p.color = if (index == selected) 0x8879C7A1.toInt() else 0x88F6E27A.toInt()
-                c.drawCircle(x + pointWidth / 2f, if (upper) y1 + 8f else y1 - 8f, 10f, p)
+                p.color = if (index == selected) 0x6679D9B0 else 0x66FFD65A
+                c.drawPath(path, p)
+                p.color = if (index == selected) 0xFF9AF0C5.toInt() else 0xFFFFE08A.toInt()
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 3.5f
+                c.drawPath(path, p)
+                p.style = Paint.Style.FILL
             }
         }
 
@@ -307,23 +342,49 @@ class MainActivity : Activity() {
         }
 
         private fun drawDice(c: Canvas, cx: Float, cy: Float) {
-            val size = min(36f, height * 0.14f)
+            val size = min(64f, height * 0.22f).coerceAtLeast(46f)
             val shown = if (game.dice.isEmpty()) listOf(0, 0) else game.dice.take(2)
             for (i in shown.indices) {
-                val x = cx + (i - 0.5f) * (size + 8f)
+                val x = cx + (i - 0.5f) * (size + 14f)
+                val save = c.save()
+                c.rotate(diceRotation, x, cy)
+                c.scale(diceScale, diceScale, x, cy)
                 val rect = RectF(x - size / 2f, cy - size / 2f, x + size / 2f, cy + size / 2f)
-                p.color = 0xFFFFF3DC.toInt()
-                c.drawRoundRect(rect, 7f, 7f, p)
-                p.color = 0xFF5B3824.toInt()
-                p.textSize = size * 0.58f
-                p.typeface = Typeface.DEFAULT_BOLD
-                val value = if (shown[i] == 0) "•" else shown[i].toString()
-                c.drawText(value, x - p.measureText(value) / 2f, cy + size * 0.2f, p)
+                p.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom, 0xFFFFF9EA.toInt(), 0xFFE2C99F.toInt(), Shader.TileMode.CLAMP)
+                c.drawRoundRect(rect, 10f, 10f, p)
+                p.shader = null
+                p.color = 0xFF6D482C.toInt()
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2.2f
+                c.drawRoundRect(rect, 10f, 10f, p)
+                p.style = Paint.Style.FILL
+                val value = shown[i]
+                val d = size * 0.075f
+                val a = size * 0.23f
+                val b = size * 0.23f
+                val pips = when (value) {
+                    1 -> listOf(0f to 0f)
+                    2 -> listOf(-a to -b, a to b)
+                    3 -> listOf(-a to -b, 0f to 0f, a to b)
+                    4 -> listOf(-a to -b, a to -b, -a to b, a to b)
+                    5 -> listOf(-a to -b, a to -b, 0f to 0f, -a to b, a to b)
+                    6 -> listOf(-a to -b, a to -b, -a to 0f, a to 0f, -a to b, a to b)
+                    else -> emptyList()
+                }
+                p.color = 0xFF4A2D1C.toInt()
+                pips.forEach { (dx, dy) -> c.drawCircle(x + dx, cy + dy, d, p) }
+                if (value == 0) {
+                    p.color = 0xFF9A7855.toInt()
+                    c.drawCircle(x, cy, d * 1.15f, p)
+                }
+                c.restoreToCount(save)
             }
             if (game.dice.isEmpty() && game.awaitingOpeningRoll && !game.gameOver) {
                 p.color = 0xFFEFD3A4.toInt()
-                p.textSize = 10f
-                c.drawText("БРОСОК", cx - 22f, cy + size + 14f, p)
+                p.textSize = 12f
+                p.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                val prompt = "НАЖМИТЕ ДЛЯ БРОСКА"
+                c.drawText(prompt, cx - p.measureText(prompt) / 2f, cy + size + 22f, p)
             }
         }
 
