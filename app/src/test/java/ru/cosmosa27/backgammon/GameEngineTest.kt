@@ -17,9 +17,11 @@ class GameEngineTest {
         assertEquals(diceBefore, engine.dice.toList())
 
         assertTrue(engine.moveTo(0, 6))
-        assertFalse(engine.canUndoPlayerMove)
-        assertTrue(engine.moveTo(6, 11))
-        assertFalse(engine.canUndoPlayerMove)
+        assertTrue("Undo should be available again after a new first move", engine.canUndoPlayerMove)
+        assertTrue(engine.undoPlayerMove())
+        assertEquals(initial, engine.points.toList())
+        assertEquals(diceBefore, engine.dice.toList())
+        assertTrue(engine.canUndoPlayerMove.not())
     }
 
     @Test fun botTurnCanBeAdvancedOneVisibleMoveAtATime() {
