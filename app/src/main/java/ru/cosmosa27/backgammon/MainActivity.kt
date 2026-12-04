@@ -630,7 +630,7 @@ class MainActivity : Activity() {
                 kotlin.math.abs(event.y - height / 2f) < height * 0.18f) {
                 val path = game.legalMovePath(selected, -1)
                 val move = path.takeIf { it.isNotEmpty() }?.let { Move(selected, -1, it.sumOf { step -> step.die }) }
-                if (move != null && game.move(selected, -1)) {
+                if (move != null && game.moveTo(selected, -1)) {
                     (this@MainActivity.root.findViewWithTag<View>("board") as? BoardView)
                         ?.animateMove(move, Side.WHITE)
                     selected = -1
@@ -657,7 +657,7 @@ class MainActivity : Activity() {
             } else {
                 val path = game.legalMovePath(selected, index)
                 val move = path.takeIf { it.isNotEmpty() }?.let { Move(selected, index, it.sumOf { step -> step.die }) }
-                if (move != null && game.move(selected, index)) {
+                if (move != null && game.moveTo(selected, index)) {
                     animateMove(move, Side.WHITE)
                     selected = -1
                     legalTargets = emptySet()
