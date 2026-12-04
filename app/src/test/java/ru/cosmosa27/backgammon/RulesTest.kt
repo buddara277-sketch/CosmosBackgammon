@@ -123,4 +123,16 @@ class RulesTest {
         val selected = Bot.chooseMove(p, Side.BLACK, moves, listOf(3, 5), 1, 3)
         assertTrue(moves.contains(selected))
     }
+    @Test fun sixPointBlockAcrossTheBoardCornerIsCountedAlongOpponentRoute() {
+        val p = Position(List(24) { i ->
+            when (i) {
+                12 -> -15
+                0, 1, 21, 22, 23 -> 1
+                else -> 0
+            }
+        })
+        val moves = Rules.legalMoves(p, Side.WHITE, listOf(1), 1)
+        assertFalse(moves.any { it.from == 1 && it.to == 2 })
+    }
+
 }
