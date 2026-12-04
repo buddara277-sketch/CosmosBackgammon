@@ -9,26 +9,35 @@ package ru.cosmosa27.backgammon
  * - обязательное использование максимального числа костей и корректный вынос.
  */
 object Rules {
+    fun legalMovePaths(
+        position: Position,
+        side: Side,
+        dice: List<Int>,
+        headMoves: Int,
+        allowTwoFromHead: Boolean = false
+    ): List<List<Move>> {
+        if (dice.isEmpty()) return emptyList()
+        val all = sequences(position, side, dice, headMoves, allowTwoFromHead)
+        val maxLength = all.maxOfOrNull { it.size } ?: 0
+        if (maxLength == 0) return emptyList()
+        var best = all.filter { it.size == maxLength }
+        if (maxLength == 1 && dice.distinct().size == 2) {
+            val high = dice.maxOrNull()!!
+            val highPaths = best.filter { it.firstOrNull()?.die == high }
+            if (highPaths.isNotEmpty()) best = highPaths
+        }
+        return best
+    }
+
+    /** Первые элементарные шаги остаются доступны боту; интерфейс может показать конечные точки всего маршрута. */
     fun legalMoves(
         position: Position,
         side: Side,
         dice: List<Int>,
         headMoves: Int,
         allowTwoFromHead: Boolean = false
-    ): List<Move> {
-        if (dice.isEmpty()) return emptyList()
-        val sequences = sequences(position, side, dice, headMoves, allowTwoFromHead)
-        val maxLength = sequences.maxOfOrNull { it.size } ?: 0
-        if (maxLength == 0) return emptyList()
-
-        var best = sequences.filter { it.size == maxLength }
-        if (maxLength == 1 && dice.distinct().size == 2) {
-            val high = dice.maxOrNull()!!
-            val highSequences = best.filter { it.firstOrNull()?.die == high }
-            if (highSequences.isNotEmpty()) best = highSequences
-        }
-        return best.mapNotNull { it.firstOrNull() }.distinct()
-    }
+    ): List<Move> = legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
+        .mapNotNull { it.firstOrNull() }.distinct()
 
     fun apply(position: Position, side: Side, move: Move): Position {
         require(move.from in 0..23 && move.die in 1..6)
