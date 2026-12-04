@@ -42,7 +42,7 @@ class RulesTest {
     }
 
     @Test fun higherDieIsRequiredWhenOnlyOneOfTwoCanBePlayed() {
-        val p = Position(List(24) { i -> when (i) { 23 -> 15; 12 -> -15; else -> 0 } })
+        val p = Position(List(24) { i -> when (i) { 18 -> 15; 19 -> -1; 12 -> -14; else -> 0 } })
         val moves = Rules.legalMoves(p, Side.WHITE, listOf(1, 6), 0)
         if (moves.isNotEmpty()) assertTrue(moves.all { it.die == 6 })
     }
