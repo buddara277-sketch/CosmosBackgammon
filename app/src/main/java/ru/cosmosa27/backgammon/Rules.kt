@@ -85,7 +85,7 @@ object Rules {
         return GameResultType.MARS
     }
 
-    fun apply(position: Position, side: Side, move: Move) {
+    fun apply(position: Position, side: Side, move: Move): Position {
         require(move.from in 0..23 && move.die in 1..6)
         val board = position.points.toMutableList()
         board[move.from] -= side.sign
