@@ -45,4 +45,30 @@ class GameEngineTest {
         assertEquals(15, points.sumOf { maxOf(0, it) } + engine.whiteBarredOff)
         assertEquals(15, points.sumOf { maxOf(0, -it) } + engine.blackBarredOff)
     }
+    @Test fun checkerCountsStayConstantDuringManyAlternatingActions() {
+        val engine = GameEngine()
+        engine.openingRoll()
+
+        repeat(1200) {
+            if (!engine.gameOver) {
+                if (engine.whiteTurn) {
+                    if (engine.dice.isEmpty()) engine.roll()
+                    if (engine.whiteTurn && engine.dice.isNotEmpty()) {
+                        val moves = engine.legalMoves()
+                        if (moves.isNotEmpty()) {
+                            val move = moves.random()
+                            assertTrue(engine.move(move.from, move.to))
+                        }
+                    }
+                } else if (engine.prepareBotTurn()) {
+                    engine.botStep()
+                }
+            }
+
+            val points = engine.points
+            assertEquals(15, points.sumOf { maxOf(0, it) } + engine.whiteBarredOff)
+            assertEquals(15, points.sumOf { maxOf(0, -it) } + engine.blackBarredOff)
+        }
+    }
+
 }
