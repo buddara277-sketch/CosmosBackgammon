@@ -127,12 +127,12 @@ class RulesTest {
         val p = Position(List(24) { i ->
             when (i) {
                 12 -> -15
-                0, 1, 21, 22, 23 -> 1
+                0, 1, 2, 15, 22, 23 -> 1
                 else -> 0
             }
         })
-        val moves = Rules.legalMoves(p, Side.WHITE, listOf(1), 1)
-        assertFalse(moves.any { it.from == 1 && it.to == 2 })
+        val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 1)
+        assertFalse(moves.any { it.from == 15 && it.to == 21 })
     }
 
 }
