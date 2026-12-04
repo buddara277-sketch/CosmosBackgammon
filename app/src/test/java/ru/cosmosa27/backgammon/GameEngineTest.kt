@@ -120,4 +120,13 @@ class GameEngineTest {
             assertEquals(15, points.sumOf { maxOf(0, -it) } + engine.blackBarredOff)
         }
     }
+    @Test fun equalOpeningRollsAreRepeatedAutomatically() {
+        val rolls = ArrayDeque(listOf(4 to 4, 6 to 2))
+        val engine = GameEngine { rolls.removeFirst() }
+        engine.openingRoll()
+        assertTrue(engine.whiteTurn)
+        assertEquals(listOf(6, 2), engine.dice)
+        assertTrue(rolls.isEmpty())
+    }
+
 }
