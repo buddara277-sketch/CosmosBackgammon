@@ -85,10 +85,22 @@ class GameEngine(
         position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
     )
 
-    fun legalMovePath(from: Int, to: Int): List<Move> =
-        Rules.legalMovePaths(position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead)
-            .firstOrNull { path -> path.firstOrNull()?.from == from && path.lastOrNull()?.to == to }
-            .orEmpty()
+    fun legalMovePath(from: Int, to: Int): List<Move> {
+        val paths = Rules.legalMovePaths(
+            position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
+        )
+        // Сначала ищем полный маршрут (оба кубика одной шашкой).
+        val complete = paths.firstOrNull { path ->
+            path.firstOrNull()?.from == from && path.lastOrNull()?.to == to
+        }
+        if (complete != null) return complete
+
+        // Если пользователь выбрал промежуточную точку, выполняем только первый кубик.
+        // После этого оставшиеся варианты пересчитываются по обновлённой позиции.
+        return paths.firstOrNull { path ->
+            path.firstOrNull()?.from == from && path.firstOrNull()?.to == to
+        }?.take(1).orEmpty()
+    }
 
     fun legalDestinations(from: Int): List<Int> {
         val atomic = legalMoves().filter { it.from == from }.map { it.to }
