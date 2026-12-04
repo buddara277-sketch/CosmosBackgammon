@@ -28,6 +28,21 @@ class RulesTest {
         assertFalse(blackMoves.any { it.from == 7 && it.to == 10 })
     }
 
+    @Test fun anyCheckerAlreadyOnTheBoardCanStartAValidRoute() {
+        val p = Position(List(24) { i -> when (i) {
+            4 -> 2
+            8 -> 2
+            12 -> -15
+            else -> 0
+        } })
+        val paths = Rules.legalMovePaths(p, Side.WHITE, listOf(1, 2), 1)
+
+        assertTrue("The checker on point 20 must have legal continuations",
+            paths.any { it.firstOrNull()?.from == 4 })
+        assertTrue("The checker on point 16 must also remain selectable",
+            paths.any { it.firstOrNull()?.from == 8 })
+    }
+
     @Test fun ordinaryRollAllowsOnlyOneCheckerFromHead() {
         val start = Position.initial()
         val first = Rules.legalMoves(start, Side.WHITE, listOf(2, 5), 0).first { it.from == 0 }
