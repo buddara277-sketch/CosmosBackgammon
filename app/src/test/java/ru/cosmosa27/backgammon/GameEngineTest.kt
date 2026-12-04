@@ -4,6 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameEngineTest {
+    @Test fun playerCanUndoOnlyTheFirstCheckerActionOfTheTurn() {
+        val engine = GameEngine { 6 to 5 }
+        engine.openingRoll()
+        val initial = engine.points.toList()
+        val diceBefore = engine.dice.toList()
+
+        assertTrue(engine.moveTo(0, 6))
+        assertTrue(engine.canUndoPlayerMove)
+        assertTrue(engine.undoPlayerMove())
+        assertEquals(initial, engine.points.toList())
+        assertEquals(diceBefore, engine.dice.toList())
+
+        assertTrue(engine.moveTo(0, 6))
+        assertFalse(engine.canUndoPlayerMove)
+        assertTrue(engine.moveTo(6, 11))
+        assertFalse(engine.canUndoPlayerMove)
+    }
+
     @Test fun botTurnCanBeAdvancedOneVisibleMoveAtATime() {
         val engine = GameEngine()
         var attempts = 0

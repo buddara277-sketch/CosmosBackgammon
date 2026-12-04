@@ -47,10 +47,10 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(dp(18), dp(8), dp(18), dp(8))
-        setBackground(android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17100C.toInt(), 0xFF51301D.toInt(), 0xFF21140E.toInt())).apply { cornerRadius = 0f })
+        setBackground(android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17231B.toInt(), 0xFF354633.toInt(), 0xFF19251D.toInt())).apply { cornerRadius = 0f })
     }
 
-    private fun label(text: String, size: Float, color: Int = 0xFFF2D7AC.toInt()) =
+    private fun label(text: String, size: Float, color: Int = 0xFFF1E7D2.toInt()) =
         TextView(this).apply {
             this.text = text
             textSize = size
@@ -67,11 +67,11 @@ class MainActivity : Activity() {
             this.text = text
             textSize = 15f
             isAllCaps = false
-            setTextColor(0xFFFFE8C6.toInt())
+            setTextColor(0xFFF5EAD4.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF59351F.toInt())
+                setColor(0xFF60452F.toInt())
                 cornerRadius = dp(9).toFloat()
-                setStroke(dp(1), 0xFFD4A66B.toInt())
+                setStroke(dp(1), 0xFFC6A477.toInt())
             }
             setPadding(dp(10), dp(5), dp(10), dp(5))
             setOnClickListener { action() }
@@ -83,7 +83,7 @@ class MainActivity : Activity() {
         selected = -1
         root = makeRoot()
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(label("COSMOS  •  КЛАССИЧЕСКАЯ ИГРА", 17f, 0xFFD4A66B.toInt()))
+        root.addView(label("КЛАССИЧЕСКИЕ ДЛИННЫЕ НАРДЫ", 17f, 0xFFD4A66B.toInt()))
         root.addView(label("Сложность соперника", 16f))
         val levels = Spinner(this).apply {
             val options = listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер")
@@ -127,7 +127,7 @@ class MainActivity : Activity() {
         root.addView(levels, LinearLayout.LayoutParams(dp(300), dp(52)))
         root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(dp(300), dp(54)))
         root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
-        root.addView(label("Белые шашки • деревянная доска • игра офлайн", 13f, 0xFFC9AE8B.toInt()))
+        root.addView(label("Натуральное дерево • матовые фишки • офлайн", 13f, 0xFFC9AE8B.toInt()))
         setContentView(root)
     }
 
@@ -295,6 +295,9 @@ class MainActivity : Activity() {
         private var bottomEdge = 0f
         private var middle = 0f
         private var barWidth = 0f
+        private var leftGutter = RectF()
+        private var rightGutter = RectF()
+        private var undoRect = RectF()
         private var legalTargets = emptySet<Int>()
 
         init {
@@ -329,7 +332,7 @@ class MainActivity : Activity() {
         fun animateMove(move: Move, side: Side) {
             moveAnimator?.cancel()
             movingFrom = pointCenter(move.from, kotlin.math.abs(game.points[move.from]) + 1)
-            movingTo = if (move.to == -1) PointF(width / 2f, middle)
+            movingTo = if (move.to == -1) PointF(if (side == Side.WHITE) leftGutter.centerX() else rightGutter.centerX(), middle)
                 else pointCenter(move.to, kotlin.math.abs(game.points[move.to]))
             movingSide = side
             movingToIndex = move.to
@@ -377,16 +380,17 @@ class MainActivity : Activity() {
             super.onDraw(canvas)
             val w = width.toFloat()
             val h = height.toFloat()
-            canvas.drawColor(0xFF23140E.toInt())
+            canvas.drawColor(0xFF1B241C.toInt())
             val outer = RectF(dp(12).toFloat(), dp(10).toFloat(), w - dp(12), h - dp(10))
-            p.shader = LinearGradient(outer.left, outer.top, outer.right, outer.bottom, 0xFFE0B879.toInt(), 0xFF70401F.toInt(), Shader.TileMode.CLAMP)
+            p.shader = LinearGradient(outer.left, outer.top, outer.right, outer.bottom, 0xFFB88E5C.toInt(), 0xFF543923.toInt(), Shader.TileMode.CLAMP)
             p.setShadowLayer(dp(12).toFloat(), 0f, dp(6).toFloat(), 0xCC000000.toInt())
             canvas.drawRoundRect(outer, dp(18).toFloat(), dp(18).toFloat(), p)
             p.clearShadowLayer()
             p.shader = null
             p.color = 0x66F7D69A
-            val inner = RectF(dp(24).toFloat(), dp(22).toFloat(), w - dp(24), h - dp(22))
-            p.shader = LinearGradient(inner.left, inner.top, inner.right, inner.bottom, 0xFF81502F.toInt(), 0xFF3B2115.toInt(), Shader.TileMode.CLAMP)
+            val gutterWidth = max(dp(34).toFloat(), w * 0.045f)
+            val inner = RectF(dp(24).toFloat() + gutterWidth, dp(22).toFloat(), w - dp(24).toFloat() - gutterWidth, h - dp(22).toFloat())
+            p.shader = LinearGradient(inner.left, inner.top, inner.right, inner.bottom, 0xFF356047.toInt(), 0xFF1B3B2C.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(inner, dp(9).toFloat(), dp(9).toFloat(), p)
             p.shader = null
             // Многослойная лакированная древесина и тонкие волокна.
@@ -398,7 +402,13 @@ class MainActivity : Activity() {
             p.color = 0xFF3B2114.toInt()
             canvas.drawRoundRect(RectF(dp(17).toFloat(), dp(15).toFloat(), w - dp(17), h - dp(15)), dp(14).toFloat(), dp(14).toFloat(), p)
             p.style = Paint.Style.FILL
-            drawWoodGrain(canvas, inner)
+            drawWoodGrain(canvas, outer)
+            leftGutter = RectF(outer.left + dp(8), inner.top + dp(5), inner.left - dp(5), inner.bottom - dp(5))
+            rightGutter = RectF(inner.right + dp(5), inner.top + dp(5), outer.right - dp(8), inner.bottom - dp(5))
+            val whiteInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.WHITE) 1 else 0
+            val blackInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.BLACK) 1 else 0
+            drawOffTray(canvas, leftGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true)
+            drawOffTray(canvas, rightGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
             p.color = 0x5530140B
             canvas.drawRoundRect(RectF(inner.left + 3f, inner.top + 3f, inner.right - 3f, inner.bottom - 3f), 7f, 7f, p)
             barWidth = max(dp(48).toFloat(), w * 0.075f)
@@ -428,8 +438,65 @@ class MainActivity : Activity() {
             canvas.drawRect(inner.centerX() - barWidth / 2f, inner.top, inner.centerX() + barWidth / 2f, inner.bottom, p)
             p.style = Paint.Style.FILL
             drawDice(canvas, inner.centerX(), middle)
+            val dieSize = min(width * 0.068f, height * 0.14f).coerceAtLeast(dp(38).toFloat())
+            undoRect = RectF(inner.centerX() - barWidth * 0.48f, middle - dieSize * 1.48f, inner.centerX() + barWidth * 0.48f, middle - dieSize * 0.98f)
+            drawUndoButton(canvas)
             drawMovingChecker(canvas)
 
+        }
+
+        private fun drawOffTray(c: Canvas, area: RectF, stored: Int, light: Boolean) {
+            p.shader = LinearGradient(area.left, area.top, area.right, area.bottom,
+                0xFF4A3425.toInt(), 0xFF211B16.toInt(), Shader.TileMode.CLAMP)
+            c.drawRoundRect(area, dp(7).toFloat(), dp(7).toFloat(), p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1).toFloat()
+            p.color = 0xFFB18A5B.toInt()
+            c.drawRoundRect(area, dp(7).toFloat(), dp(7).toFloat(), p)
+            p.style = Paint.Style.FILL
+            val visible = stored.coerceAtMost(15)
+            val radius = min(area.width() * 0.34f, dp(13).toFloat()).coerceAtLeast(dp(5).toFloat())
+            val overlap = min(dp(3).toFloat(), (area.height() - radius * 2f) / 15f)
+            val total = (visible - 1).coerceAtLeast(0) * overlap
+            val startY = area.centerY() - total / 2f
+            for (i in 0 until visible) {
+                val cy = startY + i * overlap
+                p.shader = LinearGradient(area.centerX() - radius, cy - radius, area.centerX() + radius, cy + radius,
+                    if (light) 0xFFFFF8E8.toInt() else 0xFF5A5148.toInt(),
+                    if (light) 0xFFD8C7A7.toInt() else 0xFF211D19.toInt(), Shader.TileMode.CLAMP)
+                c.drawCircle(area.centerX(), cy, radius, p)
+                p.shader = null
+                p.color = if (light) 0xFF9B805D.toInt() else 0xFFC5B69F.toInt()
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = max(1f, radius * 0.08f)
+                c.drawCircle(area.centerX(), cy, radius, p)
+                p.style = Paint.Style.FILL
+            }
+            p.color = 0xFFF1E5CF.toInt()
+            p.textAlign = Paint.Align.CENTER
+            p.textSize = dp(10).toFloat()
+            p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            c.drawText(stored.toString(), area.centerX(), area.bottom - dp(5).toFloat(), p)
+            p.textAlign = Paint.Align.LEFT
+        }
+
+        private fun drawUndoButton(c: Canvas) {
+            if (!game.canUndoPlayerMove) return
+            p.color = 0xFF5A4632.toInt()
+            p.setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), 0x99000000.toInt())
+            c.drawRoundRect(undoRect, dp(5).toFloat(), dp(5).toFloat(), p)
+            p.clearShadowLayer()
+            p.color = 0xFFE9D9BD.toInt()
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1).toFloat()
+            c.drawRoundRect(undoRect, dp(5).toFloat(), dp(5).toFloat(), p)
+            p.style = Paint.Style.FILL
+            p.textAlign = Paint.Align.CENTER
+            p.textSize = dp(9).toFloat()
+            p.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            c.drawText("↶ ОТМЕНА", undoRect.centerX(), undoRect.centerY() + dp(3).toFloat(), p)
+            p.textAlign = Paint.Align.LEFT
         }
 
         private fun drawWoodGrain(c: Canvas, area: RectF) {
@@ -463,8 +530,8 @@ class MainActivity : Activity() {
             val light = movingSide == Side.WHITE
             p.setShadowLayer(9f, 2f, 7f, 0xDD000000.toInt())
             p.shader = LinearGradient(x - radius, y - radius * 0.3f, x + radius, y + radius,
-                if (light) 0xFFE6D4B5.toInt() else 0xFF494038.toInt(),
-                if (light) 0xFF8B6947.toInt() else 0xFF050403.toInt(), Shader.TileMode.CLAMP)
+                if (light) 0xFFFFF8E8.toInt() else 0xFF5B5146.toInt(),
+                if (light) 0xFFD8C7A7.toInt() else 0xFF211D19.toInt(), Shader.TileMode.CLAMP)
             c.drawOval(RectF(x - radius, y - radius * 0.45f, x + radius, y + radius), p)
             p.clearShadowLayer()
             p.shader = null
@@ -500,8 +567,8 @@ class MainActivity : Activity() {
             c.drawPath(path, p)
             p.clearShadowLayer()
             p.shader = LinearGradient(x, min(y1, y2), x + pointWidth, max(y1, y2),
-                if (col % 2 == 0) 0xFFB96845.toInt() else 0xFFFFE2AE.toInt(),
-                if (col % 2 == 0) 0xFF71301F.toInt() else 0xFFC9A36E.toInt(),
+                if (col % 2 == 0) 0xFF9C543B.toInt() else 0xFFE5D4B4.toInt(),
+                0xFF663A2D.toInt() else 0xFFBBA27B.toInt(),
                 Shader.TileMode.CLAMP)
             p.style = Paint.Style.FILL
             c.drawPath(path, p)
@@ -564,8 +631,8 @@ class MainActivity : Activity() {
                 p.clearShadowLayer()
                 p.shader = null
                 p.shader = LinearGradient(cx - radius, cy - radius, cx + radius, cy + radius,
-                    if (light) 0xFFFFFFFF.toInt() else 0xFF777067.toInt(),
-                    if (light) 0xFFD5C09B.toInt() else 0xFF090807.toInt(), Shader.TileMode.CLAMP)
+                    if (light) 0xFFFFF8E8.toInt() else 0xFF5B5146.toInt(),
+                    if (light) 0xFFD8C7A7.toInt() else 0xFF211D19.toInt(), Shader.TileMode.CLAMP)
                 c.drawCircle(cx, cy, radius - 1f, p)
                 p.shader = null
                 p.color = if (light) 0xFF8E6B45.toInt() else 0xFFB09A7D.toInt()
@@ -645,10 +712,21 @@ class MainActivity : Activity() {
                 if (game.awaitingOpeningRoll) rollForPlayer()
                 return true
             }
-            // В длинных нардах вынос выполняется нажатием на центральную зону кубиков.
-            if (selected >= 0 && -1 in legalTargets &&
-                kotlin.math.abs(event.x - width / 2f) < barWidth &&
-                kotlin.math.abs(event.y - height / 2f) < height * 0.18f) {
+            if (game.canUndoPlayerMove && undoRect.contains(event.x, event.y)) {
+                if (game.undoPlayerMove()) {
+                    moveAnimator?.cancel()
+                    movingFrom = null
+                    movingTo = null
+                    movingToIndex = -1
+                    movingProgress = 0f
+                    selected = -1
+                    legalTargets = emptySet()
+                    invalidate()
+                }
+                return true
+            }
+            // Вынос выполняется нажатием на левый желоб игрока.
+            if (selected >= 0 && -1 in legalTargets && leftGutter.contains(event.x, event.y)) {
                 val path = game.legalMovePath(selected, -1)
                 val move = path.takeIf { it.isNotEmpty() }?.let { Move(selected, -1, it.sumOf { step -> step.die }) }
                 if (move != null && game.moveTo(selected, -1)) {
@@ -664,9 +742,9 @@ class MainActivity : Activity() {
                 }
                 return true
             }
-            val col = if (event.x < width / 2f - barWidth / 2f) {
+            val col = if (event.x >= leftStart && event.x < leftStart + pointWidth * 6f) {
                 ((event.x - leftStart) / pointWidth).toInt().coerceIn(0, 5)
-            } else if (event.x > width / 2f + barWidth / 2f) {
+            } else if (event.x >= rightStart && event.x < rightStart + pointWidth * 6f) {
                 6 + ((event.x - rightStart) / pointWidth).toInt().coerceIn(0, 5)
             } else return true
             val index = if (event.y < height / 2f) 11 - col else 12 + col
