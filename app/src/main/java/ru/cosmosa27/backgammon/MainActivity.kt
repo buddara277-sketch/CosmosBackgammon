@@ -300,8 +300,8 @@ class MainActivity : Activity() {
 
         private fun drawPoint(c: Canvas, x: Float, y1: Float, y2: Float, col: Int, index: Int, upper: Boolean) {
             val path = Path()
-            val baseY = if (upper) y1 else y2
-            val tipY = if (upper) y2 else y1
+            val baseY = y1
+            val tipY = y2
             path.moveTo(x + 2f, baseY)
             path.lineTo(x + pointWidth - 2f, baseY)
             path.lineTo(x + pointWidth / 2f, tipY)
