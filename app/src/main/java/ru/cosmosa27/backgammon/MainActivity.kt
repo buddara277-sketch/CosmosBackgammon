@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.animation.ValueAnimator
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import kotlin.math.max
 import kotlin.math.min
@@ -47,6 +49,8 @@ class MainActivity : Activity() {
             setTextColor(color)
             gravity = Gravity.CENTER
             typeface = Typeface.create("serif", Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(8, 4, 8, 4)
         }
 
@@ -132,6 +136,7 @@ class MainActivity : Activity() {
         if (!game.whiteTurn || game.gameOver || game.dice.isNotEmpty()) return
         if (game.awaitingOpeningRoll) game.openingRoll() else return
         playDice()
+        (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
         refreshBoard()
         if (!game.whiteTurn && !game.gameOver) runBotTurn()
     }
@@ -142,11 +147,13 @@ class MainActivity : Activity() {
             if (!game.gameOver && !game.whiteTurn) {
                 game.botTurn()
                 playDice()
+                (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
                 playMove()
                 finishIfNeeded()
                 if (!game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
                     game.roll() // Автоматический бросок в начале хода игрока.
                     playDice()
+                    (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
                     if (!game.whiteTurn) {
                         refreshBoard()
                         runBotTurn()
@@ -213,6 +220,9 @@ class MainActivity : Activity() {
 
     inner class BoardView : View(this) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var diceRotation = 0f
+        private var diceScale = 1f
+        private var diceAnimator: ValueAnimator? = null
         private var pointWidth = 0f
         private var leftStart = 0f
         private var rightStart = 0f
@@ -221,6 +231,25 @@ class MainActivity : Activity() {
         private var middle = 0f
         private var barWidth = 0f
         private var legalTargets = emptySet<Int>()
+
+        init {
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        }
+
+        fun startDiceRoll() {
+            diceAnimator?.cancel()
+            diceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 720L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { animator ->
+                    val t = animator.animatedValue as Float
+                    diceRotation = 720f * (1f - t)
+                    diceScale = 0.72f + 0.28f * t + (1f - t) * 0.12f
+                    invalidate()
+                }
+                start()
+            }
+        }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -271,16 +300,35 @@ class MainActivity : Activity() {
         }
 
         private fun drawPoint(c: Canvas, x: Float, y1: Float, y2: Float, col: Int, index: Int, upper: Boolean) {
+            // Верхний ряд смотрит вершинами к центру вниз, нижний — к центру вверх.
             val path = Path()
-            path.moveTo(x + 2f, y1)
-            path.lineTo(x + pointWidth - 2f, y1)
-            path.lineTo(x + pointWidth / 2f, y2)
+            if (upper) {
+                path.moveTo(x + 2f, y1)
+                path.lineTo(x + pointWidth - 2f, y1)
+                path.lineTo(x + pointWidth / 2f, y2)
+            } else {
+                path.moveTo(x + 2f, y2)
+                path.lineTo(x + pointWidth - 2f, y2)
+                path.lineTo(x + pointWidth / 2f, y1)
+            }
             path.close()
-            p.color = if (col % 2 == 0) 0xFF9B4F32.toInt() else 0xFFE8C895.toInt()
+
+            val baseColor = if (col % 2 == 0) 0xFF8F422C.toInt() else 0xFFE7C58D.toInt()
+            p.shader = LinearGradient(x, min(y1, y2), x + pointWidth, max(y1, y2),
+                if (col % 2 == 0) 0xFFB96845.toInt() else 0xFFFFE2AE.toInt(),
+                baseColor, Shader.TileMode.CLAMP)
+            p.style = Paint.Style.FILL
             c.drawPath(path, p)
+            p.shader = null
+
             if (index == selected || index in legalTargets) {
-                p.color = if (index == selected) 0x8879C7A1.toInt() else 0x88F6E27A.toInt()
-                c.drawCircle(x + pointWidth / 2f, if (upper) y1 + 8f else y1 - 8f, 10f, p)
+                p.color = if (index == selected) 0x8879DDB0.toInt() else 0x99F6D65F.toInt()
+                c.drawPath(path, p)
+                p.color = if (index == selected) 0xFFE4FFE9.toInt() else 0xFFFFF0B0.toInt()
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2.5f
+                c.drawPath(path, p)
+                p.style = Paint.Style.FILL
             }
         }
 
@@ -291,12 +339,25 @@ class MainActivity : Activity() {
             val step = min(radius * 1.5f, (middle - topEdge - 22f) / 5.2f)
             for (i in 0 until min(count, 5)) {
                 val cy = if (upper) edge + radius + i * step else edge - radius - i * step
-                p.color = if (game.points[index] > 0) 0xFFF7E9CD.toInt() else 0xFF201D1A.toInt()
-                c.drawCircle(cx, cy, radius, p)
-                p.color = 0xFFC89B62.toInt()
+                val light = game.points[index] > 0
+                // Мягкая тень и несколько слоёв создают вид толстой полированной фишки.
+                p.setShadowLayer(5f, 2f, 4f, 0x99000000.toInt())
+                p.color = if (light) 0xFFB9A17D.toInt() else 0xFF080706.toInt()
+                c.drawCircle(cx, cy + 2.5f, radius, p)
+                p.clearShadowLayer()
+                p.shader = LinearGradient(cx - radius, cy - radius, cx + radius, cy + radius,
+                    if (light) 0xFFFFFFFF.toInt() else 0xFF5A5148.toInt(),
+                    if (light) 0xFFD8C5A5.toInt() else 0xFF100F0E.toInt(), Shader.TileMode.CLAMP)
+                c.drawCircle(cx, cy, radius - 1f, p)
+                p.shader = null
+                p.color = if (light) 0xFFB38D5B.toInt() else 0xFF8A765F.toInt()
                 p.style = Paint.Style.STROKE
-                p.strokeWidth = 2f
-                c.drawCircle(cx, cy, radius, p)
+                p.strokeWidth = max(1.5f, radius * 0.07f)
+                c.drawCircle(cx, cy, radius - 1f, p)
+                p.style = Paint.Style.FILL
+                p.color = if (light) 0x66FFFFFF else 0x668F8375
+                c.drawArc(RectF(cx - radius * 0.72f, cy - radius * 0.72f, cx + radius * 0.72f, cy + radius * 0.72f),
+                    205f, 125f, false, p.apply { style = Paint.Style.STROKE; strokeWidth = max(1f, radius * 0.08f) })
                 p.style = Paint.Style.FILL
                 if (i == 4 && count > 5) {
                     p.color = if (game.points[index] > 0) Color.BLACK else Color.WHITE
@@ -307,26 +368,57 @@ class MainActivity : Activity() {
         }
 
         private fun drawDice(c: Canvas, cx: Float, cy: Float) {
-            val size = min(36f, height * 0.14f)
+            val size = min(54f, height * 0.205f).coerceAtLeast(38f)
             val shown = if (game.dice.isEmpty()) listOf(0, 0) else game.dice.take(2)
+            val gap = size * 0.20f
             for (i in shown.indices) {
-                val x = cx + (i - 0.5f) * (size + 8f)
-                val rect = RectF(x - size / 2f, cy - size / 2f, x + size / 2f, cy + size / 2f)
-                p.color = 0xFFFFF3DC.toInt()
-                c.drawRoundRect(rect, 7f, 7f, p)
-                p.color = 0xFF5B3824.toInt()
-                p.textSize = size * 0.58f
-                p.typeface = Typeface.DEFAULT_BOLD
-                val value = if (shown[i] == 0) "•" else shown[i].toString()
-                c.drawText(value, x - p.measureText(value) / 2f, cy + size * 0.2f, p)
+                val x = cx + (i - 0.5f) * (size + gap)
+                c.save()
+                c.translate(x, cy)
+                c.rotate(diceRotation * (if (i == 0) 1f else -1f))
+                c.scale(diceScale, diceScale)
+                val rect = RectF(-size / 2f, -size / 2f, size / 2f, size / 2f)
+
+                p.setShadowLayer(8f, 3f, 5f, 0xCC000000.toInt())
+                p.shader = LinearGradient(-size / 2f, -size / 2f, size / 2f, size / 2f,
+                    0xFFFFFFFF.toInt(), 0xFFD8D0C2.toInt(), Shader.TileMode.CLAMP)
+                c.drawRoundRect(rect, size * 0.19f, size * 0.19f, p)
+                p.clearShadowLayer()
+                p.shader = null
+                p.color = 0xFFB8A88F.toInt()
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 1.8f
+                c.drawRoundRect(rect, size * 0.19f, size * 0.19f, p)
+                p.style = Paint.Style.FILL
+
+                if (shown[i] == 0) {
+                    p.color = 0xFF6D5139.toInt()
+                    c.drawCircle(0f, 0f, size * 0.075f, p)
+                } else {
+                    val d = size * 0.23f
+                    val positions = when (shown[i]) {
+                        1 -> listOf(0f to 0f)
+                        2 -> listOf(-d to -d, d to d)
+                        3 -> listOf(-d to -d, 0f to 0f, d to d)
+                        4 -> listOf(-d to -d, d to -d, -d to d, d to d)
+                        5 -> listOf(-d to -d, d to -d, 0f to 0f, -d to d, d to d)
+                        else -> listOf(-d to -d, d to -d, -d to 0f, d to 0f, -d to d, d to d)
+                    }
+                    p.color = 0xFF4A3020.toInt()
+                    for ((px, py) in positions) {
+                        c.drawCircle(px, py, size * 0.065f, p)
+                    }
+                }
+                c.restore()
             }
             if (game.dice.isEmpty() && game.awaitingOpeningRoll && !game.gameOver) {
-                p.color = 0xFFEFD3A4.toInt()
-                p.textSize = 10f
-                c.drawText("БРОСОК", cx - 22f, cy + size + 14f, p)
+                p.color = 0xFFFFE0A6.toInt()
+                p.textSize = 11f
+                p.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                val caption = "НАЖМИТЕ ДЛЯ БРОСКА"
+                c.drawText(caption, cx - p.measureText(caption) / 2f, cy + size * 0.92f, p)
             }
         }
-
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.action != MotionEvent.ACTION_UP || game.gameOver || !game.whiteTurn) return true
             if (game.dice.isEmpty()) {
