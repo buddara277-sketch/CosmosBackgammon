@@ -250,13 +250,29 @@ class MainActivity : Activity() {
 
     private fun confirmExit() {
         if (game.gameOver) { showMenu(); return }
-        AlertDialog.Builder(this)
+
+        // Собственный вертикальный блок: Android не сможет скрыть третью кнопку
+        // из-за узкой горизонтальной панели AlertDialog в альбомной ориентации.
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Покинуть партию?")
             .setMessage("Если выйти сейчас, партия будет засчитана как поражение.")
-            .setNegativeButton("Продолжить игру", null)
-            .setNeutralButton("В меню") { _, _ -> showMenu() }
-            .setPositiveButton("Сдаться и выйти") { _, _ -> recordLoss(); showMenu() }
-            .show()
+            .create()
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), dp(12))
+        }
+        fun addAction(text: String, action: () -> Unit) {
+            actions.addView(actionButton(text, action), LinearLayout.LayoutParams(-1, dp(48)).apply {
+                bottomMargin = dp(8)
+            })
+        }
+        addAction("Продолжить игру") { dialog.dismiss() }
+        addAction("В меню") { dialog.dismiss(); showMenu() }
+        addAction("Сдаться и выйти") { dialog.dismiss(); recordLoss(); showMenu() }
+        dialog.setView(actions)
+        dialog.setCancelable(true)
+        dialog.show()
     }
 
     private fun showStatistics() {
@@ -755,7 +771,7 @@ class MainActivity : Activity() {
             if (selected < 0) {
                 if (game.points[index] > 0) {
                     selected = index
-                    legalTargets = game.legalDestinations(index).toSet()
+                    legalTargets = game.legalDestinations(index).filter { it != index }.toSet()
                 }
             } else {
                 val path = game.legalMovePath(selected, index)
