@@ -92,6 +92,7 @@ class GameEngine {
         usedDice.clear()
         whiteTurn = !whiteTurn
         headMoves = 0
+        isDoubleRoll = false
         lastMessage = if (whiteTurn) "Ваш ход — белые. Бросьте кубики" else "Ход бота…"
     }
 
