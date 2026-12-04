@@ -168,13 +168,14 @@ object Rules {
         if (die < distanceToOff) return false
         if (die == distanceToOff) return true
 
-        // Переброс разрешён только с самого дальнего занятого пункта:
-        // если есть своя шашка ближе к выходу (с большим progress), её
-        // сначала нужно вывести обычным или подходящим броском.
-        val hasCheckerCloserToOff = board.indices.any { point ->
-            board[point] * side.sign > 0 && side.progress(point) > progress
+        // При перебросе снимаем шашку с самого дальнего занятого пункта.
+        // Нельзя перепрыгнуть шашку на пунктах 5 или 6, но шашки на пунктах
+        // 1–3 (ближе к желобу) не мешают снять с пункта 4.
+        val hasCheckerFartherFromOff = board.indices.any { point ->
+            val otherProgress = side.progress(point)
+            board[point] * side.sign > 0 && otherProgress in 18 until progress
         }
-        return !hasCheckerCloserToOff
+        return !hasCheckerFartherFromOff
     }
 
     /**
