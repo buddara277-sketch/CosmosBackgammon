@@ -12,6 +12,15 @@ enum class Side(val sign: Int) {
 
 data class Move(val from: Int, val to: Int, val die: Int)
 
+enum class GameResultType(val title: String, val points: Int) {
+    ORDINARY("Обычная победа", 1),
+    MARS("Марс", 2),
+    HOME_MARS("Домашний марс", 3),
+    COX("Кокс", 4)
+}
+
+data class GameResult(val winner: Side, val type: GameResultType)
+
 data class Position(
     val points: List<Int>,
     val whiteOff: Int = 0,

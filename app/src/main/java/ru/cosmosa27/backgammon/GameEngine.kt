@@ -22,6 +22,8 @@ class GameEngine(
         private set
     var gameOver = false
         private set
+    var result: GameResult? = null
+        private set
     var lastMessage = "Бросьте кубики"
         private set
     var difficulty = 3
@@ -74,6 +76,7 @@ class GameEngine(
         usedDice.clear()
         whiteTurn = true
         gameOver = false
+        result = null
         headMoves = 0
         undoPosition = null
         playerActionsThisTurn = 0
@@ -166,13 +169,29 @@ class GameEngine(
     private fun completeMoveIfNeeded(): Boolean {
         val side = if (whiteTurn) Side.WHITE else Side.BLACK
         if (position.off(side) >= 15) {
-            gameOver = true
-            lastMessage = if (whiteTurn) "Победа! Вы выиграли" else "Бот выиграл"
+            finishGame(side)
             return true
         }
         if (dice.isEmpty() || legalMoves().isEmpty()) endTurn()
         else lastMessage = "Сделайте следующий ход"
         return true
+    }
+
+
+    private fun finishGame(winner: Side) {
+        val type = Rules.classifyResult(position, winner.opponent())
+        result = GameResult(winner, type)
+        gameOver = true
+        val scoreText = when (type.points) {
+            1 -> "1 очко"
+            2, 3, 4 -> type.points.toString() + " очка"
+            else -> type.points.toString() + " очков"
+        }
+        lastMessage = if (winner == Side.WHITE) {
+            "Победа! Вы выиграли — " + type.title.lowercase() + " (" + scoreText + ")"
+        } else {
+            "Поражение: бот выиграл — " + type.title.lowercase() + " (" + scoreText + ")"
+        }
     }
 
     private fun apply(move: Move) {
@@ -221,8 +240,7 @@ class GameEngine(
         )
         apply(chosen)
         if (position.blackOff >= 15) {
-            gameOver = true
-            lastMessage = "Бот выиграл"
+            finishGame(Side.BLACK)
         } else if (dice.isEmpty() || legalMoves().isEmpty()) {
             endTurn()
         } else {

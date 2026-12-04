@@ -25,6 +25,8 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private var wins = 0
     private var losses = 0
+    private var playerPoints = 0
+    private var botPoints = 0
     private var selected = -1
     private var matchRecorded = false
     private var gameSessionId = 0
@@ -36,6 +38,8 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("history", MODE_PRIVATE)
         wins = prefs.getInt("wins", 0)
         losses = prefs.getInt("losses", 0)
+        playerPoints = prefs.getInt("playerPoints", 0)
+        botPoints = prefs.getInt("botPoints", 0)
         toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
         showMenu()
     }
@@ -225,12 +229,20 @@ class MainActivity : Activity() {
     private fun finishIfNeeded() {
         if (!game.gameOver || matchRecorded) return
         matchRecorded = true
-        if (game.lastMessage.startsWith("Победа")) wins++ else losses++
+        val result = game.result
+        if (result?.winner == Side.WHITE) {
+            wins++
+            playerPoints += result.type.points
+        } else {
+            losses++
+            botPoints += result?.type?.points ?: 1
+        }
         saveStats()
         toneGenerator?.startTone(ToneGenerator.TONE_PROP_PROMPT, 350)
         AlertDialog.Builder(this)
-            .setTitle(if (game.lastMessage.startsWith("Победа")) "Победа!" else "Партия окончена")
-            .setMessage(game.lastMessage + "\n\nПобед: $wins   Поражений: $losses")
+            .setTitle(if (result?.winner == Side.WHITE) "Победа!" else "Партия окончена")
+            .setMessage(game.lastMessage + "\n\nПобед: $wins   Поражений: $losses" +
+                "\nОчки: Вы — $playerPoints   Бот — $botPoints")
             .setPositiveButton("В главное меню") { _, _ -> showMenu() }
             .setNegativeButton("Ещё партию") { _, _ -> startGame() }
             .setCancelable(false).show()
@@ -240,12 +252,14 @@ class MainActivity : Activity() {
         if (matchRecorded || game.gameOver) return
         matchRecorded = true
         losses++
+        botPoints++
         saveStats()
     }
 
     private fun saveStats() {
         getSharedPreferences("history", MODE_PRIVATE).edit()
-            .putInt("wins", wins).putInt("losses", losses).apply()
+            .putInt("wins", wins).putInt("losses", losses)
+            .putInt("playerPoints", playerPoints).putInt("botPoints", botPoints).apply()
     }
 
     private fun confirmExit() {
@@ -279,7 +293,7 @@ class MainActivity : Activity() {
         val total = wins + losses
         val percent = if (total == 0) 0 else wins * 100 / total
         AlertDialog.Builder(this).setTitle("Статистика игр")
-            .setMessage("Всего партий: $total\nПобеды: $wins\nПоражения: $losses\nПроцент побед: $percent%")
+            .setMessage("Всего партий: $total\nПобеды: $wins\nПоражения: $losses\nПроцент побед: $percent%\nОчки: Вы — $playerPoints   Бот — $botPoints")
             .setPositiveButton("Назад", null).show()
     }
 

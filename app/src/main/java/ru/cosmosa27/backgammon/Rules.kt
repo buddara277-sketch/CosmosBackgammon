@@ -74,7 +74,18 @@ object Rules {
             current.to >= 0 && current.to == next.from
         }
 
-    fun apply(position: Position, side: Side, move: Move): Position {
+    /** Определяет результат для проигравшей стороны по согласованной шкале. */
+    fun classifyResult(position: Position, loser: Side): GameResultType {
+        if (position.off(loser) > 0) return GameResultType.ORDINARY
+        val remaining = position.points.indices.filter { position.points[it] * loser.sign > 0 }
+        if (remaining.size == 15 && remaining.all { loser.progress(it) in 18..23 }) {
+            return GameResultType.HOME_MARS
+        }
+        if (remaining.any { loser.progress(it) in 0..5 }) return GameResultType.COX
+        return GameResultType.MARS
+    }
+
+    fun apply(position: Position, side: Side, move: Move) {
         require(move.from in 0..23 && move.die in 1..6)
         val board = position.points.toMutableList()
         board[move.from] -= side.sign

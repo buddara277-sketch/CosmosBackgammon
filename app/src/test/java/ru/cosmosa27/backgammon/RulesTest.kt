@@ -222,4 +222,31 @@ class RulesTest {
         assertEquals(listOf(3, 6, 9, 12), route.map { it.to })
     }
 
+    @Test fun resultScoringDistinguishesOrdinaryMarsHomeMarsAndCox() {
+        val ordinary = Position(List(24) { i -> if (i == 12) -14 else 0 }, whiteOff = 15, blackOff = 1)
+        val mars = Position(List(24) { i -> if (i == 18) -15 else 0 }, whiteOff = 15)
+        val homeMars = Position(List(24) { i -> if (i == 6) -15 else 0 }, whiteOff = 15)
+        val cox = Position(List(24) { i -> when (i) {
+            12 -> -1
+            18 -> -14
+            else -> 0
+        } }, whiteOff = 15)
+
+        assertEquals(GameResultType.ORDINARY, Rules.classifyResult(ordinary, Side.BLACK))
+        assertEquals(GameResultType.MARS, Rules.classifyResult(mars, Side.BLACK))
+        assertEquals(GameResultType.HOME_MARS, Rules.classifyResult(homeMars, Side.BLACK))
+        assertEquals(GameResultType.COX, Rules.classifyResult(cox, Side.BLACK))
+    }
+
+    @Test fun resultClassificationUsesTheSameRelativeQuartersForWhite() {
+        val homeMars = Position(List(24) { i -> if (i == 18) 15 else 0 }, blackOff = 15)
+        val cox = Position(List(24) { i -> when (i) {
+            0 -> 1
+            6 -> 14
+            else -> 0
+        } }, blackOff = 15)
+
+        assertEquals(GameResultType.HOME_MARS, Rules.classifyResult(homeMars, Side.WHITE))
+        assertEquals(GameResultType.COX, Rules.classifyResult(cox, Side.WHITE))
+    }
 }
