@@ -15,8 +15,6 @@ class RulesTest {
     @Test fun whiteMovesForwardAndCannotLandOnOpponentPoint() {
         val p = Position(List(24) { i -> when (i) { 0 -> 2; 3 -> -2; else -> 0 } })
         val moves = Rules.legalMoves(p, Side.WHITE, listOf(3), 0)
-        assertTrue(moves.any { it.from == 0 && it.to == 3 }.not())
-        assertTrue(moves.any { it.from == 0 && it.to == 3 }.not())
         assertFalse(moves.any { it.to == 3 })
     }
 
@@ -37,7 +35,7 @@ class RulesTest {
     }
 
     @Test fun higherDieIsRequiredWhenOnlyOneOfTwoCanBePlayed() {
-        val p = Position(List(24) { i -> when (i) { 18 -> 1; 23 -> 14; 12 -> -15; else -> 0 } })
+        val p = Position(List(24) { i -> when (i) { 23 -> 15; 12 -> -15; else -> 0 } })
         val moves = Rules.legalMoves(p, Side.WHITE, listOf(1, 6), 0)
         if (moves.isNotEmpty()) assertTrue(moves.all { it.die == 6 })
     }

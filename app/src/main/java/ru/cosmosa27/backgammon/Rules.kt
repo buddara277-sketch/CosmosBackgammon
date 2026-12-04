@@ -7,7 +7,7 @@ package ru.cosmosa27.backgammon
 object Rules {
     fun legalMoves(position: Position, side: Side, dice: List<Int>, headMoves: Int): List<Move> {
         if (dice.isEmpty()) return emptyList()
-        val sequences = sequences(position, side, dice, headMoves)
+        val sequences = sequences(position, side, dice, headMoves, dice.size == 4)
         val maxLength = sequences.maxOfOrNull { it.size } ?: 0
         if (maxLength == 0) return emptyList()
         var best = sequences.filter { it.size == maxLength }
@@ -35,15 +35,15 @@ object Rules {
         return Position(board, whiteOff, blackOff)
     }
 
-    private fun sequences(position: Position, side: Side, dice: List<Int>, headMoves: Int): List<List<Move>> {
+    private fun sequences(position: Position, side: Side, dice: List<Int>, headMoves: Int, isDouble: Boolean): List<List<Move>> {
         if (dice.isEmpty()) return listOf(emptyList())
         val result = mutableListOf<List<Move>>()
         for (die in dice.distinct()) {
             val remaining = dice.toMutableList().also { it.remove(die) }
-            for (move in atomicMoves(position, side, die, headMoves, dice.size == 4)) {
+            for (move in atomicMoves(position, side, die, headMoves, isDouble)) {
                 val next = apply(position, side, move)
                 val nextHeadMoves = headMoves + if (move.from == side.head) 1 else 0
-                for (tail in sequences(next, side, remaining, nextHeadMoves)) {
+                for (tail in sequences(next, side, remaining, nextHeadMoves, isDouble)) {
                     result += listOf(move) + tail
                 }
             }

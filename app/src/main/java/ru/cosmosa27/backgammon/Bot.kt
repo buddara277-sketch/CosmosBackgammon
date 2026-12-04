@@ -54,7 +54,7 @@ object Bot {
         }.sortedByDescending { evaluate(it.second.first, side) }
             .take(width.coerceAtLeast(1))
         return ranked.maxOf { (_, pair) ->
-            search(pair.first, side, pair.second, headMoves, depth - 1, width)
+            search(pair.first, side, pair.second, head, depth - 1, width)
         }
     }
 
