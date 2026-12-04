@@ -39,7 +39,6 @@ class GameEngine {
         val side=if(whiteTurn) 1 else -1
         val result=mutableListOf<Move>()
         for(die in dice.distinct()) {
-            if(die in usedDice) continue
             for(from in 0..23) {
                 if(points[from]*side<=0) continue
                 val head=if(side==1) 0 else 12
