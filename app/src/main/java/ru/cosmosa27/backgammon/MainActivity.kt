@@ -137,7 +137,9 @@ class MainActivity : Activity() {
         selected = -1
         matchRecorded = false
         showGame()
-        refreshBoard()
+        // Розыгрыш первого хода начинается автоматически: оба игрока равноправно
+        // получают по кости, а первым ходит тот, у кого выпало больше.
+        rollForPlayer()
     }
 
     private fun showGame() {
@@ -252,6 +254,7 @@ class MainActivity : Activity() {
             .setTitle("Покинуть партию?")
             .setMessage("Если выйти сейчас, партия будет засчитана как поражение.")
             .setNegativeButton("Продолжить игру", null)
+            .setNeutralButton("В меню") { _, _ -> showMenu() }
             .setPositiveButton("Сдаться и выйти") { _, _ -> recordLoss(); showMenu() }
             .show()
     }
@@ -579,10 +582,11 @@ class MainActivity : Activity() {
             c.drawPath(path, p)
             p.style = Paint.Style.FILL
 
-            if (index == selected || index in legalTargets) {
-                p.color = if (index == selected) 0x8879DDB0.toInt() else 0x99F6D65F.toInt()
+            // Подсвечиваем только допустимые пункты назначения, не выбранную шашку.
+            if (index in legalTargets) {
+                p.color = 0x99F6D65F.toInt()
                 c.drawPath(path, p)
-                p.color = if (index == selected) 0xFFE4FFE9.toInt() else 0xFFFFF0B0.toInt()
+                p.color = 0xFFFFF0B0.toInt()
                 p.style = Paint.Style.STROKE
                 p.strokeWidth = 2.5f
                 c.drawPath(path, p)
