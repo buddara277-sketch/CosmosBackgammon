@@ -129,6 +129,20 @@ class GameEngineTest {
         assertTrue(rolls.isEmpty())
     }
 
+    @Test fun playerCanChooseOneDieSeparatelyWhenSameCheckerCanUseBothDice() {
+        val engine = GameEngine { 6 to 5 }
+        engine.openingRoll()
+
+        assertTrue(engine.whiteTurn)
+        assertTrue("The one-die destination must remain selectable", 6 in engine.legalDestinations(0))
+        assertTrue("A one-die move must not be forced into the combined route", engine.moveTo(0, 6))
+
+        assertEquals(14, engine.points[0])
+        assertEquals(1, engine.points[6])
+        assertEquals(listOf(5), engine.dice)
+        assertTrue(engine.whiteTurn)
+    }
+
     @Test fun playerCanMoveOneCheckerByTheSumOfBothDiceInOneAction() {
         val engine = GameEngine { 6 to 5 }
         engine.openingRoll()
