@@ -12,10 +12,20 @@ class RulesTest {
         assertEquals(-15, p.points[12])
     }
 
-    @Test fun whiteMovesForwardAndCannotLandOnOpponentPoint() {
-        val p = Position(List(24) { i -> when (i) { 0 -> 2; 3 -> -2; else -> 0 } })
-        val moves = Rules.legalMoves(p, Side.WHITE, listOf(3), 0)
-        assertFalse(moves.any { it.to == 3 })
+    @Test fun bothSidesMoveForwardAlongTheSameBoardRoute() {
+        val p = Position(List(24) { i -> when (i) { 4 -> 2; 18 -> -2; else -> 0 } })
+        val whiteMoves = Rules.legalMoves(p, Side.WHITE, listOf(2), 1)
+        val blackMoves = Rules.legalMoves(p, Side.BLACK, listOf(2), 1)
+        assertTrue(whiteMoves.any { it.from == 4 && it.to == 6 })
+        assertTrue(blackMoves.any { it.from == 18 && it.to == 20 })
+    }
+
+    @Test fun longBackgammonDoesNotHitOrLandOnOpponentCheckers() {
+        val p = Position(List(24) { i -> when (i) { 4 -> 2; 7 -> -2; 10 -> 2; else -> 0 } })
+        val whiteMoves = Rules.legalMoves(p, Side.WHITE, listOf(3), 1)
+        val blackMoves = Rules.legalMoves(p, Side.BLACK, listOf(3), 1)
+        assertFalse(whiteMoves.any { it.from == 4 && it.to == 7 })
+        assertFalse(blackMoves.any { it.from == 7 && it.to == 10 })
     }
 
     @Test fun ordinaryRollAllowsOnlyOneCheckerFromHead() {
@@ -27,12 +37,23 @@ class RulesTest {
         assertFalse(next.any { it.from == 0 })
     }
 
-    @Test fun doublesAllowTwoCheckersToLeaveHead() {
+    @Test fun onlySpecialSecondPlayerDoubleAllowsTwoCheckersFromHead() {
         val start = Position.initial()
-        val first = Rules.legalMoves(start, Side.WHITE, listOf(4, 4, 4, 4), 0).first { it.from == 0 }
+        val first = Rules.legalMoves(start, Side.WHITE, listOf(4, 4, 4, 4), 0, true)
+            .first { it.from == 0 }
         val after = Rules.apply(start, Side.WHITE, first)
-        val next = Rules.legalMoves(after, Side.WHITE, listOf(4, 4, 4), 1)
+        val next = Rules.legalMoves(after, Side.WHITE, listOf(4, 4, 4), 1, true)
         assertTrue(next.any { it.from == 0 && it.die == 4 })
+
+        val ordinaryDouble = Rules.legalMoves(after, Side.WHITE, listOf(4, 4, 4), 1, false)
+        assertFalse(ordinaryDouble.any { it.from == 0 })
+    }
+
+    @Test fun whiteAndBlackHomeBoardsUseTheirOwnLastSixRoutePoints() {
+        val whiteHome = Position(List(24) { i -> when (i) { 23 -> 15; 12 -> -15; else -> 0 } })
+        val blackHome = Position(List(24) { i -> when (i) { 0 -> 15; 11 -> -15; else -> 0 } })
+        assertTrue(Rules.legalMoves(whiteHome, Side.WHITE, listOf(1), 0).any { it.from == 23 && it.to == -1 })
+        assertTrue(Rules.legalMoves(blackHome, Side.BLACK, listOf(1), 0).any { it.from == 11 && it.to == -1 })
     }
 
     @Test fun bearingOffRequiresAllCheckersInHomeBoard() {
@@ -46,21 +67,6 @@ class RulesTest {
         val moves = Rules.legalMoves(p, Side.WHITE, listOf(1, 6), 0)
         if (moves.isNotEmpty()) assertTrue(moves.all { it.die == 6 })
     }
-    @Test fun whiteAndBlackMoveInOppositeLongBackgammonDirections() {
-        val p = Position(List(24) { i -> when (i) { 4 -> 2; 18 -> -2; else -> 0 } })
-        val whiteMoves = Rules.legalMoves(p, Side.WHITE, listOf(2), 1)
-        val blackMoves = Rules.legalMoves(p, Side.BLACK, listOf(2), 1)
-        assertTrue(whiteMoves.any { it.from == 4 && it.to == 6 })
-        assertTrue(blackMoves.any { it.from == 18 && it.to == 16 })
-    }
-
-    @Test fun longBackgammonDoesNotHitOrLandOnOpponentCheckers() {
-        val p = Position(List(24) { i -> when (i) { 4 -> 2; 7 -> -2; else -> 0 } })
-        val whiteMoves = Rules.legalMoves(p, Side.WHITE, listOf(3), 1)
-        val blackMoves = Rules.legalMoves(p, Side.BLACK, listOf(3), 1)
-        assertFalse(whiteMoves.any { it.from == 4 && it.to == 7 })
-        assertFalse(blackMoves.any { it.from == 7 && it.to == 4 })
-    }
 
     @Test fun rulesRequireUsingBothDiceWhenAContinuationExists() {
         val p = Position(List(24) { i -> when (i) { 5 -> 1; 6 -> -2; else -> 0 } })
@@ -72,13 +78,49 @@ class RulesTest {
         assertTrue(continuation.any { it.from == 7 && it.to == 8 && it.die == 1 })
     }
 
-    @Test fun botOnlyReceivesMovesInItsOwnDirection() {
+    @Test fun sixPointBlockCannotLockAllOpponentCheckersBehindIt() {
+        val p = Position(List(24) { i ->
+            when (i) {
+                12 -> -15
+                13, 14, 15, 16, 17, 18 -> 1
+                else -> 0
+            }
+        })
+        val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 1)
+        assertFalse(moves.any { it.from == 13 && it.to == 19 })
+    }
+
+    @Test fun sixPointBlockIsAllowedAfterAnOpponentCheckerHasPassedIt() {
+        val p = Position(List(24) { i ->
+            when (i) {
+                12 -> -14
+                20 -> -1
+                13, 14, 15, 16, 17, 18 -> 1
+                else -> 0
+            }
+        })
+        val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 1)
+        assertTrue(moves.any { it.from == 13 && it.to == 19 })
+    }
+
+    @Test fun sixPointBlockRuleAlsoAppliesToBlack() {
+        val p = Position(List(24) { i ->
+            when (i) {
+                0 -> 15
+                1, 2, 3, 4, 5, 6 -> -1
+                else -> 0
+            }
+        })
+        val moves = Rules.legalMoves(p, Side.BLACK, listOf(6), 1)
+        assertFalse(moves.any { it.from == 1 && it.to == 7 })
+    }
+
+    @Test fun botOnlyReceivesMovesInItsLongBackgammonDirection() {
         val p = Position(List(24) { i -> when (i) { 18 -> -2; 4 -> 2; else -> 0 } })
         val moves = Rules.legalMoves(p, Side.BLACK, listOf(3, 5), 1)
         assertTrue(moves.isNotEmpty())
-        assertTrue(moves.all { it.to == -1 || it.to < it.from })
+        assertTrue(moves.all { it.to == -1 || it.to > it.from })
         val selected = Bot.chooseMove(p, Side.BLACK, moves, listOf(3, 5), 1, 3)
         assertTrue(moves.contains(selected))
     }
-
 }
