@@ -367,7 +367,7 @@ class MainActivity : Activity() {
         fun animateMove(move: Move, side: Side) {
             moveAnimator?.cancel()
             movingFrom = pointCenter(move.from, kotlin.math.abs(game.points[move.from]) + 1)
-            movingTo = if (move.to == -1) PointF(if (side == Side.WHITE) leftGutter.centerX() else rightGutter.centerX(), middle)
+            movingTo = if (move.to == -1) PointF(if (side == Side.WHITE) rightGutter.centerX() else leftGutter.centerX(), middle)
                 else pointCenter(move.to, kotlin.math.abs(game.points[move.to]))
             movingSide = side
             movingToIndex = move.to
@@ -446,8 +446,10 @@ class MainActivity : Activity() {
             val whiteInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.WHITE) 1 else 0
             val blackInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.BLACK) 1 else 0
             val canBearOffSelected = selected >= 0 && game.legalMovePath(selected, -1).isNotEmpty()
-            drawOffTray(canvas, leftGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
-            drawOffTray(canvas, rightGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
+            // Дом белых расположен справа, дом чёрных — слева: каждый снимает
+            // шашки в ближайший к своему домашнему сектору желоб.
+            drawOffTray(canvas, leftGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
+            drawOffTray(canvas, rightGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
             p.color = 0x5530140B
             canvas.drawRoundRect(RectF(inner.left + 3f, inner.top + 3f, inner.right - 3f, inner.bottom - 3f), 7f, 7f, p)
             barWidth = max(dp(48).toFloat(), w * 0.075f)
@@ -504,22 +506,36 @@ class MainActivity : Activity() {
                 p.style = Paint.Style.FILL
             }
             val visible = stored.coerceAtMost(15)
-            val radius = min(area.width() * 0.34f, dp(13).toFloat()).coerceAtLeast(dp(5).toFloat())
-            val overlap = min(dp(3).toFloat(), (area.height() - radius * 2f) / 15f)
+            // Размер совпадает с шашкой на поле. Шашки стоят торцом к игроку
+            // и перекрывают друг друга вертикальной стопкой, а не уменьшаются.
+            val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(dp(7).toFloat())
+            val checkerWidth = radius * 0.72f
+            val checkerHeight = radius * 2f
+            val maxOverlap = radius * 0.82f
+            val fitOverlap = if (visible > 1) (area.height() - checkerHeight) / (visible - 1) else maxOverlap
+            val overlap = min(maxOverlap, fitOverlap.coerceAtLeast(radius * 0.28f))
             val total = (visible - 1).coerceAtLeast(0) * overlap
             val startY = area.centerY() - total / 2f
             for (i in 0 until visible) {
                 val cy = startY + i * overlap
-                p.shader = LinearGradient(area.centerX() - radius, cy - radius, area.centerX() + radius, cy + radius,
-                    if (light) 0xFFFFF8E8.toInt() else 0xFF5A5148.toInt(),
-                    if (light) 0xFFD8C7A7.toInt() else 0xFF211D19.toInt(), Shader.TileMode.CLAMP)
-                c.drawCircle(area.centerX(), cy, radius, p)
+                val checker = RectF(area.centerX() - checkerWidth / 2f, cy - checkerHeight / 2f,
+                    area.centerX() + checkerWidth / 2f, cy + checkerHeight / 2f)
+                p.setShadowLayer(dp(3).toFloat(), dp(1).toFloat(), dp(2).toFloat(), 0x99000000.toInt())
+                p.shader = LinearGradient(checker.left, checker.top, checker.right, checker.bottom,
+                    if (light) 0xFFFFF3D9.toInt() else 0xFF624031.toInt(),
+                    if (light) 0xFFE1C38E.toInt() else 0xFF1D100B.toInt(), Shader.TileMode.CLAMP)
+                c.drawRoundRect(checker, checkerWidth / 2f, checkerWidth / 2f, p)
+                p.clearShadowLayer()
                 p.shader = null
-                p.color = if (light) 0xFF9B805D.toInt() else 0xFFC5B69F.toInt()
                 p.style = Paint.Style.STROKE
-                p.strokeWidth = max(1f, radius * 0.08f)
-                c.drawCircle(area.centerX(), cy, radius, p)
+                p.strokeWidth = max(dp(1).toFloat(), radius * 0.10f)
+                p.color = if (light) 0xFF8B5D35.toInt() else 0xFFC29A62.toInt()
+                c.drawRoundRect(checker, checkerWidth / 2f, checkerWidth / 2f, p)
                 p.style = Paint.Style.FILL
+                p.color = if (light) 0xFFFFF8E8.toInt() else 0xFFB9B0A4.toInt()
+                p.strokeWidth = max(1f, radius * 0.035f)
+                c.drawLine(checker.centerX(), checker.top + radius * 0.22f,
+                    checker.centerX(), checker.bottom - radius * 0.22f, p)
             }
             p.color = 0xFFF1E5CF.toInt()
             p.textAlign = Paint.Align.CENTER
@@ -775,9 +791,10 @@ class MainActivity : Activity() {
                 }
                 return true
             }
-            // Вынос: после выбора шашки достаточно нажать в любую часть левого желоба.
+            // Вынос белых: домашний сектор белых расположен справа,
+            // поэтому нажимать нужно на правый желоб.
             // Сам движок повторно проверяет маршрут — интерфейс не зависит от устаревшей подсветки.
-            if (selected >= 0 && leftOffHitArea.contains(event.x, event.y)) {
+            if (selected >= 0 && rightOffHitArea.contains(event.x, event.y)) {
                 val path = game.legalMovePath(selected, -1)
                 if (path.isNotEmpty()) {
                     val move = Move(selected, -1, path.sumOf { step -> step.die })
