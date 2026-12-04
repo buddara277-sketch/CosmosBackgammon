@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private var losses = 0
     private var selected = -1
     private var matchRecorded = false
+    private var gameSessionId = 0
     private var toneGenerator: ToneGenerator? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +78,7 @@ class MainActivity : Activity() {
         }
 
     private fun showMenu() {
+        gameSessionId++
         root = makeRoot()
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("COSMOS  •  КЛАССИЧЕСКАЯ ИГРА", 17f, 0xFFD4A66B.toInt()))
@@ -123,6 +125,7 @@ class MainActivity : Activity() {
     }
 
     private fun startGame() {
+        gameSessionId++
         game.reset()
         selected = -1
         matchRecorded = false
@@ -179,8 +182,8 @@ class MainActivity : Activity() {
         if (!game.whiteTurn && !game.gameOver) runBotTurn()
     }
 
-    private fun runBotTurn() {
-        if (game.gameOver || game.whiteTurn) return
+    private fun runBotTurn(session: Int = gameSessionId) {
+        if (session != gameSessionId || game.gameOver || game.whiteTurn) return
         val hadOpeningDice = game.dice.isNotEmpty()
         val ready = game.prepareBotTurn()
         if (!hadOpeningDice && game.lastRolledDice.isNotEmpty()) {
@@ -189,16 +192,16 @@ class MainActivity : Activity() {
         }
         if (!ready) {
             refreshBoard()
-            if (!game.gameOver && game.whiteTurn && game.dice.isEmpty()) startPlayerTurn()
+            if (session == gameSessionId && !game.gameOver && game.whiteTurn && game.dice.isEmpty()) startPlayerTurn(session)
             return
         }
         refreshBoard()
-        root.findViewWithTag<View>("board")?.postDelayed({ runBotStep() }, 420)
+        root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 420)
     }
 
     /** Бот делает по одной шашечной операции: ход виден, доска перерисовывается между ходами. */
-    private fun runBotStep() {
-        if (game.gameOver || game.whiteTurn) return
+    private fun runBotStep(session: Int) {
+        if (session != gameSessionId || game.gameOver || game.whiteTurn) return
         val move = game.botStep()
         if (move != null) {
             playMove()
@@ -208,21 +211,21 @@ class MainActivity : Activity() {
         finishIfNeeded()
         refreshBoard()
         if (!game.gameOver && !game.whiteTurn && game.dice.isNotEmpty()) {
-            root.findViewWithTag<View>("board")?.postDelayed({ runBotStep() }, 520)
-        } else if (!game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
-            startPlayerTurn()
+            root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 520)
+        } else if (session == gameSessionId && !game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
+            startPlayerTurn(session)
         }
     }
 
     /** Автоматический бросок перед каждым ходом белых, кроме первого броска партии. */
-    private fun startPlayerTurn() {
-        if (game.gameOver || !game.whiteTurn || game.dice.isNotEmpty()) return
+    private fun startPlayerTurn(session: Int = gameSessionId) {
+        if (session != gameSessionId || game.gameOver || !game.whiteTurn || game.dice.isNotEmpty()) return
         game.roll()
         playDice()
         (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
         refreshBoard()
         if (!game.gameOver && !game.whiteTurn) {
-            root.findViewWithTag<View>("board")?.postDelayed({ runBotTurn() }, 420)
+            root.findViewWithTag<View>("board")?.postDelayed({ runBotTurn(session) }, 420)
         }
     }
 
@@ -274,6 +277,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() { confirmExit() }
 
     override fun onDestroy() {
+        gameSessionId++
         toneGenerator?.release()
         toneGenerator = null
         super.onDestroy()
@@ -611,6 +615,7 @@ class MainActivity : Activity() {
         }
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.action != MotionEvent.ACTION_UP || game.gameOver || !game.whiteTurn) return true
+            if (isDiceAnimating || movingFrom != null) return true
             if (game.dice.isEmpty()) {
                 if (game.awaitingOpeningRoll) rollForPlayer()
                 return true
