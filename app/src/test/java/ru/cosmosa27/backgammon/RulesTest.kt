@@ -180,6 +180,28 @@ class RulesTest {
         assertFalse(moves.any { it.from == 15 && it.to == 21 })
     }
 
+    @Test fun doubleCanBePlayedAcrossTwoCheckersWithoutLosingLegalDestinations() {
+        val position = Position(List(24) { i -> when (i) {
+            0 -> 1
+            5 -> 1
+            9 -> -1
+            14 -> -1
+            else -> 0
+        } })
+        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(3, 3, 3, 3), 0)
+
+        assertTrue("The legal turn should use all four dice", paths.any { it.size == 4 })
+        val firstCheckerPrefixes = Rules.checkerPrefixes(paths, 0)
+        assertTrue("The first checker must be allowed to move 0→3", firstCheckerPrefixes.any {
+            it.size == 1 && it.last().to == 3
+        })
+        assertTrue("The first checker must be allowed to continue 3→6", firstCheckerPrefixes.any {
+            it.size == 2 && it.last().to == 6
+        })
+        assertTrue("The route must then be able to continue with a different checker",
+            paths.any { it.size == 4 && it[0].from == 0 && it[1].from == 3 && it[2].from == 5 && it[3].from == 8 })
+    }
+
     @Test fun fourEqualThreesCanBeCombinedIntoOneTwelvePointCheckerMove() {
         val position = Position(List(24) { i -> when (i) {
             0 -> 2
