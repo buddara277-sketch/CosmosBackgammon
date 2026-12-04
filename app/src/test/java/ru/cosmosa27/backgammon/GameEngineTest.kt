@@ -129,4 +129,20 @@ class GameEngineTest {
         assertTrue(rolls.isEmpty())
     }
 
+    @Test fun playerCanMoveOneCheckerByTheSumOfBothDiceInOneAction() {
+        val engine = GameEngine { 6 to 5 }
+        engine.openingRoll()
+        assertTrue(engine.whiteTurn)
+        assertTrue("The combined destination should be selectable",
+            11 in engine.legalDestinations(0))
+        val route = engine.legalMovePath(0, 11)
+        assertEquals(2, route.size)
+        assertEquals(11, route.sumOf { it.die })
+        assertTrue(engine.moveTo(0, 11))
+        assertEquals(14, engine.points[0])
+        assertEquals(1, engine.points[11])
+        assertTrue(engine.dice.isEmpty())
+        assertFalse(engine.whiteTurn)
+    }
+
 }
