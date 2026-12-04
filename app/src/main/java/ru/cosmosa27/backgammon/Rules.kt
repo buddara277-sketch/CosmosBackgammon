@@ -40,6 +40,31 @@ object Rules {
         .mapNotNull { it.firstOrNull() }.distinct()
 
     /**
+     * Every selectable prefix of a legal turn that starts with the requested checker.
+     * A full turn may switch checkers; the UI still needs to expose the first checker's
+     * consecutive steps before the turn continues with another checker.
+     */
+    fun checkerPrefixes(paths: List<List<Move>>, from: Int): List<List<Move>> {
+        val result = mutableListOf<List<Move>>()
+        for (path in paths) {
+            if (path.firstOrNull()?.from != from) continue
+            val prefix = mutableListOf<Move>()
+            for (move in path) {
+                if (prefix.isEmpty()) {
+                    if (move.from != from) break
+                } else if (prefix.last().to != move.from) {
+                    break
+                }
+                prefix += move
+                result += prefix.toList()
+            }
+        }
+        return result.distinctBy { path ->
+            path.joinToString("|") { "${it.from}>${it.to}:${it.die}" }
+        }
+    }
+
+    /**
      * True only when every die continues moving the same checker.
      * A legal turn may contain moves by different checkers; the UI must not
      * animate or apply such a turn as one combined tap.
