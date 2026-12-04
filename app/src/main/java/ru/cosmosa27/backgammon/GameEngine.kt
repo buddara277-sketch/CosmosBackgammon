@@ -85,10 +85,23 @@ class GameEngine(
         position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
     )
 
+    fun legalMovePath(from: Int, to: Int): List<Move> =
+        Rules.legalMovePaths(position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead)
+            .firstOrNull { path -> path.firstOrNull()?.from == from && path.lastOrNull()?.to == to }
+            .orEmpty()
+
+    fun legalDestinations(from: Int): List<Int> =
+        Rules.legalMovePaths(position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead)
+            .filter { it.firstOrNull()?.from == from }
+            .mapNotNull { it.lastOrNull()?.to }
+            .distinct()
+
+    /** Одно касание перемещает шашку на конечный пункт всего выбранного маршрута. */
     fun move(from: Int, to: Int): Boolean {
         if (gameOver) return false
-        val move = legalMoves().firstOrNull { it.from == from && it.to == to } ?: return false
-        apply(move)
+        val path = legalMovePath(from, to)
+        if (path.isEmpty()) return false
+        for (step in path) apply(step)
         val side = if (whiteTurn) Side.WHITE else Side.BLACK
         if (position.off(side) >= 15) {
             gameOver = true
