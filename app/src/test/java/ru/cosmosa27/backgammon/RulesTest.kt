@@ -46,4 +46,39 @@ class RulesTest {
         val moves = Rules.legalMoves(p, Side.WHITE, listOf(1, 6), 0)
         if (moves.isNotEmpty()) assertTrue(moves.all { it.die == 6 })
     }
+    @Test fun whiteAndBlackMoveInOppositeLongBackgammonDirections() {
+        val p = Position(List(24) { i -> when (i) { 4 -> 2; 18 -> -2; else -> 0 } })
+        val whiteMoves = Rules.legalMoves(p, Side.WHITE, listOf(2), 1)
+        val blackMoves = Rules.legalMoves(p, Side.BLACK, listOf(2), 1)
+        assertTrue(whiteMoves.any { it.from == 4 && it.to == 6 })
+        assertTrue(blackMoves.any { it.from == 18 && it.to == 16 })
+    }
+
+    @Test fun longBackgammonDoesNotHitOrLandOnOpponentCheckers() {
+        val p = Position(List(24) { i -> when (i) { 4 -> 2; 7 -> -2; else -> 0 } })
+        val whiteMoves = Rules.legalMoves(p, Side.WHITE, listOf(3), 1)
+        val blackMoves = Rules.legalMoves(p, Side.BLACK, listOf(3), 1)
+        assertFalse(whiteMoves.any { it.from == 4 && it.to == 7 })
+        assertFalse(blackMoves.any { it.from == 7 && it.to == 4 })
+    }
+
+    @Test fun rulesRequireUsingBothDiceWhenAContinuationExists() {
+        val p = Position(List(24) { i -> when (i) { 5 -> 1; 6 -> -2; else -> 0 } })
+        val firstMoves = Rules.legalMoves(p, Side.WHITE, listOf(1, 2), 1)
+        assertTrue(firstMoves.isNotEmpty())
+        assertTrue(firstMoves.all { it.from == 5 && it.to == 7 && it.die == 2 })
+        val afterFirst = Rules.apply(p, Side.WHITE, firstMoves.first())
+        val continuation = Rules.legalMoves(afterFirst, Side.WHITE, listOf(1), 1)
+        assertTrue(continuation.any { it.from == 7 && it.to == 8 && it.die == 1 })
+    }
+
+    @Test fun botOnlyReceivesMovesInItsOwnDirection() {
+        val p = Position(List(24) { i -> when (i) { 18 -> -2; 4 -> 2; else -> 0 } })
+        val moves = Rules.legalMoves(p, Side.BLACK, listOf(3, 5), 1)
+        assertTrue(moves.isNotEmpty())
+        assertTrue(moves.all { it.to == -1 || it.to < it.from })
+        val selected = Bot.chooseMove(p, Side.BLACK, moves, listOf(3, 5), 1, 3)
+        assertTrue(moves.contains(selected))
+    }
+
 }
