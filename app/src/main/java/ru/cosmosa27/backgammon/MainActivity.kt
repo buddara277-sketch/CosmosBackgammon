@@ -149,14 +149,14 @@ class MainActivity : Activity() {
         if (game.gameOver || game.whiteTurn) return
         val hadOpeningDice = game.dice.isNotEmpty()
         val ready = game.prepareBotTurn()
+        if (!hadOpeningDice && game.lastRolledDice.isNotEmpty()) {
+            playDice()
+            (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
+        }
         if (!ready) {
             refreshBoard()
             if (!game.gameOver && game.whiteTurn && game.dice.isEmpty()) startPlayerTurn()
             return
-        }
-        if (!hadOpeningDice) {
-            playDice()
-            (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
         }
         refreshBoard()
         root.findViewWithTag<View>("board")?.postDelayed({ runBotStep() }, 420)
@@ -413,7 +413,7 @@ class MainActivity : Activity() {
                     moveTo(area.left + 5f, y)
                     for (step in 1..12) {
                         val x = area.left + 5f + (area.width() - 10f) * step / 12f
-                        val wave = sin((step * 0.72 + i * 0.31)) * (1.2f + (i % 4) * 0.45f)
+                        val wave = (sin((step * 0.72 + i * 0.31)) * (1.2f + (i % 4) * 0.45f)).toFloat()
                         lineTo(x, y + wave)
                     }
                 }
