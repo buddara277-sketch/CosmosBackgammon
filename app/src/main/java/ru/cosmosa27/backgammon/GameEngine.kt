@@ -87,12 +87,11 @@ class GameEngine(
     fun openingRoll() {
         if (gameOver || dice.isNotEmpty() || !awaitingOpeningRoll) return
         awaitingOpeningRoll = false
-        var (white, black) = diceSource()
-        while (white == black) {
-            val reroll = diceSource()
-            white = reroll.first
-            black = reroll.second
-        }
+        var opening: Pair<Int, Int>
+        do {
+            opening = diceSource()
+        } while (opening.first == opening.second)
+        val (white, black) = opening
         whiteTurn = white > black
         isDoubleRoll = false
         allowTwoFromHead = false
@@ -128,41 +127,21 @@ class GameEngine(
         val paths = Rules.legalMovePaths(
             position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
         )
-
-        // Вынос — отдельное действие одной шашки за одну кость.
-        // Остальные кости можно использовать следующим отдельным ходом.
-        if (to == -1) {
-            return paths.firstOrNull { path ->
-                path.firstOrNull()?.from == from && path.firstOrNull()?.to == -1
-            }?.take(1).orEmpty()
-        }
-
-        // Сначала ищем полный непрерывный маршрут одной и той же шашки.
-        // Для дубля 3+3+3+3 это позволяет выбрать конечную точку после всех четырёх шагов.
-        val sameCheckerPaths = paths.filter { path ->
-            path.firstOrNull()?.from == from && Rules.isSingleCheckerPath(path)
-        }
-        val complete = sameCheckerPaths
+        // Разрешаем выбрать любой законный непрерывный отрезок хода одной шашкой.
+        // После него движок пересчитает оставшиеся варианты, в том числе для других шашек.
+        return Rules.checkerPrefixes(paths, from)
             .filter { it.lastOrNull()?.to == to }
             .maxByOrNull { it.size }
-        if (complete != null) return complete
-
-        // Если выбрана промежуточная точка, разрешаем только один отдельный шаг.
-        return sameCheckerPaths.firstOrNull { path ->
-            path.firstOrNull()?.to == to
-        }?.take(1).orEmpty()
+            .orEmpty()
     }
 
     fun legalDestinations(from: Int): List<Int> {
-        val atomic = legalMoves().filter { it.from == from }.map { it.to }
-        val combined = Rules.legalMovePaths(
+        val paths = Rules.legalMovePaths(
             position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
         )
-            .filter { path ->
-                path.firstOrNull()?.from == from && Rules.isSingleCheckerPath(path)
-            }
+        return Rules.checkerPrefixes(paths, from)
             .mapNotNull { it.lastOrNull()?.to }
-        return (atomic + combined).distinct()
+            .distinct()
     }
 
     /** Обычный ход одной костью — используется ботом и пошаговыми сценариями. */
