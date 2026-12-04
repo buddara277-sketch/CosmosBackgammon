@@ -89,22 +89,26 @@ class GameEngine(
         val paths = Rules.legalMovePaths(
             position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
         )
+
         // Вынос — отдельное действие одной шашки за одну кость.
-        // Следующая кость после этого может быть использована другой шашкой.
+        // Остальные кости можно использовать следующим отдельным ходом.
         if (to == -1) {
             return paths.firstOrNull { path ->
                 path.firstOrNull()?.from == from && path.firstOrNull()?.to == -1
             }?.take(1).orEmpty()
         }
 
-        // Сначала ищем полный маршрут (оба кубика одной шашкой).
+        // Объединяем кости только если каждый шаг продолжает путь той же шашки.
+        // Вариант, где второй шаг начинается с другой шашки, здесь недопустим.
         val complete = paths.firstOrNull { path ->
-            path.firstOrNull()?.from == from && path.lastOrNull()?.to == to
+            path.firstOrNull()?.from == from &&
+                path.lastOrNull()?.to == to &&
+                Rules.isSingleCheckerPath(path)
         }
         if (complete != null) return complete
 
-        // Если пользователь выбрал промежуточную точку, выполняем только первый кубик.
-        // После этого оставшиеся варианты пересчитываются по обновлённой позиции.
+        // Выбран промежуточный пункт или второй шаг относился к другой шашке:
+        // перемещаем только одну шашку на одну кость.
         return paths.firstOrNull { path ->
             path.firstOrNull()?.from == from && path.firstOrNull()?.to == to
         }?.take(1).orEmpty()
@@ -112,8 +116,12 @@ class GameEngine(
 
     fun legalDestinations(from: Int): List<Int> {
         val atomic = legalMoves().filter { it.from == from }.map { it.to }
-        val combined = Rules.legalMovePaths(position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead)
-            .filter { it.firstOrNull()?.from == from }
+        val combined = Rules.legalMovePaths(
+            position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
+        )
+            .filter { path ->
+                path.firstOrNull()?.from == from && Rules.isSingleCheckerPath(path)
+            }
             .mapNotNull { it.lastOrNull()?.to }
         return (atomic + combined).distinct()
     }
@@ -126,7 +134,7 @@ class GameEngine(
         return completeMoveIfNeeded()
     }
 
-    /** Одно касание перемещает шашку на конечный пункт маршрута обеих костей. */
+    /** Одно касание перемещает одну шашку; сумма костей доступна только для её непрерывного маршрута. */
     fun moveTo(from: Int, to: Int): Boolean {
         if (gameOver) return false
         val path = legalMovePath(from, to)
