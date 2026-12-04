@@ -77,11 +77,15 @@ object Rules {
     /** Определяет результат для проигравшей стороны по согласованной шкале. */
     fun classifyResult(position: Position, loser: Side): GameResultType {
         if (position.off(loser) > 0) return GameResultType.ORDINARY
-        val remaining = position.points.indices.filter { position.points[it] * loser.sign > 0 }
-        if (remaining.size == 15 && remaining.all { loser.progress(it) in 18..23 }) {
-            return GameResultType.HOME_MARS
+        val homeCheckers = position.points.indices
+            .filter { loser.progress(it) in 18..23 }
+            .sumOf { maxOf(0, position.points[it] * loser.sign) }
+        if (homeCheckers == 15) return GameResultType.HOME_MARS
+
+        val checkersInStartingQuarter = position.points.indices.any { point ->
+            loser.progress(point) in 0..5 && position.points[point] * loser.sign > 0
         }
-        if (remaining.any { loser.progress(it) in 0..5 }) return GameResultType.COX
+        if (checkersInStartingQuarter) return GameResultType.COX
         return GameResultType.MARS
     }
 
