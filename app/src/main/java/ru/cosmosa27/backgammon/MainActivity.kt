@@ -326,6 +326,21 @@ class MainActivity : Activity() {
                 rollForPlayer()
                 return true
             }
+            // В длинных нардах вынос выполняется нажатием на центральную зону кубиков.
+            if (selected >= 0 && -1 in legalTargets &&
+                kotlin.math.abs(event.x - width / 2f) < barWidth &&
+                kotlin.math.abs(event.y - height / 2f) < height * 0.18f) {
+                if (game.move(selected, -1)) {
+                    selected = -1
+                    legalTargets = emptySet()
+                    playMove()
+                    finishIfNeeded()
+                    if (!game.whiteTurn && !game.gameOver) runBotTurn()
+                    invalidate()
+                    refreshBoard()
+                }
+                return true
+            }
             val col = if (event.x < width / 2f - barWidth / 2f) {
                 ((event.x - leftStart) / pointWidth).toInt().coerceIn(0, 5)
             } else if (event.x > width / 2f + barWidth / 2f) {

@@ -18,14 +18,21 @@ class RulesTest {
         assertFalse(moves.any { it.to == 3 })
     }
 
-    @Test fun onlyOneCheckerLeavesHeadWithOrdinaryRoll() {
-        val moves = Rules.legalMoves(Position.initial(), Side.WHITE, listOf(2, 5), 0)
-        assertEquals(1, moves.map { it.from }.distinct().count { it == 0 })
+    @Test fun ordinaryRollAllowsOnlyOneCheckerFromHead() {
+        val start = Position.initial()
+        val first = Rules.legalMoves(start, Side.WHITE, listOf(2, 5), 0).first { it.from == 0 }
+        val after = Rules.apply(start, Side.WHITE, first)
+        val remaining = mutableListOf(2, 5).also { it.remove(first.die) }
+        val next = Rules.legalMoves(after, Side.WHITE, remaining, 1)
+        assertFalse(next.any { it.from == 0 })
     }
 
     @Test fun doublesAllowTwoCheckersToLeaveHead() {
-        val moves = Rules.legalMoves(Position.initial(), Side.WHITE, listOf(4, 4, 4, 4), 0)
-        assertTrue(moves.any { it.from == 0 && it.die == 4 })
+        val start = Position.initial()
+        val first = Rules.legalMoves(start, Side.WHITE, listOf(4, 4, 4, 4), 0).first { it.from == 0 }
+        val after = Rules.apply(start, Side.WHITE, first)
+        val next = Rules.legalMoves(after, Side.WHITE, listOf(4, 4, 4), 1)
+        assertTrue(next.any { it.from == 0 && it.die == 4 })
     }
 
     @Test fun bearingOffRequiresAllCheckersInHomeBoard() {
