@@ -565,7 +565,7 @@ class MainActivity : Activity() {
             val size = min(width * 0.068f, height * 0.14f).coerceAtLeast(dp(38).toFloat())
             val visibleDice = if (isDiceAnimating) diceAnimationValues
                 else if (game.dice.isNotEmpty()) game.lastRolledDice.take(2) else emptyList()
-            val shown = if (visibleDice.isEmpty()) listOf(0, 0) else visibleDice.take(2)
+            val shown = if (visibleDice.isEmpty()) listOf(-1, -1) else visibleDice.take(2)
             val gap = size * 0.20f
             for (i in shown.indices) {
                 val y = cy + (i - 0.5f) * (size + gap)
@@ -594,10 +594,7 @@ class MainActivity : Activity() {
                 c.drawLine(-size * 0.28f, -size * 0.36f, size * 0.20f, -size * 0.36f, p)
                 p.style = Paint.Style.FILL
 
-                if (shown[i] == 0) {
-                    p.color = 0xFF6D5139.toInt()
-                    c.drawCircle(0f, 0f, size * 0.075f, p)
-                } else {
+                if (shown[i] > 0) {
                     val d = size * 0.23f
                     val positions = when (shown[i]) {
                         1 -> listOf(0f to 0f)
