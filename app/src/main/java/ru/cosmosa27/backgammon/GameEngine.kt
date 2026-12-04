@@ -21,6 +21,7 @@ class GameEngine {
     var difficulty = 3
     private var headMoves = 0
     private var isDoubleRoll = false
+    var awaitingOpeningRoll = true\n        private set
 
     fun reset() {
         position = Position.initial()
@@ -30,11 +31,13 @@ class GameEngine {
         gameOver = false
         headMoves = 0
         isDoubleRoll = false
-        lastMessage = "Ваш ход — белые"
+        awaitingOpeningRoll = true
+        lastMessage = "Нажмите на кубики для первого броска"
     }
 
     fun openingRoll() {
-        if (gameOver || dice.isNotEmpty()) return
+        if (gameOver || dice.isNotEmpty() || !awaitingOpeningRoll) return
+        awaitingOpeningRoll = false
         var white = Random.nextInt(1, 7)
         var black = Random.nextInt(1, 7)
         while (white == black) {

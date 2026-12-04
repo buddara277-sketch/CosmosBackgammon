@@ -85,10 +85,7 @@ class MainActivity : Activity() {
         selected = -1
         matchRecorded = false
         showGame()
-        game.openingRoll()
-        playDice()
         refreshBoard()
-        if (!game.whiteTurn && !game.gameOver) runBotTurn()
     }
 
     private fun showGame() {
@@ -121,7 +118,7 @@ class MainActivity : Activity() {
         root.findViewWithTag<TextView>("gameHint")?.text = when {
             game.gameOver -> game.lastMessage
             !game.whiteTurn -> "Ход бота…"
-            game.dice.isEmpty() -> "Нажмите на доску, чтобы бросить кубики"
+            game.awaitingOpeningRoll -> "Нажмите на кубики в центре — первый бросок определит очередность"\n            game.dice.isEmpty() -> "Кубики бросаются автоматически"
             selected >= 0 -> "Выберите подсвеченный пункт для хода"
             else -> "Ваш ход: выберите белую шашку"
         }
@@ -313,7 +310,7 @@ class MainActivity : Activity() {
                 val value = if (shown[i] == 0) "•" else shown[i].toString()
                 c.drawText(value, x - p.measureText(value) / 2f, cy + size * 0.2f, p)
             }
-            if (game.dice.isEmpty() && game.whiteTurn && !game.gameOver) {
+            if (game.dice.isEmpty() && game.awaitingOpeningRoll && !game.gameOver) {
                 p.color = 0xFFEFD3A4.toInt()
                 p.textSize = 10f
                 c.drawText("БРОСОК", cx - 22f, cy + size + 14f, p)
