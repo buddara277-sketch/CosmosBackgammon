@@ -79,6 +79,8 @@ class MainActivity : Activity() {
 
     private fun showMenu() {
         gameSessionId++
+        selected = -1
+        legalTargets = emptySet()
         root = makeRoot()
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("COSMOS  •  КЛАССИЧЕСКАЯ ИГРА", 17f, 0xFFD4A66B.toInt()))
@@ -133,6 +135,7 @@ class MainActivity : Activity() {
         gameSessionId++
         game.reset()
         selected = -1
+        legalTargets = emptySet()
         matchRecorded = false
         showGame()
         refreshBoard()
