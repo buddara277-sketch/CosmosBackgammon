@@ -21,6 +21,7 @@ class GameEngineTest {
 
         assertNotNull(move)
         assertNotEquals(before, engine.points.toList())
+        assertTrue(move!!.to == -1 || move.to > move.from)
         if (!engine.whiteTurn) {
             assertEquals("Only one checker move should be consumed", 1L, engine.dice.size.toLong())
         } else {
@@ -45,6 +46,55 @@ class GameEngineTest {
         assertEquals(15, points.sumOf { maxOf(0, it) } + engine.whiteBarredOff)
         assertEquals(15, points.sumOf { maxOf(0, -it) } + engine.blackBarredOff)
     }
+
+    @Test fun secondPlayerGetsTwoHeadMovesOnlyOnFirstDoubleThreeFourOrSix() {
+        val rolls = ArrayDeque(listOf(5 to 1, 4 to 4, 1 to 2, 4 to 4))
+        val engine = GameEngine { rolls.removeFirst() }
+
+        engine.openingRoll()
+        assertTrue(engine.whiteTurn)
+        assertTrue(engine.move(0, 5))
+        assertTrue(engine.move(5, 6))
+        assertFalse(engine.whiteTurn)
+
+        engine.roll()
+        assertEquals(4, engine.dice.size)
+        assertTrue(engine.move(12, 16))
+        assertTrue("The second checker may also leave the head on the special first double",
+            engine.legalMoves().any { it.from == 12 && it.to == 16 })
+
+        while (!engine.whiteTurn && engine.dice.isNotEmpty()) {
+            val move = engine.legalMoves().firstOrNull() ?: break
+            engine.move(move.from, move.to)
+        }
+        assertTrue(engine.whiteTurn)
+
+        engine.roll()
+        while (engine.whiteTurn && engine.dice.isNotEmpty()) {
+            val move = engine.legalMoves().firstOrNull() ?: break
+            engine.move(move.from, move.to)
+        }
+        assertFalse(engine.whiteTurn)
+
+        engine.roll()
+        val ordinaryHeadMove = engine.legalMoves().first { it.from == 12 }
+        assertTrue(engine.move(ordinaryHeadMove.from, ordinaryHeadMove.to))
+        assertFalse("A later double must not permit a second checker from the head",
+            engine.legalMoves().any { it.from == 12 })
+    }
+
+    @Test fun secondPlayersFirstDoubleTwoDoesNotGrantHeadException() {
+        val rolls = ArrayDeque(listOf(5 to 1, 2 to 2))
+        val engine = GameEngine { rolls.removeFirst() }
+
+        engine.openingRoll()
+        assertTrue(engine.move(0, 5))
+        assertTrue(engine.move(5, 6))
+        engine.roll()
+        assertTrue(engine.move(12, 14))
+        assertFalse(engine.legalMoves().any { it.from == 12 })
+    }
+
     @Test fun checkerCountsStayConstantDuringManyAlternatingActions() {
         val engine = GameEngine()
         engine.openingRoll()
@@ -70,5 +120,4 @@ class GameEngineTest {
             assertEquals(15, points.sumOf { maxOf(0, -it) } + engine.blackBarredOff)
         }
     }
-
 }
