@@ -50,11 +50,11 @@ object Bot {
         val ranked = moves.map { move ->
             val rest = dice.toMutableList().also { it.remove(move.die) }
             val head = headMoves + if (move.from == side.head) 1 else 0
-            move to (Rules.apply(position, side, move) to rest)
+            move to Triple(Rules.apply(position, side, move), rest, head)
         }.sortedByDescending { evaluate(it.second.first, side) }
             .take(width.coerceAtLeast(1))
         return ranked.maxOf { (_, pair) ->
-            search(pair.first, side, pair.second, head, depth - 1, width)
+            search(pair.first, side, pair.second, pair.third, depth - 1, width)
         }
     }
 
