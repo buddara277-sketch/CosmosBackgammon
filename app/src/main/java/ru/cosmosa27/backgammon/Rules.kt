@@ -89,7 +89,7 @@ object Rules {
                 if (board[to] * side.sign >= 0) {
                     val move = Move(from, to, die)
                     val next = apply(position, side, move)
-                    if (!createsForbiddenSixBlock(next, side)) result += move
+                    if (!createsForbiddenSixBlock(next, side, to)) result += move
                 }
             } else if (allInHome(board, side) && canBearOff(board, side, from, die)) {
                 result += Move(from, -1, die)
@@ -119,10 +119,16 @@ object Rules {
      * Проверка выполняется после каждого отдельного шага, поэтому нельзя
      * временно создать запрещённый блок и тут же разобрать его вторым кубиком.
      */
-    private fun createsForbiddenSixBlock(position: Position, owner: Side): Boolean {
+    private fun createsForbiddenSixBlock(position: Position, owner: Side, createdAt: Int): Boolean {
         val opponent = owner.opponent()
         val board = position.points
-        for (start in 0..18) {
+        val targetProgress = opponent.progress(createdAt)
+
+        // Новый блок может появиться только среди шести последовательностей,
+        // в которые входит пункт, куда только что пришла шашка.
+        val firstStart = maxOf(0, targetProgress - 5)
+        val lastStart = minOf(targetProgress, 18)
+        for (start in firstStart..lastStart) {
             val block = (0..5).map { opponent.pointAt(start + it) }
             if (!block.all { board[it] * owner.sign > 0 }) continue
 
