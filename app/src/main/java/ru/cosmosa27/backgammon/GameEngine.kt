@@ -20,6 +20,7 @@ class GameEngine {
         private set
     var difficulty = 3
     private var headMoves = 0
+    private var isDoubleRoll = false
 
     fun reset() {
         position = Position.initial()
@@ -28,6 +29,7 @@ class GameEngine {
         whiteTurn = true
         gameOver = false
         headMoves = 0
+        isDoubleRoll = false
         lastMessage = "Ваш ход — белые"
     }
 
@@ -40,6 +42,7 @@ class GameEngine {
             black = Random.nextInt(1, 7)
         }
         whiteTurn = white > black
+        isDoubleRoll = false
         dice = mutableListOf(white, black)
         usedDice.clear()
         lastMessage = if (whiteTurn) "Первый ход за вами: $white против $black"
@@ -50,7 +53,8 @@ class GameEngine {
         if (gameOver || dice.isNotEmpty()) return
         val a = Random.nextInt(1, 7)
         val b = Random.nextInt(1, 7)
-        dice = if (a == b) mutableListOf(a, a, a, a) else mutableListOf(a, b)
+        isDoubleRoll = a == b
+        dice = if (isDoubleRoll) mutableListOf(a, a, a, a) else mutableListOf(a, b)
         usedDice.clear()
         lastMessage = "Кубики: $a и $b"
         if (legalMoves().isEmpty()) endTurn()
@@ -103,7 +107,7 @@ class GameEngine {
                 break
             }
             val side = Side.BLACK
-            val chosen = Bot.chooseMove(position, side, moves, dice, headMoves, difficulty)
+            val chosen = Bot.chooseMove(position, side, moves, dice, headMoves, difficulty, isDoubleRoll)
             apply(chosen)
             if (position.blackOff >= 15) {
                 gameOver = true

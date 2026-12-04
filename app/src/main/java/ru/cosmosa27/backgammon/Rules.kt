@@ -5,9 +5,9 @@ package ru.cosmosa27.backgammon
  * правило головы, использование максимального числа костей и вынос шашек.
  */
 object Rules {
-    fun legalMoves(position: Position, side: Side, dice: List<Int>, headMoves: Int): List<Move> {
+    fun legalMoves(position: Position, side: Side, dice: List<Int>, headMoves: Int, isDoubleRoll: Boolean = dice.size >= 2 && dice.distinct().size == 1): List<Move> {
         if (dice.isEmpty()) return emptyList()
-        val sequences = sequences(position, side, dice, headMoves, dice.size >= 2 && dice.distinct().size == 1)
+        val sequences = sequences(position, side, dice, headMoves, isDoubleRoll)
         val maxLength = sequences.maxOfOrNull { it.size } ?: 0
         if (maxLength == 0) return emptyList()
         var best = sequences.filter { it.size == maxLength }
