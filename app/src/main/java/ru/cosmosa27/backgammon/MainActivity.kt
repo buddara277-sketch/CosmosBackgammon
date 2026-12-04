@@ -389,23 +389,25 @@ class MainActivity : Activity() {
             val w = width.toFloat()
             val h = height.toFloat()
             canvas.drawColor(0xFF23140E.toInt())
-            val outer = RectF(8f, 5f, w - 8f, h - 5f)
+            val outer = RectF(dp(12).toFloat(), dp(10).toFloat(), w - dp(12), h - dp(10))
             p.shader = LinearGradient(outer.left, outer.top, outer.right, outer.bottom, 0xFFE0B879.toInt(), 0xFF70401F.toInt(), Shader.TileMode.CLAMP)
-            canvas.drawRoundRect(outer, 18f, 18f, p)
+            p.setShadowLayer(dp(12).toFloat(), 0f, dp(6).toFloat(), 0xCC000000.toInt())
+            canvas.drawRoundRect(outer, dp(18).toFloat(), dp(18).toFloat(), p)
+            p.clearShadowLayer()
             p.shader = null
             p.color = 0x66F7D69A
-            val inner = RectF(20f, 16f, w - 20f, h - 16f)
+            val inner = RectF(dp(24).toFloat(), dp(22).toFloat(), w - dp(24), h - dp(22))
             p.shader = LinearGradient(inner.left, inner.top, inner.right, inner.bottom, 0xFF81502F.toInt(), 0xFF3B2115.toInt(), Shader.TileMode.CLAMP)
-            canvas.drawRoundRect(inner, 9f, 9f, p)
+            canvas.drawRoundRect(inner, dp(9).toFloat(), dp(9).toFloat(), p)
             p.shader = null
             // Многослойная лакированная древесина и тонкие волокна.
             p.style = Paint.Style.STROKE
-            p.strokeWidth = 2f
+            p.strokeWidth = dp(2).toFloat()
             p.color = 0xFFFFDFA5.toInt()
-            canvas.drawRoundRect(outer, 18f, 18f, p)
-            p.strokeWidth = 3f
+            canvas.drawRoundRect(outer, dp(18).toFloat(), dp(18).toFloat(), p)
+            p.strokeWidth = dp(3).toFloat()
             p.color = 0xFF3B2114.toInt()
-            canvas.drawRoundRect(RectF(13f, 10f, w - 13f, h - 10f), 14f, 14f, p)
+            canvas.drawRoundRect(RectF(dp(17).toFloat(), dp(15).toFloat(), w - dp(17), h - dp(15)), dp(14).toFloat(), dp(14).toFloat(), p)
             p.style = Paint.Style.FILL
             drawWoodGrain(canvas, inner)
             p.color = 0x5530140B
@@ -422,8 +424,8 @@ class MainActivity : Activity() {
                 val x = if (col < 6) leftStart + col * pointWidth else rightStart + (col - 6) * pointWidth
                 val topIndex = 11 - col
                 val bottomIndex = 12 + col
-                drawPoint(canvas, x, topEdge, middle - 15f, col, topIndex, true)
-                drawPoint(canvas, x, middle + 15f, bottomEdge, col, bottomIndex, false)
+                drawPoint(canvas, x, topEdge, middle - dp(15), col, topIndex, true)
+                drawPoint(canvas, x, middle + dp(15), bottomEdge, col, bottomIndex, false)
                 drawStack(canvas, topIndex, x + pointWidth / 2f, topEdge, true)
                 drawStack(canvas, bottomIndex, x + pointWidth / 2f, bottomEdge, false)
             }
@@ -439,7 +441,7 @@ class MainActivity : Activity() {
             drawDice(canvas, inner.centerX(), middle)
             drawMovingChecker(canvas)
             p.color = 0xFFE8C99A.toInt()
-            p.textSize = 12f
+            p.textSize = 12f * resources.displayMetrics.density
             p.typeface = Typeface.create("serif", Typeface.BOLD)
             canvas.drawText("БЕЛЫЕ", inner.left + 12f, inner.top + 14f, p)
             canvas.drawText("ЧЁРНЫЕ", inner.left + 12f, inner.bottom - 4f, p)
