@@ -23,7 +23,7 @@ class GameEngine {
         whiteBarredOff=0; blackBarredOff=0; dice.clear(); usedDice.clear()
         whiteTurn=true; gameOver=false; headMoves=0; lastMessage="Ваш ход — белые"
     }
-    fun roll() {
+    fun openingRoll() {\n        if (gameOver || dice.isNotEmpty()) return\n        var a = Random.nextInt(1, 7)\n        var b = Random.nextInt(1, 7)\n        while (a == b) { a = Random.nextInt(1, 7); b = Random.nextInt(1, 7) }\n        whiteTurn = a > b\n        dice = mutableListOf(a, b)\n        usedDice.clear()\n        lastMessage = if (whiteTurn) "Первый ход за вами: $a против $b" else "Бот начинает: $b против $a"\n    }\n\n    fun roll() {
         if(gameOver || dice.isNotEmpty()) return
         val a=Random.nextInt(1,7); val b=Random.nextInt(1,7)
         dice=if(a==b) mutableListOf(a,a,a,a) else mutableListOf(a,b)
