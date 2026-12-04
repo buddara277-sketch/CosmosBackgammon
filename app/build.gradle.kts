@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    dependencies { testImplementation("junit:junit:4.13.2") }
 }
 
 android {
@@ -15,10 +16,14 @@ android {
         versionName = "1.1"
     }
 
+    testOptions { unitTests.isReturnDefaultValues = true }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions { unitTests.isReturnDefaultValues = true }
 
     kotlinOptions {
         jvmTarget = "17"

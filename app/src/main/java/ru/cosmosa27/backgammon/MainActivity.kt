@@ -37,7 +37,7 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(22, 10, 22, 10)
-        setBackgroundColor(Color.rgb(35, 20, 14))
+        setBackground(android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17100C.toInt(), 0xFF51301D.toInt(), 0xFF21140E.toInt())).apply { cornerRadius = 0f })
     }
 
     private fun label(text: String, size: Float, color: Int = 0xFFF2D7AC.toInt()) =
@@ -221,11 +221,21 @@ class MainActivity : Activity() {
             val h = height.toFloat()
             canvas.drawColor(0xFF23140E.toInt())
             val outer = RectF(8f, 5f, w - 8f, h - 5f)
-            p.color = 0xFFB77B42.toInt()
+            p.shader = LinearGradient(outer.left, outer.top, outer.right, outer.bottom, 0xFFE0B879.toInt(), 0xFF70401F.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(outer, 18f, 18f, p)
+            p.shader = null
+            p.color = 0x66F7D69A
             val inner = RectF(20f, 16f, w - 20f, h - 16f)
-            p.color = 0xFF54301E.toInt()
+            p.shader = LinearGradient(inner.left, inner.top, inner.right, inner.bottom, 0xFF81502F.toInt(), 0xFF3B2115.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(inner, 9f, 9f, p)
+            p.shader = null
+            // Тонкие волокна дерева на игровом поле.
+            p.color = 0x227F4A28
+            p.strokeWidth = 1f
+            for (grain in 0..18) {
+                val gy = inner.top + 10f + grain * (inner.height() - 20f) / 18f
+                canvas.drawLine(inner.left + 5f, gy, inner.right - 5f, gy + (grain % 3 - 1) * 2f, p)
+            }
             barWidth = max(34f, w * 0.045f)
             val halfWidth = (inner.width() - barWidth - 20f) / 2f
             pointWidth = halfWidth / 6f
