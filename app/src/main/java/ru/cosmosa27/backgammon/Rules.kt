@@ -7,7 +7,7 @@ package ru.cosmosa27.backgammon
 object Rules {
     fun legalMoves(position: Position, side: Side, dice: List<Int>, headMoves: Int): List<Move> {
         if (dice.isEmpty()) return emptyList()
-        val sequences = sequences(position, side, dice, headMoves, dice.size == 4)
+        val sequences = sequences(position, side, dice, headMoves, dice.size >= 2 && dice.distinct().size == 1)
         val maxLength = sequences.maxOfOrNull { it.size } ?: 0
         if (maxLength == 0) return emptyList()
         var best = sequences.filter { it.size == maxLength }
