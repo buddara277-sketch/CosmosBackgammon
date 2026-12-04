@@ -3,7 +3,11 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /** Игровой фасад для интерфейса. Все проверки ходов выполняет чистый Rules.kt. */
-class GameEngine {
+class GameEngine(
+    private val diceSource: () -> Pair<Int, Int> = {
+        Random.nextInt(1, 7) to Random.nextInt(1, 7)
+    }
+) {
     private var position = Position.initial()
     val points: IntArray get() = position.points.toIntArray()
     val whiteBarredOff: Int get() = position.whiteOff
@@ -23,6 +27,8 @@ class GameEngine {
     var difficulty = 3
     private var headMoves = 0
     private var isDoubleRoll = false
+    private var allowTwoFromHead = false
+    private var secondPlayerFirstTurnPending = false
     var awaitingOpeningRoll = true
         private set
 
@@ -35,6 +41,8 @@ class GameEngine {
         gameOver = false
         headMoves = 0
         isDoubleRoll = false
+        allowTwoFromHead = false
+        secondPlayerFirstTurnPending = false
         awaitingOpeningRoll = true
         lastMessage = "Нажмите на кубики для первого броска"
     }
@@ -42,14 +50,16 @@ class GameEngine {
     fun openingRoll() {
         if (gameOver || dice.isNotEmpty() || !awaitingOpeningRoll) return
         awaitingOpeningRoll = false
-        var white = Random.nextInt(1, 7)
-        var black = Random.nextInt(1, 7)
+        var (white, black) = diceSource()
         while (white == black) {
-            white = Random.nextInt(1, 7)
-            black = Random.nextInt(1, 7)
+            val reroll = diceSource()
+            white = reroll.first
+            black = reroll.second
         }
         whiteTurn = white > black
         isDoubleRoll = false
+        allowTwoFromHead = false
+        secondPlayerFirstTurnPending = true
         dice = mutableListOf(white, black)
         lastRolledDice = dice.toList()
         usedDice.clear()
@@ -59,9 +69,11 @@ class GameEngine {
 
     fun roll() {
         if (gameOver || dice.isNotEmpty()) return
-        val a = Random.nextInt(1, 7)
-        val b = Random.nextInt(1, 7)
+        val (a, b) = diceSource()
         isDoubleRoll = a == b
+        allowTwoFromHead = secondPlayerFirstTurnPending &&
+            isDoubleRoll && a in setOf(3, 4, 6)
+        secondPlayerFirstTurnPending = false
         dice = if (isDoubleRoll) mutableListOf(a, a, a, a) else mutableListOf(a, b)
         lastRolledDice = dice.toList()
         usedDice.clear()
@@ -70,7 +82,7 @@ class GameEngine {
     }
 
     fun legalMoves(): List<Move> = Rules.legalMoves(
-        position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, isDoubleRoll
+        position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
     )
 
     fun move(from: Int, to: Int): Boolean {
@@ -102,6 +114,7 @@ class GameEngine {
         whiteTurn = !whiteTurn
         headMoves = 0
         isDoubleRoll = false
+        allowTwoFromHead = false
         lastMessage = if (whiteTurn) "Ваш ход — белые. Бросьте кубики" else "Ход бота…"
     }
 
@@ -129,7 +142,7 @@ class GameEngine {
             return null
         }
         val chosen = Bot.chooseMove(
-            position, Side.BLACK, moves, dice, headMoves, difficulty, isDoubleRoll
+            position, Side.BLACK, moves, dice, headMoves, difficulty, allowTwoFromHead
         )
         apply(chosen)
         if (position.blackOff >= 15) {
