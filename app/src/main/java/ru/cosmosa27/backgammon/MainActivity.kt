@@ -15,6 +15,10 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
 
 class MainActivity : Activity() {
     private val game = GameEngine()
@@ -142,27 +146,50 @@ class MainActivity : Activity() {
     }
 
     private fun runBotTurn() {
+        if (game.gameOver || game.whiteTurn) return
+        val hadOpeningDice = game.dice.isNotEmpty()
+        val ready = game.prepareBotTurn()
+        if (!ready) {
+            refreshBoard()
+            if (!game.gameOver && game.whiteTurn && game.dice.isEmpty()) startPlayerTurn()
+            return
+        }
+        if (!hadOpeningDice) {
+            playDice()
+            (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
+        }
         refreshBoard()
-        root.findViewWithTag<View>("board")?.postDelayed({
-            if (!game.gameOver && !game.whiteTurn) {
-                game.botTurn()
-                playDice()
-                (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
-                playMove()
-                finishIfNeeded()
-                if (!game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
-                    game.roll() // Автоматический бросок в начале хода игрока.
-                    playDice()
-                    (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
-                    if (!game.whiteTurn) {
-                        refreshBoard()
-                        runBotTurn()
-                        return@postDelayed
-                    }
-                }
-                refreshBoard()
-            }
-        }, 700)
+        root.findViewWithTag<View>("board")?.postDelayed({ runBotStep() }, 420)
+    }
+
+    /** Бот делает по одной шашечной операции: ход виден, доска перерисовывается между ходами. */
+    private fun runBotStep() {
+        if (game.gameOver || game.whiteTurn) return
+        val move = game.botStep()
+        if (move != null) {
+            playMove()
+            (root.findViewWithTag<View>("board") as? BoardView)
+                ?.animateMove(move, Side.BLACK)
+        }
+        finishIfNeeded()
+        refreshBoard()
+        if (!game.gameOver && !game.whiteTurn && game.dice.isNotEmpty()) {
+            root.findViewWithTag<View>("board")?.postDelayed({ runBotStep() }, 520)
+        } else if (!game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
+            startPlayerTurn()
+        }
+    }
+
+    /** Автоматический бросок перед каждым ходом белых, кроме первого броска партии. */
+    private fun startPlayerTurn() {
+        if (game.gameOver || !game.whiteTurn || game.dice.isNotEmpty()) return
+        game.roll()
+        playDice()
+        (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
+        refreshBoard()
+        if (!game.gameOver && !game.whiteTurn) {
+            root.findViewWithTag<View>("board")?.postDelayed({ runBotTurn() }, 420)
+        }
     }
 
     private fun finishIfNeeded() {
@@ -222,9 +249,15 @@ class MainActivity : Activity() {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private var diceRotation = 0f
         private var diceScale = 1f
+        private var diceFlipScaleX = 1f
         private var diceAnimationValues = emptyList<Int>()
         private var isDiceAnimating = false
         private var diceAnimator: ValueAnimator? = null
+        private var moveAnimator: ValueAnimator? = null
+        private var movingFrom: PointF? = null
+        private var movingTo: PointF? = null
+        private var movingSide = Side.WHITE
+        private var movingProgress = 0f
         private var pointWidth = 0f
         private var leftStart = 0f
         private var rightStart = 0f
@@ -240,20 +273,75 @@ class MainActivity : Activity() {
 
         fun startDiceRoll() {
             diceAnimator?.cancel()
-            diceAnimationValues = game.dice.toList().ifEmpty { game.lastRolledDice.take(2) }
+            diceAnimationValues = game.lastRolledDice.take(2).ifEmpty { game.dice.take(2) }
+            if (diceAnimationValues.isEmpty()) return
             isDiceAnimating = true
             diceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 720L
+                duration = 920L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { animator ->
                     val t = animator.animatedValue as Float
-                    diceRotation = 720f * (1f - t)
-                    diceScale = 0.72f + 0.28f * t + (1f - t) * 0.12f
-                    if (t >= 1f) isDiceAnimating = false
+                    diceRotation = 1080f * (1f - t)
+                    diceScale = 0.82f + 0.18f * t + (1f - t) * 0.10f
+                    diceFlipScaleX = 0.18f + 0.82f * abs(cos(t * PI * 6.0)).toFloat()
+                    if (t >= 1f) {
+                        isDiceAnimating = false
+                        diceRotation = 0f
+                        diceScale = 1f
+                        diceFlipScaleX = 1f
+                    }
                     invalidate()
                 }
                 start()
             }
+        }
+
+        fun animateMove(move: Move, side: Side) {
+            moveAnimator?.cancel()
+            movingFrom = pointCenter(move.from)
+            movingTo = if (move.to == -1) PointF(width / 2f, middle) else pointCenter(move.to)
+            movingSide = side
+            movingProgress = 0f
+            moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 360L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener {
+                    movingProgress = it.animatedValue as Float
+                    invalidate()
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        movingFrom = null
+                        movingTo = null
+                        movingProgress = 0f
+                        invalidate()
+                    }
+                })
+                start()
+            }
+        }
+
+        private fun pointCenter(index: Int): PointF {
+            val x: Float
+            val y: Float
+            if (index in 0..11) {
+                val col = 11 - index
+                x = if (col < 6) leftStart + (col + 0.5f) * pointWidth
+                    else rightStart + (col - 6 + 0.5f) * pointWidth
+                y = topEdge + (middle - topEdge) * 0.43f
+            } else {
+                val col = index - 12
+                x = if (col < 6) leftStart + (col + 0.5f) * pointWidth
+                    else rightStart + (col - 6 + 0.5f) * pointWidth
+                y = middle + (bottomEdge - middle) * 0.57f
+            }
+            return PointF(x, y)
+        }
+
+        override fun onDetachedFromWindow() {
+            diceAnimator?.cancel()
+            moveAnimator?.cancel()
+            super.onDetachedFromWindow()
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -270,13 +358,18 @@ class MainActivity : Activity() {
             p.shader = LinearGradient(inner.left, inner.top, inner.right, inner.bottom, 0xFF81502F.toInt(), 0xFF3B2115.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(inner, 9f, 9f, p)
             p.shader = null
-            // Тонкие волокна дерева на игровом поле.
-            p.color = 0x227F4A28
-            p.strokeWidth = 1f
-            for (grain in 0..18) {
-                val gy = inner.top + 10f + grain * (inner.height() - 20f) / 18f
-                canvas.drawLine(inner.left + 5f, gy, inner.right - 5f, gy + (grain % 3 - 1) * 2f, p)
-            }
+            // Многослойная лакированная древесина и тонкие волокна.
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2f
+            p.color = 0xFFFFDFA5.toInt()
+            canvas.drawRoundRect(outer, 18f, 18f, p)
+            p.strokeWidth = 3f
+            p.color = 0xFF3B2114.toInt()
+            canvas.drawRoundRect(RectF(13f, 10f, w - 13f, h - 10f), 14f, 14f, p)
+            p.style = Paint.Style.FILL
+            drawWoodGrain(canvas, inner)
+            p.color = 0x5530140B
+            canvas.drawRoundRect(RectF(inner.left + 3f, inner.top + 3f, inner.right - 3f, inner.bottom - 3f), 7f, 7f, p)
             barWidth = max(34f, w * 0.045f)
             val halfWidth = (inner.width() - barWidth - 20f) / 2f
             pointWidth = halfWidth / 6f
@@ -294,14 +387,67 @@ class MainActivity : Activity() {
                 drawStack(canvas, topIndex, x + pointWidth / 2f, topEdge, true)
                 drawStack(canvas, bottomIndex, x + pointWidth / 2f, bottomEdge, false)
             }
-            p.color = 0xFF28170F.toInt()
+            p.shader = LinearGradient(inner.centerX() - barWidth / 2f, middle,
+                inner.centerX() + barWidth / 2f, middle, 0xFF56321F.toInt(), 0xFF21120C.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRect(inner.centerX() - barWidth / 2f, inner.top, inner.centerX() + barWidth / 2f, inner.bottom, p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1.5f
+            p.color = 0xFFB17C4A.toInt()
+            canvas.drawRect(inner.centerX() - barWidth / 2f, inner.top, inner.centerX() + barWidth / 2f, inner.bottom, p)
+            p.style = Paint.Style.FILL
             drawDice(canvas, inner.centerX(), middle)
+            drawMovingChecker(canvas)
             p.color = 0xFFE8C99A.toInt()
             p.textSize = 12f
             p.typeface = Typeface.create("serif", Typeface.BOLD)
             canvas.drawText("БЕЛЫЕ", inner.left + 12f, inner.top + 14f, p)
             canvas.drawText("ЧЁРНЫЕ", inner.left + 12f, inner.bottom - 4f, p)
+        }
+
+        private fun drawWoodGrain(c: Canvas, area: RectF) {
+            val grainCount = 34
+            for (i in 0 until grainCount) {
+                val y = area.top + 5f + i * (area.height() - 10f) / grainCount
+                val path = Path().apply {
+                    moveTo(area.left + 5f, y)
+                    for (step in 1..12) {
+                        val x = area.left + 5f + (area.width() - 10f) * step / 12f
+                        val wave = sin((step * 0.72 + i * 0.31)) * (1.2f + (i % 4) * 0.45f)
+                        lineTo(x, y + wave)
+                    }
+                }
+                p.color = if (i % 4 == 0) 0x287A4828 else 0x185A321D
+                p.strokeWidth = if (i % 5 == 0) 1.6f else 0.8f
+                p.style = Paint.Style.STROKE
+                c.drawPath(path, p)
+            }
+            p.style = Paint.Style.FILL
+        }
+
+        private fun drawMovingChecker(c: Canvas) {
+            val from = movingFrom ?: return
+            val to = movingTo ?: return
+            val t = movingProgress
+            val x = from.x + (to.x - from.x) * t
+            val baseY = from.y + (to.y - from.y) * t
+            val y = baseY - sin(t * PI).toFloat() * height * 0.075f
+            val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
+            val light = movingSide == Side.WHITE
+            p.setShadowLayer(9f, 2f, 6f, 0xCC000000.toInt())
+            p.color = if (light) 0xFFFFFFFF.toInt() else 0xFF6A6055.toInt()
+            c.drawCircle(x, y, radius, p)
+            p.clearShadowLayer()
+            p.shader = LinearGradient(x - radius, y - radius, x + radius, y + radius,
+                if (light) 0xFFFFFFFF.toInt() else 0xFF68615A.toInt(),
+                if (light) 0xFFD8C5A5.toInt() else 0xFF080706.toInt(), Shader.TileMode.CLAMP)
+            c.drawCircle(x, y, radius - 1f, p)
+            p.shader = null
+            p.color = if (light) 0xFFB38D5B.toInt() else 0xFF8A765F.toInt()
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2f
+            c.drawCircle(x, y, radius - 1f, p)
+            p.style = Paint.Style.FILL
         }
 
         private fun drawPoint(c: Canvas, x: Float, y1: Float, y2: Float, col: Int, index: Int, upper: Boolean) {
@@ -318,13 +464,22 @@ class MainActivity : Activity() {
             }
             path.close()
 
-            val baseColor = if (col % 2 == 0) 0xFF8F422C.toInt() else 0xFFE7C58D.toInt()
+            p.setShadowLayer(4f, 1f, 2f, 0x99000000.toInt())
+            p.color = 0xFF28170F.toInt()
+            c.drawPath(path, p)
+            p.clearShadowLayer()
             p.shader = LinearGradient(x, min(y1, y2), x + pointWidth, max(y1, y2),
                 if (col % 2 == 0) 0xFFB96845.toInt() else 0xFFFFE2AE.toInt(),
-                baseColor, Shader.TileMode.CLAMP)
+                if (col % 2 == 0) 0xFF71301F.toInt() else 0xFFC9A36E.toInt(),
+                Shader.TileMode.CLAMP)
             p.style = Paint.Style.FILL
             c.drawPath(path, p)
             p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1f
+            p.color = 0x557A4A2D
+            c.drawPath(path, p)
+            p.style = Paint.Style.FILL
 
             if (index == selected || index in legalTargets) {
                 p.color = if (index == selected) 0x8879DDB0.toInt() else 0x99F6D65F.toInt()
@@ -373,8 +528,9 @@ class MainActivity : Activity() {
         }
 
         private fun drawDice(c: Canvas, cx: Float, cy: Float) {
-            val size = min(54f, height * 0.205f).coerceAtLeast(38f)
-            val visibleDice = if (isDiceAnimating) diceAnimationValues else game.dice
+            val size = min(70f, height * 0.245f).coerceAtLeast(46f)
+            val visibleDice = if (isDiceAnimating) diceAnimationValues
+                else if (game.dice.isNotEmpty()) game.lastRolledDice.take(2) else emptyList()
             val shown = if (visibleDice.isEmpty()) listOf(0, 0) else visibleDice.take(2)
             val gap = size * 0.20f
             for (i in shown.indices) {
@@ -382,7 +538,7 @@ class MainActivity : Activity() {
                 c.save()
                 c.translate(x, cy)
                 c.rotate(diceRotation * (if (i == 0) 1f else -1f))
-                c.scale(diceScale, diceScale)
+                c.scale(diceScale * diceFlipScaleX, diceScale)
                 val rect = RectF(-size / 2f, -size / 2f, size / 2f, size / 2f)
 
                 p.setShadowLayer(8f, 3f, 5f, 0xCC000000.toInt())
@@ -417,13 +573,7 @@ class MainActivity : Activity() {
                 }
                 c.restore()
             }
-            if (game.dice.isEmpty() && game.awaitingOpeningRoll && !game.gameOver) {
-                p.color = 0xFFFFE0A6.toInt()
-                p.textSize = 11f
-                p.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-                val caption = "НАЖМИТЕ ДЛЯ БРОСКА"
-                c.drawText(caption, cx - p.measureText(caption) / 2f, cy + size * 0.92f, p)
-            }
+
         }
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.action != MotionEvent.ACTION_UP || game.gameOver || !game.whiteTurn) return true
@@ -435,7 +585,10 @@ class MainActivity : Activity() {
             if (selected >= 0 && -1 in legalTargets &&
                 kotlin.math.abs(event.x - width / 2f) < barWidth &&
                 kotlin.math.abs(event.y - height / 2f) < height * 0.18f) {
-                if (game.move(selected, -1)) {
+                val move = game.legalMoves().firstOrNull { it.from == selected && it.to == -1 }
+                if (move != null && game.move(selected, -1)) {
+                    (this@MainActivity.root.findViewWithTag<View>("board") as? BoardView)
+                        ?.animateMove(move, Side.WHITE)
                     selected = -1
                     legalTargets = emptySet()
                     playMove()
@@ -460,6 +613,7 @@ class MainActivity : Activity() {
             } else {
                 val move = game.legalMoves().firstOrNull { it.from == selected && it.to == index }
                 if (move != null && game.move(selected, index)) {
+                    animateMove(move, Side.WHITE)
                     selected = -1
                     legalTargets = emptySet()
                     playMove()
