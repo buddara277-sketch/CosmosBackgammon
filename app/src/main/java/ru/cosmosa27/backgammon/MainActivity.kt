@@ -163,9 +163,9 @@ class MainActivity : Activity() {
         root.findViewWithTag<TextView>("gameHint")?.text = when {
             game.gameOver -> game.lastMessage
             !game.whiteTurn -> "Ход бота…"
-            game.awaitingOpeningRoll -> "Нажмите на кубики в центре — первый бросок определит очередность"
+            game.awaitingOpeningRoll -> "Нажмите на кубики в центре доски — первый бросок определит очередность"
             game.dice.isEmpty() -> "Кубики бросаются автоматически"
-            selected >= 0 -> "Выберите подсвеченный пункт для хода"
+            selected >= 0 -> "Нажмите на подсвеченную лунку для хода"
             else -> "Ваш ход: выберите белую шашку"
         }
     }
@@ -196,7 +196,7 @@ class MainActivity : Activity() {
             return
         }
         refreshBoard()
-        root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 420)
+        root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 980)
     }
 
     /** Бот делает по одной шашечной операции: ход виден, доска перерисовывается между ходами. */
@@ -225,7 +225,7 @@ class MainActivity : Activity() {
         (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
         refreshBoard()
         if (!game.gameOver && !game.whiteTurn) {
-            root.findViewWithTag<View>("board")?.postDelayed({ runBotTurn(session) }, 420)
+            root.findViewWithTag<View>("board")?.postDelayed({ runBotTurn(session) }, 980)
         }
     }
 
