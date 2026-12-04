@@ -11,7 +11,7 @@ object Bot {
         dice: List<Int>,
         headMoves: Int,
         difficulty: Int,
-        isDoubleRoll: Boolean = dice.size >= 2 && dice.distinct().size == 1
+        allowTwoFromHead: Boolean = false
     ): Move {
         require(moves.isNotEmpty())
         if (difficulty <= 1) return moves.random()
@@ -31,7 +31,7 @@ object Bot {
             val nextDice = dice.toMutableList().also { it.remove(move.die) }
             val nextHead = headMoves + if (move.from == side.head) 1 else 0
             val next = Rules.apply(position, side, move)
-            search(next, side, nextDice, nextHead, depth, width, isDoubleRoll) +
+            search(next, side, nextDice, nextHead, depth, width, allowTwoFromHead) +
                 if (move.to == -1) 18.0 else 0.0
         }
     }
@@ -43,11 +43,11 @@ object Bot {
         headMoves: Int,
         depth: Int,
         width: Int,
-        isDoubleRoll: Boolean
+        allowTwoFromHead: Boolean
     ): Double {
         val base = evaluate(position, side)
         if (depth == 0 || dice.isEmpty()) return base
-        val moves = Rules.legalMoves(position, side, dice, headMoves, isDoubleRoll)
+        val moves = Rules.legalMoves(position, side, dice, headMoves, allowTwoFromHead)
         if (moves.isEmpty()) return base
         val ranked = moves.map { move ->
             val rest = dice.toMutableList().also { it.remove(move.die) }
@@ -56,7 +56,7 @@ object Bot {
         }.sortedByDescending { evaluate(it.second.first, side) }
             .take(width.coerceAtLeast(1))
         return ranked.maxOf { (_, pair) ->
-            search(pair.first, side, pair.second, pair.third, depth - 1, width, isDoubleRoll)
+            search(pair.first, side, pair.second, pair.third, depth - 1, width, allowTwoFromHead)
         }
     }
 
@@ -67,7 +67,7 @@ object Bot {
         for (i in 0..23) {
             val n = maxOf(0, position.points[i] * side.sign)
             if (n == 0) continue
-            val distance = if (side == Side.WHITE) 24 - i else i + 1
+            val distance = 24 - side.progress(i)
             pip += n * distance
             if (n >= 2) madePoints++
             if (n > 2) stacks += n - 2
