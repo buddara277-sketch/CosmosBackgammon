@@ -23,6 +23,7 @@ class RulesTest {
         val position = Position(List(24) { i -> when (i) {
             4 -> 2
             12 -> -15
+            20 -> 13
             else -> 0
         } })
 
