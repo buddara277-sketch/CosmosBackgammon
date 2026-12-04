@@ -89,6 +89,14 @@ class GameEngine(
         val paths = Rules.legalMovePaths(
             position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
         )
+        // Вынос — отдельное действие одной шашки за одну кость.
+        // Следующая кость после этого может быть использована другой шашкой.
+        if (to == -1) {
+            return paths.firstOrNull { path ->
+                path.firstOrNull()?.from == from && path.firstOrNull()?.to == -1
+            }?.take(1).orEmpty()
+        }
+
         // Сначала ищем полный маршрут (оба кубика одной шашкой).
         val complete = paths.firstOrNull { path ->
             path.firstOrNull()?.from == from && path.lastOrNull()?.to == to
