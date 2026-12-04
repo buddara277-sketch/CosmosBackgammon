@@ -1,17 +1,27 @@
 package ru.cosmosa27.backgammon
 
 /**
- * Чистые правила длинных нард: направление движения, закрытые пункты,
- * правило головы, использование максимального числа костей и вынос шашек.
+ * Правила длинных нард:
+ * - обе стороны движутся в одном направлении по кругу доски;
+ * - бить шашки нельзя, занятый пункт соперника закрыт;
+ * - с головы обычно снимается одна шашка;
+ * - шесть подряд занятых пунктов не могут запереть все 15 шашек соперника;
+ * - обязательное использование максимального числа костей и корректный вынос.
  */
 object Rules {
-    fun legalMoves(position: Position, side: Side, dice: List<Int>, headMoves: Int, isDoubleRoll: Boolean = dice.size >= 2 && dice.distinct().size == 1): List<Move> {
+    fun legalMoves(
+        position: Position,
+        side: Side,
+        dice: List<Int>,
+        headMoves: Int,
+        allowTwoFromHead: Boolean = false
+    ): List<Move> {
         if (dice.isEmpty()) return emptyList()
-        val sequences = sequences(position, side, dice, headMoves, isDoubleRoll)
+        val sequences = sequences(position, side, dice, headMoves, allowTwoFromHead)
         val maxLength = sequences.maxOfOrNull { it.size } ?: 0
         if (maxLength == 0) return emptyList()
+
         var best = sequences.filter { it.size == maxLength }
-        // Если из двух разных костей можно использовать только одну, обязателен больший кубик.
         if (maxLength == 1 && dice.distinct().size == 2) {
             val high = dice.maxOrNull()!!
             val highSequences = best.filter { it.firstOrNull()?.die == high }
@@ -35,15 +45,21 @@ object Rules {
         return Position(board, whiteOff, blackOff)
     }
 
-    private fun sequences(position: Position, side: Side, dice: List<Int>, headMoves: Int, isDouble: Boolean): List<List<Move>> {
+    private fun sequences(
+        position: Position,
+        side: Side,
+        dice: List<Int>,
+        headMoves: Int,
+        allowTwoFromHead: Boolean
+    ): List<List<Move>> {
         if (dice.isEmpty()) return listOf(emptyList())
         val result = mutableListOf<List<Move>>()
         for (die in dice.distinct()) {
             val remaining = dice.toMutableList().also { it.remove(die) }
-            for (move in atomicMoves(position, side, die, headMoves, isDouble)) {
+            for (move in atomicMoves(position, side, die, headMoves, allowTwoFromHead)) {
                 val next = apply(position, side, move)
                 val nextHeadMoves = headMoves + if (move.from == side.head) 1 else 0
-                for (tail in sequences(next, side, remaining, nextHeadMoves, isDouble)) {
+                for (tail in sequences(next, side, remaining, nextHeadMoves, allowTwoFromHead)) {
                     result += listOf(move) + tail
                 }
             }
@@ -51,16 +67,30 @@ object Rules {
         return if (result.isEmpty()) listOf(emptyList()) else result
     }
 
-    private fun atomicMoves(position: Position, side: Side, die: Int, headMoves: Int, isDouble: Boolean): List<Move> {
+    private fun atomicMoves(
+        position: Position,
+        side: Side,
+        die: Int,
+        headMoves: Int,
+        allowTwoFromHead: Boolean
+    ): List<Move> {
         val board = position.points
-        val headLimit = if (isDouble) 2 else 1
+        val headLimit = if (allowTwoFromHead) 2 else 1
         val result = mutableListOf<Move>()
+
         for (from in 0..23) {
             if (board[from] * side.sign <= 0) continue
             if (from == side.head && headMoves >= headLimit) continue
-            val to = from + side.sign * die
-            if (to in 0..23) {
-                if (board[to] * side.sign >= 0) result += Move(from, to, die)
+
+            // У обеих сторон движение идёт вперёд по одному и тому же круговому маршруту.
+            val targetProgress = side.progress(from) + die
+            if (targetProgress < 24) {
+                val to = side.pointAt(targetProgress)
+                if (board[to] * side.sign >= 0) {
+                    val move = Move(from, to, die)
+                    val next = apply(position, side, move)
+                    if (!createsForbiddenSixBlock(next, side)) result += move
+                }
             } else if (allInHome(board, side) && canBearOff(board, side, from, die)) {
                 result += Move(from, -1, die)
             }
@@ -69,22 +99,38 @@ object Rules {
     }
 
     private fun allInHome(board: List<Int>, side: Side): Boolean =
-        board.indices.all { board[it] * side.sign <= 0 || isHome(side, it) }
-
-    private fun isHome(side: Side, point: Int) =
-        if (side == Side.WHITE) point in 18..23 else point in 0..5
+        board.indices.all { board[it] * side.sign <= 0 || side.progress(it) >= 18 }
 
     private fun canBearOff(board: List<Int>, side: Side, from: Int, die: Int): Boolean {
-        if (!isHome(side, from)) return false
-        val exact = if (side == Side.WHITE) from + die == 24 else from - die == -1
-        if (exact) return true
-        val overshoot = if (side == Side.WHITE) from + die > 24 else from - die < -1
-        if (!overshoot) return false
-        // Нельзя выносить шашку с более близкого к выходу пункта, пока есть дальние.
-        return if (side == Side.WHITE) {
-            (from + 1..23).none { board[it] > 0 }
-        } else {
-            (0 until from).none { board[it] < 0 }
+        val progress = side.progress(from)
+        if (progress !in 18..23) return false
+        if (progress + die == 24) return true
+        if (progress + die < 24) return false
+
+        // При переборе сначала снимают шашку с самого дальнего занятого пункта дома.
+        return board.indices.none {
+            board[it] * side.sign > 0 && side.progress(it) > progress
         }
+    }
+
+    /**
+     * Проверяет правило шести: блок из шести последовательных пунктов разрешён,
+     * только если хотя бы одна шашка соперника уже прошла его.
+     * Проверка выполняется после каждого отдельного шага, поэтому нельзя
+     * временно создать запрещённый блок и тут же разобрать его вторым кубиком.
+     */
+    private fun createsForbiddenSixBlock(position: Position, owner: Side): Boolean {
+        val opponent = owner.opponent()
+        val board = position.points
+        for (start in 0..18) {
+            val block = (0..5).map { opponent.pointAt(start + it) }
+            if (!block.all { board[it] * owner.sign > 0 }) continue
+
+            val opponentHasPassed = position.off(opponent) > 0 || board.indices.any { point ->
+                board[point] * opponent.sign > 0 && opponent.progress(point) > start + 5
+            }
+            if (!opponentHasPassed) return true
+        }
+        return false
     }
 }
