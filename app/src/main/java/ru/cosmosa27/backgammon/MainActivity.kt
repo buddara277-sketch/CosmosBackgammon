@@ -568,7 +568,7 @@ class MainActivity : Activity() {
             p.clearShadowLayer()
             p.shader = LinearGradient(x, min(y1, y2), x + pointWidth, max(y1, y2),
                 if (col % 2 == 0) 0xFF9C543B.toInt() else 0xFFE5D4B4.toInt(),
-                0xFF663A2D.toInt() else 0xFFBBA27B.toInt(),
+                if (col % 2 == 0) 0xFF663A2D.toInt() else 0xFFBBA27B.toInt(),
                 Shader.TileMode.CLAMP)
             p.style = Paint.Style.FILL
             c.drawPath(path, p)
