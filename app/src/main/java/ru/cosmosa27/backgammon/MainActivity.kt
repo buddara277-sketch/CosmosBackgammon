@@ -222,6 +222,8 @@ class MainActivity : Activity() {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private var diceRotation = 0f
         private var diceScale = 1f
+        private var diceAnimationValues = emptyList<Int>()
+        private var isDiceAnimating = false
         private var diceAnimator: ValueAnimator? = null
         private var pointWidth = 0f
         private var leftStart = 0f
@@ -238,6 +240,8 @@ class MainActivity : Activity() {
 
         fun startDiceRoll() {
             diceAnimator?.cancel()
+            diceAnimationValues = game.dice.toList().ifEmpty { game.lastRolledDice.take(2) }
+            isDiceAnimating = true
             diceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 720L
                 interpolator = DecelerateInterpolator()
@@ -245,6 +249,7 @@ class MainActivity : Activity() {
                     val t = animator.animatedValue as Float
                     diceRotation = 720f * (1f - t)
                     diceScale = 0.72f + 0.28f * t + (1f - t) * 0.12f
+                    if (t >= 1f) isDiceAnimating = false
                     invalidate()
                 }
                 start()
@@ -369,7 +374,8 @@ class MainActivity : Activity() {
 
         private fun drawDice(c: Canvas, cx: Float, cy: Float) {
             val size = min(54f, height * 0.205f).coerceAtLeast(38f)
-            val shown = if (game.dice.isEmpty()) listOf(0, 0) else game.dice.take(2)
+            val visibleDice = if (isDiceAnimating) diceAnimationValues else game.dice
+            val shown = if (visibleDice.isEmpty()) listOf(0, 0) else visibleDice.take(2)
             val gap = size * 0.20f
             for (i in shown.indices) {
                 val x = cx + (i - 0.5f) * (size + gap)
