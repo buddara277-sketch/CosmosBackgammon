@@ -330,6 +330,8 @@ class MainActivity : Activity() {
         private var barWidth = 0f
         private var leftGutter = RectF()
         private var rightGutter = RectF()
+        private var leftOffHitArea = RectF()
+        private var rightOffHitArea = RectF()
         private var undoRect = RectF()
         private var legalTargets = emptySet<Int>()
 
@@ -438,9 +440,13 @@ class MainActivity : Activity() {
             drawWoodGrain(canvas, outer)
             leftGutter = RectF(outer.left + dp(8), inner.top + dp(5), inner.left - dp(5), inner.bottom - dp(5))
             rightGutter = RectF(inner.right + dp(5), inner.top + dp(5), outer.right - dp(8), inner.bottom - dp(5))
+            // Вся боковая полоса, а не только узкая внутренняя часть желоба, принимает касание.
+            leftOffHitArea = RectF(outer.left, inner.top, inner.left + dp(4), inner.bottom)
+            rightOffHitArea = RectF(inner.right - dp(4), inner.top, outer.right, inner.bottom)
             val whiteInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.WHITE) 1 else 0
             val blackInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.BLACK) 1 else 0
-            drawOffTray(canvas, leftGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true)
+            val canBearOffSelected = selected >= 0 && game.legalMovePath(selected, -1).isNotEmpty()
+            drawOffTray(canvas, leftGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
             drawOffTray(canvas, rightGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
             p.color = 0x5530140B
             canvas.drawRoundRect(RectF(inner.left + 3f, inner.top + 3f, inner.right - 3f, inner.bottom - 3f), 7f, 7f, p)
@@ -477,7 +483,7 @@ class MainActivity : Activity() {
 
         }
 
-        private fun drawOffTray(c: Canvas, area: RectF, stored: Int, light: Boolean) {
+        private fun drawOffTray(c: Canvas, area: RectF, stored: Int, light: Boolean, highlight: Boolean = false) {
             p.shader = LinearGradient(area.left, area.top, area.right, area.bottom,
                 0xFF4A3425.toInt(), 0xFF211B16.toInt(), Shader.TileMode.CLAMP)
             c.drawRoundRect(area, dp(7).toFloat(), dp(7).toFloat(), p)
@@ -487,6 +493,16 @@ class MainActivity : Activity() {
             p.color = 0xFFB18A5B.toInt()
             c.drawRoundRect(area, dp(7).toFloat(), dp(7).toFloat(), p)
             p.style = Paint.Style.FILL
+            if (highlight) {
+                p.color = 0x55FFD45C
+                c.drawRoundRect(RectF(area.left + dp(2), area.top + dp(2), area.right - dp(2), area.bottom - dp(2)),
+                    dp(6).toFloat(), dp(6).toFloat(), p)
+                p.color = 0xFFFFD66E.toInt()
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = dp(3).toFloat()
+                c.drawRoundRect(area, dp(7).toFloat(), dp(7).toFloat(), p)
+                p.style = Paint.Style.FILL
+            }
             val visible = stored.coerceAtMost(15)
             val radius = min(area.width() * 0.34f, dp(13).toFloat()).coerceAtLeast(dp(5).toFloat())
             val overlap = min(dp(3).toFloat(), (area.height() - radius * 2f) / 15f)
@@ -759,20 +775,22 @@ class MainActivity : Activity() {
                 }
                 return true
             }
-            // Вынос выполняется нажатием на левый желоб игрока.
-            if (selected >= 0 && -1 in legalTargets && leftGutter.contains(event.x, event.y)) {
+            // Вынос: после выбора шашки достаточно нажать в любую часть левого желоба.
+            // Сам движок повторно проверяет маршрут — интерфейс не зависит от устаревшей подсветки.
+            if (selected >= 0 && leftOffHitArea.contains(event.x, event.y)) {
                 val path = game.legalMovePath(selected, -1)
-                val move = path.takeIf { it.isNotEmpty() }?.let { Move(selected, -1, it.sumOf { step -> step.die }) }
-                if (move != null && game.moveTo(selected, -1)) {
-                    (this@MainActivity.root.findViewWithTag<View>("board") as? BoardView)
-                        ?.animateMove(move, Side.WHITE)
-                    selected = -1
-                    legalTargets = emptySet()
-                    playMove()
-                    finishIfNeeded()
-                    if (!game.whiteTurn && !game.gameOver) runBotTurn()
-                    invalidate()
-                    refreshBoard()
+                if (path.isNotEmpty()) {
+                    val move = Move(selected, -1, path.sumOf { step -> step.die })
+                    if (game.moveTo(selected, -1)) {
+                        animateMove(move, Side.WHITE)
+                        selected = -1
+                        legalTargets = emptySet()
+                        playMove()
+                        finishIfNeeded()
+                        if (!game.whiteTurn && !game.gameOver) runBotTurn()
+                        invalidate()
+                        refreshBoard()
+                    }
                 }
                 return true
             }
