@@ -82,12 +82,12 @@ class RulesTest {
         val p = Position(List(24) { i ->
             when (i) {
                 12 -> -15
-                13, 14, 15, 16, 17, 18 -> 1
+                13, 15, 16, 17, 18, 19 -> 1
                 else -> 0
             }
         })
-        val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 1)
-        assertFalse(moves.any { it.from == 13 && it.to == 19 })
+        val moves = Rules.legalMoves(p, Side.WHITE, listOf(1), 1)
+        assertFalse(moves.any { it.from == 13 && it.to == 14 })
     }
 
     @Test fun sixPointBlockIsAllowedAfterAnOpponentCheckerHasPassedIt() {
@@ -95,24 +95,24 @@ class RulesTest {
             when (i) {
                 12 -> -14
                 20 -> -1
-                13, 14, 15, 16, 17, 18 -> 1
+                13, 15, 16, 17, 18, 19 -> 1
                 else -> 0
             }
         })
-        val moves = Rules.legalMoves(p, Side.WHITE, listOf(6), 1)
-        assertTrue(moves.any { it.from == 13 && it.to == 19 })
+        val moves = Rules.legalMoves(p, Side.WHITE, listOf(1), 1)
+        assertTrue(moves.any { it.from == 13 && it.to == 14 })
     }
 
     @Test fun sixPointBlockRuleAlsoAppliesToBlack() {
         val p = Position(List(24) { i ->
             when (i) {
                 0 -> 15
-                1, 2, 3, 4, 5, 6 -> -1
+                2, 3, 4, 5, 6, 19 -> -1
                 else -> 0
             }
         })
         val moves = Rules.legalMoves(p, Side.BLACK, listOf(6), 1)
-        assertFalse(moves.any { it.from == 1 && it.to == 7 })
+        assertFalse(moves.any { it.from == 19 && it.to == 1 })
     }
 
     @Test fun botOnlyReceivesMovesInItsLongBackgammonDirection() {
