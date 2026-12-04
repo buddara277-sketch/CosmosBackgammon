@@ -4,6 +4,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RulesTest {
+    @Test fun combinedTapPathMustMoveTheSameCheckerThroughout() {
+        val continuous = listOf(
+            Move(from = 4, to = 7, die = 3),
+            Move(from = 7, to = 12, die = 5)
+        )
+        val twoDifferentCheckers = listOf(
+            Move(from = 4, to = 7, die = 3),
+            Move(from = 9, to = 14, die = 5)
+        )
+
+        assertTrue(Rules.isSingleCheckerPath(continuous))
+        assertFalse("A route cannot switch to another checker midway",
+            Rules.isSingleCheckerPath(twoDifferentCheckers))
+    }
+
+    @Test fun applyingOneMoveFromAStackOfTwoLeavesOneCheckerBehind() {
+        val position = Position(List(24) { i -> when (i) {
+            4 -> 2
+            12 -> -15
+            else -> 0
+        } })
+
+        val after = Rules.apply(position, Side.WHITE, Move(from = 4, to = 7, die = 3))
+
+        assertEquals(1, after.points[4])
+        assertEquals(1, after.points[7])
+        assertEquals(15, after.checkers(Side.WHITE))
+    }
+
     @Test fun initialPositionHasFifteenCheckersPerSide() {
         val p = Position.initial()
         assertEquals(15, p.checkers(Side.WHITE))
