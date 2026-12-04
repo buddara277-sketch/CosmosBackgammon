@@ -161,19 +161,16 @@ object Rules {
         board.indices.all { board[it] * side.sign <= 0 || side.progress(it) >= 18 }
 
     private fun canBearOff(board: List<Int>, side: Side, from: Int, die: Int): Boolean {
-        val progress = side.progress(from)
-        if (progress !in 18..23) return false
+        val pointNumber = side.homePointNumber(from) ?: return false
+        if (die < pointNumber) return false
+        if (die == pointNumber) return true
 
-        val distanceToOff = 24 - progress
-        if (die < distanceToOff) return false
-        if (die == distanceToOff) return true
-
-        // При перебросе снимаем шашку с самого дальнего занятого пункта.
-        // Нельзя перепрыгнуть шашку на пунктах 5 или 6, но шашки на пунктах
-        // 1–3 (ближе к желобу) не мешают снять с пункта 4.
+        // Номер пункта растёт от желоба к центру: 1 ближе всего к желобу,
+        // 6 — дальше всего. Перебросом нельзя перепрыгнуть шашку на более
+        // дальнем пункте (с большим номером); пункты ближе к желобу не мешают.
         val hasCheckerFartherFromOff = board.indices.any { point ->
-            val otherProgress = side.progress(point)
-            board[point] * side.sign > 0 && otherProgress in 18 until progress
+            board[point] * side.sign > 0 &&
+                (side.homePointNumber(point) ?: 0) > pointNumber
         }
         return !hasCheckerFartherFromOff
     }

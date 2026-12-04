@@ -249,6 +249,45 @@ class RulesTest {
         assertEquals(GameResultType.HOME_MARS, Rules.classifyResult(homeMars, Side.WHITE))
         assertEquals(GameResultType.COX, Rules.classifyResult(cox, Side.WHITE))
     }
+    @Test fun homePointNumbersMatchThePhysicalGuttersForBothSides() {
+        // Белые снизу справа: 6-5-4-3-2-1-желоб.
+        assertEquals(6, Side.WHITE.homePointNumber(18))
+        assertEquals(1, Side.WHITE.homePointNumber(23))
+        // Чёрные сверху слева: желоб-1-2-3-4-5-6.
+        assertEquals(1, Side.BLACK.homePointNumber(11))
+        assertEquals(6, Side.BLACK.homePointNumber(6))
+        assertNull(Side.WHITE.homePointNumber(17))
+        assertNull(Side.BLACK.homePointNumber(12))
+    }
+
+    @Test fun oversizedFiveAndOneBearOffFromPhysicalPointsFourAndOneForBothSides() {
+        val white = Position(List(24) { i -> when (i) {
+            20, 21, 23 -> 1
+            12 -> -15
+            else -> 0
+        } })
+        val whitePaths = Rules.legalMovePaths(white, Side.WHITE, listOf(5, 1), 0)
+        assertTrue("Белые должны снять с физического пункта 4 и пункта 1",
+            whitePaths.any { path ->
+                path.size == 2 && path.all { it.to == -1 } &&
+                    path.map { it.from }.toSet() == setOf(20,  23) &&
+                    path.map { it.die }.toSet() == setOf(5, 1)
+            })
+
+        val black = Position(List(24) { i -> when (i) {
+            8, 9, 11 -> -1
+            0 -> 15
+            else -> 0
+        } })
+        val blackPaths = Rules.legalMovePaths(black, Side.BLACK, listOf(5, 1), 0)
+        assertTrue("Чёрные должны снять с физического пункта 4 и пункта 1",
+            blackPaths.any { path ->
+                path.size == 2 && path.all { it.to == -1 } &&
+                    path.map { it.from }.toSet() == setOf(8, 11) &&
+                    path.map { it.die }.toSet() == setOf(5, 1)
+            })
+    }
+
     @Test fun oversizedFiveAndOneBearOffFromPointsFourAndOne() {
         // Белый дом: пункт 1 = progress 23, пункт 3 = 21, пункт 4 = 20.
         // При костях 5 и 1 переброс с пункта 4 разрешён:

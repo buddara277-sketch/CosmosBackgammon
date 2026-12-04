@@ -8,6 +8,16 @@ enum class Side(val sign: Int) {
     fun opponent(): Side = if (this == WHITE) BLACK else WHITE
     fun progress(point: Int): Int = (point - head + 24) % 24
     fun pointAt(progress: Int): Int = (head + progress) % 24
+
+    /**
+     * Номер домашнего пункта в направлении от желоба к центральной планке.
+     * Для белых справа: индексы 23..18 = пункты 1..6.
+     * Для чёрных слева: индексы 11..6 = пункты 1..6.
+     */
+    fun homePointNumber(point: Int): Int? {
+        val routeProgress = progress(point)
+        return if (routeProgress in 18..23) 24 - routeProgress else null
+    }
 }
 
 data class Move(val from: Int, val to: Int, val die: Int)
