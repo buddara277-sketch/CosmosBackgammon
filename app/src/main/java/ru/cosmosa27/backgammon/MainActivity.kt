@@ -440,8 +440,8 @@ class MainActivity : Activity() {
             p.color = 0xFFE8C99A.toInt()
             p.textSize = 12f * resources.displayMetrics.density
             p.typeface = Typeface.create("serif", Typeface.BOLD)
-            canvas.drawText("БЕЛЫЕ", inner.left + 12f, inner.top + 14f, p)
-            canvas.drawText("ЧЁРНЫЕ", inner.left + 12f, inner.bottom - 4f, p)
+            canvas.drawText("БЕЛЫЕ", inner.left + dp(12), inner.top + dp(20), p)
+            canvas.drawText("ЧЁРНЫЕ", inner.left + dp(12), inner.bottom - dp(8), p)
         }
 
         private fun drawWoodGrain(c: Canvas, area: RectF) {
@@ -560,7 +560,7 @@ class MainActivity : Activity() {
                 p.style = Paint.Style.FILL
                 if (i == 4 && count > 5) {
                     p.color = if (game.points[index] > 0) Color.BLACK else Color.WHITE
-                    p.textSize = 12f
+                    p.textSize = 12f * resources.displayMetrics.density
                     c.drawText(count.toString(), cx - 5f, cy + 4f, p)
                 }
             }
