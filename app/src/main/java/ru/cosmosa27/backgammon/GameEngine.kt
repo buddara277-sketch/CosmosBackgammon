@@ -61,7 +61,7 @@ class GameEngine {
     }
 
     fun legalMoves(): List<Move> = Rules.legalMoves(
-        position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves
+        position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, isDoubleRoll
     )
 
     fun move(from: Int, to: Int): Boolean {

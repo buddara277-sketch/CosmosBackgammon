@@ -10,7 +10,8 @@ object Bot {
         moves: List<Move>,
         dice: List<Int>,
         headMoves: Int,
-        difficulty: Int
+        difficulty: Int,
+        isDoubleRoll: Boolean = dice.size >= 2 && dice.distinct().size == 1
     ): Move {
         require(moves.isNotEmpty())
         if (difficulty <= 1) return moves.random()
@@ -41,7 +42,8 @@ object Bot {
         dice: List<Int>,
         headMoves: Int,
         depth: Int,
-        width: Int
+        width: Int,
+        isDoubleRoll: Boolean
     ): Double {
         val base = evaluate(position, side)
         if (depth == 0 || dice.isEmpty()) return base
