@@ -4,7 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.ActivityInfo
 import android.graphics.*
-import android.media.SoundPool
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
@@ -20,10 +21,7 @@ class MainActivity : Activity() {
     private var losses = 0
     private var selected = -1
     private var matchRecorded = false
-    private var soundPool: SoundPool? = null
-    private var diceSound = 0
-    private var moveSound = 0
-    private var endSound = 0
+    private var toneGenerator: ToneGenerator? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,10 +29,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("history", MODE_PRIVATE)
         wins = prefs.getInt("wins", 0)
         losses = prefs.getInt("losses", 0)
-        soundPool = SoundPool.Builder().setMaxStreams(3).build()
-        diceSound = soundPool!!.load(this, android.provider.Settings.System.DEFAULT_NOTIFICATION_URI, 1)
-        moveSound = soundPool!!.load(this, android.provider.Settings.System.DEFAULT_NOTIFICATION_URI, 1)
-        endSound = soundPool!!.load(this, android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI, 1)
+        toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
         showMenu()
     }
 
@@ -132,8 +127,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun playDice() { soundPool?.play(diceSound, 0.9f, 0.9f, 1, 0, 1f) }
-    private fun playMove() { soundPool?.play(moveSound, 0.65f, 0.65f, 1, 0, 1f) }
+    private fun playDice() { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180) }
+    private fun playMove() { toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
 
     private fun rollForPlayer() {
         if (!game.whiteTurn || game.gameOver || game.dice.isNotEmpty()) return
@@ -161,7 +156,7 @@ class MainActivity : Activity() {
         matchRecorded = true
         if (game.lastMessage.startsWith("Победа")) wins++ else losses++
         saveStats()
-        soundPool?.play(endSound, 1f, 1f, 1, 0, 1f)
+        toneGenerator?.startTone(ToneGenerator.TONE_PROP_PROMPT, 350)
         AlertDialog.Builder(this)
             .setTitle(if (game.lastMessage.startsWith("Победа")) "Победа!" else "Партия окончена")
             .setMessage(game.lastMessage + "\n\nПобед: $wins   Поражений: $losses")
@@ -204,8 +199,8 @@ class MainActivity : Activity() {
     override fun onBackPressed() { confirmExit() }
 
     override fun onDestroy() {
-        soundPool?.release()
-        soundPool = null
+        toneGenerator?.release()
+        toneGenerator = null
         super.onDestroy()
     }
 
