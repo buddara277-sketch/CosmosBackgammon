@@ -566,7 +566,7 @@ class MainActivity : Activity() {
         }
 
         private fun drawDice(c: Canvas, cx: Float, cy: Float) {
-            val size = min(70f, height * 0.245f).coerceAtLeast(46f)
+            val size = min(width * 0.068f, height * 0.255f).coerceAtLeast(dp(40).toFloat())
             val visibleDice = if (isDiceAnimating) diceAnimationValues
                 else if (game.dice.isNotEmpty()) game.lastRolledDice.take(2) else emptyList()
             val shown = if (visibleDice.isEmpty()) listOf(0, 0) else visibleDice.take(2)
@@ -579,7 +579,11 @@ class MainActivity : Activity() {
                 c.scale(diceScale * diceFlipScaleX, diceScale)
                 val rect = RectF(-size / 2f, -size / 2f, size / 2f, size / 2f)
 
-                p.setShadowLayer(8f, 3f, 5f, 0xCC000000.toInt())
+                // Нижний тёмный кант имитирует толщину кубика, верхняя грань — полированный пластик.
+                p.color = 0xFF8F806A.toInt()
+                c.drawRoundRect(RectF(rect.left + 2f, rect.top + 5f, rect.right + 2f, rect.bottom + 5f),
+                    size * 0.19f, size * 0.19f, p)
+                p.setShadowLayer(9f, 3f, 6f, 0xCC000000.toInt())
                 p.shader = LinearGradient(-size / 2f, -size / 2f, size / 2f, size / 2f,
                     0xFFFFFFFF.toInt(), 0xFFD8D0C2.toInt(), Shader.TileMode.CLAMP)
                 c.drawRoundRect(rect, size * 0.19f, size * 0.19f, p)
@@ -589,6 +593,9 @@ class MainActivity : Activity() {
                 p.style = Paint.Style.STROKE
                 p.strokeWidth = 1.8f
                 c.drawRoundRect(rect, size * 0.19f, size * 0.19f, p)
+                p.color = 0xAAFFFFFF.toInt()
+                p.strokeWidth = max(1f, size * 0.025f)
+                c.drawLine(-size * 0.28f, -size * 0.36f, size * 0.20f, -size * 0.36f, p)
                 p.style = Paint.Style.FILL
 
                 if (shown[i] == 0) {
