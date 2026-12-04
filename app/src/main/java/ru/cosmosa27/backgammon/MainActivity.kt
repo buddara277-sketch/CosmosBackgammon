@@ -437,11 +437,7 @@ class MainActivity : Activity() {
             p.style = Paint.Style.FILL
             drawDice(canvas, inner.centerX(), middle)
             drawMovingChecker(canvas)
-            p.color = 0xFFE8C99A.toInt()
-            p.textSize = 12f * resources.displayMetrics.density
-            p.typeface = Typeface.create("serif", Typeface.BOLD)
-            canvas.drawText("БЕЛЫЕ", inner.left + dp(12), inner.top + dp(20), p)
-            canvas.drawText("ЧЁРНЫЕ", inner.left + dp(12), inner.bottom - dp(8), p)
+
         }
 
         private fun drawWoodGrain(c: Canvas, area: RectF) {
