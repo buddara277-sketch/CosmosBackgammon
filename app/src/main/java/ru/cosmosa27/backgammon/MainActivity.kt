@@ -118,7 +118,8 @@ class MainActivity : Activity() {
         root.findViewWithTag<TextView>("gameHint")?.text = when {
             game.gameOver -> game.lastMessage
             !game.whiteTurn -> "Ход бота…"
-            game.awaitingOpeningRoll -> "Нажмите на кубики в центре — первый бросок определит очередность"\n            game.dice.isEmpty() -> "Кубики бросаются автоматически"
+            game.awaitingOpeningRoll -> "Нажмите на кубики в центре — первый бросок определит очередность"
+            game.dice.isEmpty() -> "Кубики бросаются автоматически"
             selected >= 0 -> "Выберите подсвеченный пункт для хода"
             else -> "Ваш ход: выберите белую шашку"
         }
@@ -129,7 +130,7 @@ class MainActivity : Activity() {
 
     private fun rollForPlayer() {
         if (!game.whiteTurn || game.gameOver || game.dice.isNotEmpty()) return
-        game.roll()
+        if (game.awaitingOpeningRoll) game.openingRoll() else return
         playDice()
         refreshBoard()
         if (!game.whiteTurn && !game.gameOver) runBotTurn()
@@ -143,6 +144,15 @@ class MainActivity : Activity() {
                 playDice()
                 playMove()
                 finishIfNeeded()
+                if (!game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
+                    game.roll() // Автоматический бросок в начале хода игрока.
+                    playDice()
+                    if (!game.whiteTurn) {
+                        refreshBoard()
+                        runBotTurn()
+                        return@postDelayed
+                    }
+                }
                 refreshBoard()
             }
         }, 700)
@@ -320,7 +330,7 @@ class MainActivity : Activity() {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.action != MotionEvent.ACTION_UP || game.gameOver || !game.whiteTurn) return true
             if (game.dice.isEmpty()) {
-                rollForPlayer()
+                if (game.awaitingOpeningRoll) rollForPlayer()
                 return true
             }
             // В длинных нардах вынос выполняется нажатием на центральную зону кубиков.

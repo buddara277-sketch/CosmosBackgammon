@@ -21,7 +21,8 @@ class GameEngine {
     var difficulty = 3
     private var headMoves = 0
     private var isDoubleRoll = false
-    var awaitingOpeningRoll = true\n        private set
+    var awaitingOpeningRoll = true
+        private set
 
     fun reset() {
         position = Position.initial()
