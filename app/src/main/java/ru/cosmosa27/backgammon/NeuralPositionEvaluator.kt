@@ -9,8 +9,7 @@ import kotlin.random.Random
 /**
  * Residual value network for long narde.
  *
- * V2 input: 24 points × 8 unary checker-count flags + 8 global features = 200.
- * (The final two features are reserved for normalized off-counts, giving 202.)
+ * V2 input: 24 points × 8 unary checker-count flags + 2 off-counts + 8 global features = 202.
  * The legacy V1 checkpoint is migrated into the first 64 units of the V2 network.
  */
 internal class NeuralPositionEvaluator(
@@ -32,8 +31,6 @@ internal class NeuralPositionEvaluator(
             var enemyHome = 0
             var ownMade = 0
             var enemyMade = 0
-            var ownOccupied = 0
-            var enemyOccupied = 0
             var ownMin = 24
             var ownMax = -1
             var enemyMin = 24
@@ -62,12 +59,10 @@ internal class NeuralPositionEvaluator(
                 if (mine >= 2) ownMade++
                 if (opponent >= 2) enemyMade++
                 if (mine > 0) {
-                    ownOccupied++
                     ownMin = min(ownMin, progress)
                     ownMax = max(ownMax, progress)
                 }
                 if (opponent > 0) {
-                    enemyOccupied++
                     enemyMin = min(enemyMin, progress)
                     enemyMax = max(enemyMax, progress)
                 }
@@ -120,22 +115,18 @@ internal class NeuralPositionEvaluator(
                 val oldW3 = readVector(oldWidth)
                 val oldB3 = lines.getOrNull(cursor)?.toFloatOrNull() ?: error("Missing output bias")
                 val copy = min(oldWidth, model.hidden)
-                // Disable newly introduced units so the migrated network initially reproduces
-                // the legacy MLP output exactly (apart from the explicit residual baseline).
-                for (i in 0 until model.hidden) {
-                    model.w1[i].fill(0f)
-                    model.w2[i].fill(0f)
-                    model.w3[i] = 0f
-                    model.b1[i] = 0f
-                    model.b2[i] = 0f
-                }
+                // Preserve the old function exactly at migration time while allowing new
+                // hidden units to learn: old-to-new connections are zero, new output weights
+                // start at zero, but new units retain their random incoming weights.
                 for (i in 0 until copy) {
                     oldW1[i].copyInto(model.w1[i], endIndex = LEGACY_INPUTS)
                     model.b1[i] = oldB1[i]
+                    model.w2[i].fill(0f)
                     for (j in 0 until copy) model.w2[i][j] = oldW2[i][j]
                     model.b2[i] = oldB2[i]
                     model.w3[i] = oldW3[i]
                 }
+                for (i in copy until model.hidden) model.w3[i] = 0f
                 model.b3 = oldB3
             } else {
                 for (i in 0 until model.hidden) model.w1[i] = readVector(INPUTS)
@@ -335,7 +326,7 @@ internal class NeuralPositionEvaluator(
         val homeAdvantage = input[197] - input[198]
         val madeAdvantage = input[199] - input[200]
         val raceSignal = if (input[201] < 0.5f) 1f else 0.45f
-        return (0.72f * pipAdvantage + 0.18f * homeAdvantage +
-            0.10f * madeAdvantage) .times(raceSignal).coerceIn(-0.82f, 0.82f)
+        return ((0.72f * pipAdvantage + 0.18f * homeAdvantage +
+            0.10f * madeAdvantage) * raceSignal).coerceIn(-0.82f, 0.82f)
     }
 }
