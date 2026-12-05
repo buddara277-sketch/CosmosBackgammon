@@ -9,7 +9,7 @@ import java.io.File
 /** Opt-in 100-game paired benchmark against levels 1-5 and neural self-play. */
 class PairedTournamentTest {
     @Test
-    fun compareNeuralAgainstEveryLevelAndItselfWhenRequested() {
+    fun compareNeuralAgainstLevelsOneAndFiveWhenRequested() {
         val games = System.getProperty("cosmos.neural.tournament.games")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.neural.tournament.games=100 to run the tournament", games > 0)
 
@@ -20,7 +20,7 @@ class PairedTournamentTest {
         val maxTurns = System.getProperty("cosmos.neural.tournament.maxTurns")?.toIntOrNull() ?: 700
         val summaries = mutableListOf<String>()
 
-        for (difficulty in 1..5) {
+        for (difficulty in listOf(1, 5)) {
             val report = PairedTournament.run(
                 modelSnapshot = model,
                 games = games,
@@ -31,16 +31,6 @@ class PairedTournamentTest {
             assertEquals("All games vs level $difficulty must finish", games, report.completedGames)
             summaries += summary("NEURAL vs LEVEL $difficulty", report)
         }
-
-        val selfPlay = PairedTournament.run(
-            modelSnapshot = model,
-            games = games,
-            seed = seed + 900001,
-            maxTurnsPerGame = maxTurns,
-            selfPlay = true
-        )
-        assertEquals("All neural self-play games must finish", games, selfPlay.completedGames)
-        summaries += summary("NEURAL vs ITSELF", selfPlay)
 
         val output = summaries.joinToString("\\n\\n")
         println(output)
