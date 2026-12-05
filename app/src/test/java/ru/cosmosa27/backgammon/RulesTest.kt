@@ -431,13 +431,4 @@ class RulesTest {
                     path[1].die == 5 && path[1].to == -1
             })
     }
-
-} })
-        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 1), 0)
-
-        assertTrue(paths.any { path ->
-            path.size == 2 && path.all { it.to == -1 } &&
-                path.map { it.die }.toSet() == setOf(1, 5)
-        })
-    }
 }
