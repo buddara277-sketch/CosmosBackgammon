@@ -1,0 +1,97 @@
+name: Neural 128x128 training and validation
+
+concurrency:
+  group: neural-128-training-\${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      previous_run_id:
+        description: "Optional Actions run ID containing a previous cosmos-neural-model-128-v2 artifact"
+        required: false
+        type: string
+  push:
+    branches:
+      - experimental/nardeai-128-training
+    paths:
+      - "app/src/main/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2.kt"
+      - "app/src/main/java/ru/cosmosa27/backgammon/LongNardeSearchTeacher.kt"
+      - "app/src/main/java/ru/cosmosa27/backgammon/Neural128Training.kt"
+      - "app/src/test/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2Test.kt"
+      - "app/src/test/java/ru/cosmosa27/backgammon/Neural128TrainingTest.kt"
+      - ".github/workflows/neural-128-training.yml"
+
+jobs:
+  train-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experimental/nardeai-128-training
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Restore frozen 64x64 control model
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural-model-600-games
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
+          run-id: 47562901990
+          path: app/build/neural-training-128/control
+
+      - name: Restore previous 128x128 checkpoint when continuing
+        if: \${{ inputs.previous_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural-model-128-v2
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
+          run-id: \${{ inputs.previous_run_id }}
+          path: app/build/neural-training-128
+
+      - name: Run unit tests and train 128x128 model
+        run: >
+          gradle testDebugUnitTest
+          -Dcosmos.neural128.games=600
+          -Dcosmos.neural128.teacher=400
+          -Dcosmos.neural128.validation=400
+          -Dcosmos.neural128.epochs=5
+          -Dcosmos.neural128.seed=20261207
+          -Dcosmos.neural128.maxTurns=700
+
+      - name: Upload best 128x128 checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-neural-model-128-v2
+          path: app/build/neural-training-128/cosmos-narde-mlp-v2.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload latest 128x128 checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-neural-model-128-v2-latest
+          path: app/build/neural-training-128/cosmos-narde-mlp-v2-latest.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload 128x128 training report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-neural-128-training-report
+          path: app/build/neural-training-128/neural-128-training-report.txt
+          if-no-files-found: warn
+          retention-days: 90
