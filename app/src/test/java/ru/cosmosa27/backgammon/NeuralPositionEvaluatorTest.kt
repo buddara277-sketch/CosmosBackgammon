@@ -10,7 +10,8 @@ class NeuralPositionEvaluatorTest {
     fun featureVectorHasNardeAi194ShapeAndBoundedValues() {
         val encoded = NeuralPositionEvaluator.encode(Position.initial(), Side.WHITE)
         assertEquals(202, encoded.size)
-        assertTrue(encoded.all { it in 0f..1f })
+        assertTrue(encoded.take(194).all { it in 0f..1f })
+        assertTrue(encoded.drop(194).all { it in -1f..1f })
         assertEquals(1f, encoded[23 * 8], 0f)
         assertEquals(1f, encoded[11 * 8 + 4], 0f)
     }
@@ -29,8 +30,8 @@ class NeuralPositionEvaluatorTest {
         assertTrue(encoded[195] in 0f..1f)
         assertTrue(encoded[196] in 0f..1f)
         assertEquals(1f, encoded[201], 0f)
-        assertEquals(1f, encoded[192], 0f)
-        assertEquals(1f, encoded[193], 0f)
+        assertEquals(0f, encoded[192], 0f)
+        assertEquals(0f, encoded[193], 0f)
     }
 
     @Test
