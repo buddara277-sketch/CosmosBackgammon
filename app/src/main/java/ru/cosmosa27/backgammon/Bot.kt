@@ -164,7 +164,7 @@ object Bot {
     /**
      * Экспертный поиск на два будущих броска:
      * случайный бросок соперника -> его сильный ответ -> наш лучший ответ.
-     * Ветвление ограничено: 4 корневых варианта, 2 ответа и ширина 2.
+     * Ветвление ограничено: 4 корневых варианта, лучший ответ соперника и ширина 2.
      */
     private fun expertLookahead(position: Position, side: Side): Double {
         val opponent = side.opponent()
@@ -173,7 +173,7 @@ object Bot {
 
         for (opponentRoll in possibleRolls) {
             val replies = opponentTurnBeam(
-                position, opponent, opponentRoll.dice, width = 2
+                position, opponent, opponentRoll.dice, width = 1
             )
             val worstContinuation = replies.minOfOrNull { replyPosition ->
                 expectedOwnContinuation(replyPosition, side)
