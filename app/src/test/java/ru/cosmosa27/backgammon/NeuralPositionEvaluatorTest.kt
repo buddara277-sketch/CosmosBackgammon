@@ -29,7 +29,7 @@ class NeuralPositionEvaluatorTest {
         val encoded = NeuralPositionEvaluator.encode(Position.initial(), Side.WHITE)
         assertTrue(encoded[195] in 0f..1f)
         assertTrue(encoded[196] in 0f..1f)
-        assertEquals(1f, encoded[201], 0f)
+        assertEquals(0f, encoded[201], 0f)
         assertEquals(0f, encoded[192], 0f)
         assertEquals(0f, encoded[193], 0f)
     }
