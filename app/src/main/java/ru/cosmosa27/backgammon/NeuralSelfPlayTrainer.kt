@@ -53,23 +53,33 @@ internal object NeuralSelfPlayTrainer {
         var totalTurns = 0
 
         repeat(games) { gameIndex ->
+            val neuralSide = if (gameIndex % 2 == 0) Side.WHITE else Side.BLACK
             val gameSamples = mutableListOf<Pair<FloatArray, Side>>()
             val result = playOneGame(
                 random = random,
                 maxTurns = maxTurnsPerGame,
+                evaluator = evaluator,
+                neuralSide = neuralSide,
                 onTurn = { position, side ->
-                    gameSamples += NeuralPositionEvaluator.encode(position, side) to side
+                    if (side == neuralSide) {
+                        gameSamples += NeuralPositionEvaluator.encode(position, side) to side
+                    }
                 }
             ) ?: return@repeat
 
             completed++
             totalTurns += result.turns
             if (result.winner == Side.WHITE) whiteWins++ else blackWins++
-            for ((features, perspective) in gameSamples) {
-                samples += PositionSample(
-                    features,
-                    if (perspective == result.winner) 1.0 else -1.0
-                )
+            val completedSamples = gameSamples.map { (features, perspective) ->
+                PositionSample(features, if (perspective == result.winner) 1.0 else -1.0)
+            }
+            samples += completedSamples
+            // Нейросеть обновляет оценщик после каждой завершённой партии,
+            // а не ждёт окончания всех 600 игр.
+            repeat(2) {
+                for (sample in completedSamples.shuffled(random)) {
+                    evaluator.trainFeatures(sample.features, sample.target, learningRate)
+                }
             }
         }
 
@@ -105,12 +115,12 @@ internal object NeuralSelfPlayTrainer {
     private fun playOneGame(
         random: Random,
         maxTurns: Int,
+        evaluator: NeuralPositionEvaluator,
+        neuralSide: Side,
         onTurn: (Position, Side) -> Unit
     ): GameResult? {
         Bot.resetOpponentStyle()
         var position = Position.initial()
-
-        // Первый бросок определяет начинающего, как в GameEngine.
         var openingA = random.nextInt(1, 7)
         var openingB = random.nextInt(1, 7)
         while (openingA == openingB) {
@@ -118,9 +128,9 @@ internal object NeuralSelfPlayTrainer {
             openingB = random.nextInt(1, 7)
         }
         var side = if (openingA > openingB) Side.WHITE else Side.BLACK
-        var dice = listOf(openingA, openingB)
         val openingSide = side
         var secondPlayerFirstTurnPending = true
+        var dice = listOf(openingA, openingB)
         var turns = 0
 
         while (turns < maxTurns) {
@@ -132,49 +142,51 @@ internal object NeuralSelfPlayTrainer {
             if (isSecondPlayersFirstTurn) secondPlayerFirstTurnPending = false
 
             var headMoves = 0
-            var paths = Rules.legalMovePaths(
-                position, side, dice, headMoves, allowTwoFromHead
-            )
-            var remainingDice = dice.toMutableList()
+            var paths = Rules.legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
+            val remainingDice = dice.toMutableList()
             var moveGuard = 0
-
-            while (paths.isNotEmpty() && paths.any { it.isNotEmpty() } &&
-                moveGuard++ < 4
-            ) {
+            while (paths.isNotEmpty() && paths.any { it.isNotEmpty() } && moveGuard++ < 4) {
                 val legalFirstMoves = paths.mapNotNull { it.firstOrNull() }.distinct()
                 if (legalFirstMoves.isEmpty()) break
-
-                // Оба игрока используют одну и ту же текущую сильнейшую базовую стратегию.
-                val chosen = Bot.chooseMove(
-                    position = position,
-                    side = side,
-                    moves = legalFirstMoves,
-                    dice = remainingDice,
-                    headMoves = headMoves,
-                    difficulty = 5,
-                    allowTwoFromHead = allowTwoFromHead
-                )
+                val chosen = if (side == neuralSide) {
+                    NeuralExpectiminimax.chooseMove(
+                        position = position,
+                        side = side,
+                        dice = remainingDice,
+                        headMoves = headMoves,
+                        allowTwoFromHead = allowTwoFromHead,
+                        legalFirstMoves = legalFirstMoves,
+                        evaluator = evaluator,
+                        depth = 1
+                    )
+                } else {
+                    Bot.chooseMove(
+                        position = position,
+                        side = side,
+                        moves = legalFirstMoves,
+                        dice = remainingDice,
+                        headMoves = headMoves,
+                        difficulty = 5,
+                        allowTwoFromHead = allowTwoFromHead
+                    )
+                }
                 val matching = paths.filter { it.firstOrNull() == chosen }
                 if (matching.isEmpty()) break
-
                 position = Rules.apply(position, side, chosen)
                 paths = matching.map { it.drop(1) }
                 remainingDice.remove(chosen.die)
                 if (chosen.from == side.head) headMoves++
-
                 if (position.off(side) >= 15) {
                     Bot.resetOpponentStyle()
                     return GameResult(side, turns + 1)
                 }
             }
-
             turns++
             side = side.opponent()
             val a = random.nextInt(1, 7)
             val b = random.nextInt(1, 7)
             dice = if (a == b) listOf(a, a, a, a) else listOf(a, b)
         }
-
         Bot.resetOpponentStyle()
         return null
     }
