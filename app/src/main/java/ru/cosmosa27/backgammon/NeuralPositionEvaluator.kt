@@ -108,6 +108,15 @@ internal class NeuralPositionEvaluator(
                 val oldW3 = readVector(oldWidth)
                 val oldB3 = lines.getOrNull(cursor)?.toFloatOrNull() ?: error("Missing output bias")
                 val copy = min(oldWidth, model.hidden)
+                // Disable newly introduced units so the migrated network initially reproduces
+                // the legacy MLP output exactly (apart from the explicit residual baseline).
+                for (i in 0 until model.hidden) {
+                    model.w1[i].fill(0f)
+                    model.w2[i].fill(0f)
+                    model.w3[i] = 0f
+                    model.b1[i] = 0f
+                    model.b2[i] = 0f
+                }
                 for (i in 0 until copy) {
                     oldW1[i].copyInto(model.w1[i], endIndex = LEGACY_INPUTS)
                     model.b1[i] = oldB1[i]
