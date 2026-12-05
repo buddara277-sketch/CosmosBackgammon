@@ -86,4 +86,36 @@ class BotTest {
         Bot.resetOpponentStyle()
         assertEquals(0, Bot.opponentStyleSamples())
     }
+    @Test
+    fun grandmasterHandlesBearingOffPositions() {
+        val board = MutableList(24) { 0 }
+        board[6] = -3
+        board[7] = -2
+        board[8] = -2
+        board[18] = 3
+        board[19] = 2
+        board[20] = 2
+        val position = Position(board, whiteOff = 8, blackOff = 8)
+        val dice = listOf(1, 3)
+        val legal = Rules.legalMoves(position, Side.BLACK, dice, 0)
+        assertTrue("В эндшпиле должны быть легальные ходы", legal.isNotEmpty())
+
+        val chosen = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty = 5)
+        assertTrue("Гроссмейстер выбрал ход вне правил в эндшпиле", chosen in legal)
+    }
+
+    @Test
+    fun grandmasterChoosesImmediateWinningBearOff() {
+        val board = MutableList(24) { 0 }
+        board[12] = -15
+        board[23] = 1
+        val position = Position(board, whiteOff = 14)
+        val dice = listOf(1, 2)
+        val legal = Rules.legalMoves(position, Side.WHITE, dice, 0)
+        assertTrue(legal.any { it.from == 23 && it.to == -1 })
+
+        val chosen = Bot.chooseMove(position, Side.WHITE, legal, dice, 0, difficulty = 5)
+        assertEquals("Гроссмейстер должен завершить партию при доступном выигрыше", -1, chosen.to)
+    }
+
 }
