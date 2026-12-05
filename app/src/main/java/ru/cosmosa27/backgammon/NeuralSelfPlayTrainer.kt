@@ -1,17 +1,17 @@
 package ru.cosmosa27.backgammon
 
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.random.Random
 
 /**
- * Офлайн-самообучение оценщика на завершённых партиях.
+ * Hybrid training:
+ * 1) positions from completed games are labelled by the bounded expert search (teacher);
+ * 2) the same replay buffer also receives terminal-outcome samples from the neural seat;
+ * 3) mini-batch epochs use a cosine learning-rate schedule.
  *
- * В каждой партии нейросеть играет против действующего бота 5-го уровня.
- * Цвета чередуются; для ходов нейросети сохраняются позиции, после завершения
- * партии они получают метку +1/-1. Оценщик обновляется после каждой партии,
- * затем проходит несколько итоговых эпох. Это обучение value-функции по исходам,
- * а не гарантия усиления: качество подтверждается только отдельным турниром.
- *
- * Запускать вручную из локального тестового/инструментального кода, не в каждом CI.
+ * The old V1 checkpoint is migrated by NeuralPositionEvaluator.deserialize and retained
+ * separately by the workflow as the immutable baseline artifact.
  */
 internal object NeuralSelfPlayTrainer {
     internal data class Report(
@@ -23,33 +23,32 @@ internal object NeuralSelfPlayTrainer {
         val averageTurns: Double,
         val meanSquaredTrainingError: Double,
         val modelSnapshot: String,
-        val initializedFromCheckpoint: Boolean
+        val initializedFromCheckpoint: Boolean,
+        val teacherPositions: Int,
+        val replayBufferPositions: Int
     )
 
-    private data class PositionSample(
-        val features: FloatArray,
-        val target: Double
-    )
+    private data class PositionSample(val features: FloatArray, val target: Double, val endgame: Boolean)
+    private data class TeacherCandidate(val position: Position, val perspective: Side, val endgame: Boolean)
 
     fun train(
         games: Int,
         seed: Int,
-        epochs: Int = 3,
-        maxTurnsPerGame: Int = 500,
-        hidden: Int = 64,
-        learningRate: Double = 0.0005,
-        initialModelSnapshot: String? = null
+        epochs: Int = 5,
+        maxTurnsPerGame: Int = 700,
+        hidden: Int = 128,
+        learningRate: Double = 0.00035,
+        initialModelSnapshot: String? = null,
+        teacherLimit: Int = 3000,
+        teacherBudgetMillis: Long = 18L
     ): Report {
-        require(games > 0)
-        require(epochs > 0)
-        require(maxTurnsPerGame > 0)
-        require(hidden in 1..512)
-        require(learningRate > 0.0)
-
+        require(games > 0 && epochs > 0 && maxTurnsPerGame > 0)
+        require(hidden in 1..512 && learningRate > 0.0 && teacherLimit > 0)
         val random = Random(seed)
         val evaluator = initialModelSnapshot?.let(NeuralPositionEvaluator::deserialize)
             ?: NeuralPositionEvaluator(hidden = hidden, seed = seed)
-        val samples = mutableListOf<PositionSample>()
+        val replay = mutableListOf<PositionSample>()
+        val teacherCandidates = mutableListOf<TeacherCandidate>()
         var completed = 0
         var whiteWins = 0
         var blackWins = 0
@@ -63,7 +62,13 @@ internal object NeuralSelfPlayTrainer {
                 maxTurns = maxTurnsPerGame,
                 evaluator = evaluator,
                 neuralSide = neuralSide,
-                onTurn = { position, side ->
+                onTurn = { position, side, turn ->
+                    // Both viewpoints are safe colour/perspective augmentation: the board
+                    // itself is unchanged, and each side receives its own canonical encoding.
+                    if (turn % 2 == 0 && teacherCandidates.size < teacherLimit * 2) {
+                        val endgame = position.off(Side.WHITE) + position.off(Side.BLACK) >= 8
+                        teacherCandidates += TeacherCandidate(position, side, endgame)
+                    }
                     if (side == neuralSide) {
                         gameSamples += NeuralPositionEvaluator.encode(position, side) to side
                     }
@@ -73,44 +78,61 @@ internal object NeuralSelfPlayTrainer {
             completed++
             totalTurns += result.turns
             if (result.winner == Side.WHITE) whiteWins++ else blackWins++
-            val completedSamples = gameSamples.map { (features, perspective) ->
-                PositionSample(features, if (perspective == result.winner) 1.0 else -1.0)
+            val outcomeSamples = gameSamples.map { (features, perspective) ->
+                PositionSample(features, if (perspective == result.winner) 0.90 else -0.90, false)
             }
-            samples += completedSamples
-            // Нейросеть обновляет оценщик после каждой завершённой партии,
-            // а не ждёт окончания всех 600 игр.
-            repeat(2) {
-                for (sample in completedSamples.shuffled(random)) {
-                    evaluator.trainFeatures(sample.features, sample.target, learningRate)
-                }
-            }
+            replay.addAll(outcomeSamples)
+            if (replay.size > 200_000) replay.subList(0, replay.size - 200_000).clear()
         }
 
-        require(samples.isNotEmpty()) {
-            "No completed self-play games; increase maxTurnsPerGame or games"
+        // Endgame-first curriculum: prioritize positions with many checkers already borne off,
+        // then mix in contact/race positions from earlier phases.
+        val selected = teacherCandidates
+            .sortedByDescending { it.endgame }
+            .take(teacherLimit)
+        for (candidate in selected) {
+            val target = ExpertSearch.teacherValue(
+                candidate.position, candidate.perspective, teacherBudgetMillis
+            ).coerceIn(-0.90, 0.90)
+            replay += PositionSample(
+                NeuralPositionEvaluator.encode(candidate.position, candidate.perspective),
+                target,
+                candidate.endgame
+            )
         }
+        require(replay.isNotEmpty()) { "No training positions were generated" }
 
+        // Shuffle into a replay buffer; mini-batches prevent the network from seeing only
+        // one consecutive phase of one game. Endgame targets enter first (curriculum),
+        // while every epoch mixes them with earlier positions.
         var errorSum = 0.0
         var errorCount = 0
-        repeat(epochs) {
-            val order = samples.indices.shuffled(random)
-            for (index in order) {
-                val sample = samples[index]
-                errorSum += evaluator.trainFeatures(sample.features, sample.target, learningRate)
-                errorCount++
+        val batchSize = 64
+        repeat(epochs) { epoch ->
+            val rate = learningRate * 0.5 * (1.0 + cos(PI * epoch / maxOf(1, epochs)))
+            val order = replay.indices.shuffled(random)
+            for (batchStart in order.indices step batchSize) {
+                val end = minOf(batchStart + batchSize, order.size)
+                for (offset in batchStart until end) {
+                    val sample = replay[order[offset]]
+                    errorSum += evaluator.trainFeatures(sample.features, sample.target, rate)
+                    errorCount++
+                }
             }
         }
 
         return Report(
             requestedGames = games,
             completedGames = completed,
-            positions = samples.size,
+            positions = replay.size,
             whiteWins = whiteWins,
             blackWins = blackWins,
             averageTurns = if (completed == 0) 0.0 else totalTurns.toDouble() / completed,
             meanSquaredTrainingError = if (errorCount == 0) 0.0 else errorSum / errorCount,
             modelSnapshot = evaluator.serialize(),
-            initializedFromCheckpoint = initialModelSnapshot != null
+            initializedFromCheckpoint = initialModelSnapshot != null,
+            teacherPositions = selected.size,
+            replayBufferPositions = replay.size
         )
     }
 
@@ -121,7 +143,7 @@ internal object NeuralSelfPlayTrainer {
         maxTurns: Int,
         evaluator: NeuralPositionEvaluator,
         neuralSide: Side,
-        onTurn: (Position, Side) -> Unit
+        onTurn: (Position, Side, Int) -> Unit
     ): GameResult? {
         Bot.resetOpponentStyle()
         var position = Position.initial()
@@ -138,11 +160,10 @@ internal object NeuralSelfPlayTrainer {
         var turns = 0
 
         while (turns < maxTurns) {
-            onTurn(position, side)
+            onTurn(position, side, turns)
             val isDouble = dice.distinct().size == 1
             val isSecondPlayersFirstTurn = secondPlayerFirstTurnPending && side == openingSide.opponent()
-            val allowTwoFromHead = isSecondPlayersFirstTurn &&
-                isDouble && dice[0] in setOf(3, 4, 6)
+            val allowTwoFromHead = isSecondPlayersFirstTurn && isDouble && dice[0] in setOf(3, 4, 6)
             if (isSecondPlayersFirstTurn) secondPlayerFirstTurnPending = false
 
             var headMoves = 0
@@ -154,24 +175,13 @@ internal object NeuralSelfPlayTrainer {
                 if (legalFirstMoves.isEmpty()) break
                 val chosen = if (side == neuralSide) {
                     NeuralExpectiminimax.chooseMove(
-                        position = position,
-                        side = side,
-                        dice = remainingDice,
-                        headMoves = headMoves,
-                        allowTwoFromHead = allowTwoFromHead,
-                        legalFirstMoves = legalFirstMoves,
-                        evaluator = evaluator,
-                        depth = 1
+                        position, side, remainingDice, headMoves, allowTwoFromHead,
+                        legalFirstMoves, evaluator, depth = 1
                     )
                 } else {
                     Bot.chooseMove(
-                        position = position,
-                        side = side,
-                        moves = legalFirstMoves,
-                        dice = remainingDice,
-                        headMoves = headMoves,
-                        difficulty = 5,
-                        allowTwoFromHead = allowTwoFromHead
+                        position, side, legalFirstMoves, remainingDice, headMoves,
+                        difficulty = 5, allowTwoFromHead = allowTwoFromHead
                     )
                 }
                 val matching = paths.filter { it.firstOrNull() == chosen }
