@@ -34,6 +34,26 @@ class NeuralPositionEvaluatorTest {
     }
 
     @Test
+    fun trainingStepReducesErrorOnTheSameSample() {
+        val evaluator = NeuralPositionEvaluator(seed = 19)
+        val features = NeuralPositionEvaluator.encode(Position.initial(), Side.WHITE)
+        val target = 0.8
+        val before = (evaluator.valueFeatures(features) - target).let { it * it }
+        repeat(30) { evaluator.trainFeatures(features, target, learningRate = 0.03) }
+        val after = (evaluator.valueFeatures(features) - target).let { it * it }
+        assertTrue("Training should reduce sample error: before=$before after=$after", after < before)
+    }
+
+    @Test
+    fun serializedWeightsRoundTripWithoutChangingOutput() {
+        val original = NeuralPositionEvaluator(hidden = 16, seed = 123)
+        val position = Position.initial()
+        val before = original.value(position, Side.BLACK)
+        val restored = NeuralPositionEvaluator.deserialize(original.serialize())
+        assertEquals(before, restored.value(position, Side.BLACK), 0.0)
+    }
+
+    @Test
     fun experimentalSearchOnlyReturnsLegalFirstMove() {
         val position = Position.initial()
         val dice = listOf(2, 5)

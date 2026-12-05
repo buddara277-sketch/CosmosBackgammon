@@ -69,7 +69,72 @@ internal class NeuralPositionEvaluator(
     fun value(position: Position, sideToMove: Side): Double =
         valueFeatures(encode(position, sideToMove))
 
-    internal fun valueFeatures(input: FloatArray): Double {
+    internal fun valueFeatures(input: FloatArray): Double =
+        forward(input).value.toDouble()
+
+    /**
+     * Один шаг supervised/TD-обучения MLP. Target находится в [-1, 1].
+     * Вызывается только экспериментальным trainer; игровая логика не меняется.
+     */
+    internal fun trainFeatures(input: FloatArray, target: Double, learningRate: Double): Double {
+        require(input.size == INPUTS)
+        require(target in -1.0..1.0)
+        require(learningRate > 0.0)
+
+        val pass = forward(input)
+        val prediction = pass.value.toDouble()
+        val outputDelta = (prediction - target).toFloat() * (1f - pass.value * pass.value)
+
+        val secondDelta = FloatArray(hidden)
+        for (i in 0 until hidden) {
+            secondDelta[i] = outputDelta * w3[i] *
+                if (pass.second[i] > 0f) 1f else 0f
+        }
+
+        val firstDelta = FloatArray(hidden)
+        for (i in 0 until hidden) {
+            var propagated = 0f
+            for (j in 0 until hidden) propagated += secondDelta[j] * w2[j][i]
+            firstDelta[i] = propagated * if (pass.first[i] > 0f) 1f else 0f
+        }
+
+        val rate = learningRate.toFloat()
+        for (i in 0 until hidden) {
+            w3[i] -= rate * outputDelta * pass.second[i]
+            for (j in 0 until hidden) {
+                w2[i][j] -= rate * secondDelta[i] * pass.first[j]
+            }
+            b2[i] -= rate * secondDelta[i]
+        }
+        for (i in 0 until hidden) {
+            for (j in 0 until INPUTS) {
+                w1[i][j] -= rate * firstDelta[i] * input[j]
+            }
+            b1[i] -= rate * firstDelta[i]
+        }
+        b3 -= rate * outputDelta
+        return (prediction - target) * (prediction - target)
+    }
+
+    /** Text snapshot for later export as an Android asset. */
+    internal fun serialize(): String = buildString {
+        appendLine("COSMOS_NARDE_MLP_V1")
+        appendLine(hidden)
+        for (row in w1) appendLine(row.joinToString(","))
+        appendLine(b1.joinToString(","))
+        for (row in w2) appendLine(row.joinToString(","))
+        appendLine(b2.joinToString(","))
+        appendLine(w3.joinToString(","))
+        appendLine(b3)
+    }
+
+    private data class ForwardPass(
+        val first: FloatArray,
+        val second: FloatArray,
+        val value: Float
+    )
+
+    private fun forward(input: FloatArray): ForwardPass {
         require(input.size == INPUTS)
         val first = FloatArray(hidden)
         for (i in 0 until hidden) {
@@ -87,6 +152,35 @@ internal class NeuralPositionEvaluator(
 
         var output = b3
         for (i in 0 until hidden) output += w3[i] * second[i]
-        return kotlin.math.tanh(output.toDouble())
+        return ForwardPass(first, second, kotlin.math.tanh(output))
+    }
+
+    companion object {
+        internal fun deserialize(snapshot: String): NeuralPositionEvaluator {
+            val lines = snapshot.trim().lines()
+            require(lines.firstOrNull() == "COSMOS_NARDE_MLP_V1") { "Unknown model format" }
+            val width = lines.getOrNull(1)?.toIntOrNull()
+                ?: error("Missing hidden layer width")
+            require(width in 1..512)
+            val model = NeuralPositionEvaluator(hidden = width, seed = 0)
+            var cursor = 2
+            fun readVector(size: Int): FloatArray {
+                val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
+                    ?: error("Missing model vector")
+                require(values.size == size)
+                return values.toFloatArray()
+            }
+            for (i in 0 until width) model.w1[i] = readVector(INPUTS)
+            val b1Values = readVector(width)
+            for (i in 0 until width) model.b1[i] = b1Values[i]
+            for (i in 0 until width) model.w2[i] = readVector(width)
+            val b2Values = readVector(width)
+            for (i in 0 until width) model.b2[i] = b2Values[i]
+            val w3Values = readVector(width)
+            for (i in 0 until width) model.w3[i] = w3Values[i]
+            model.b3 = lines.getOrNull(cursor)?.toFloatOrNull()
+                ?: error("Missing output bias")
+            return model
+        }
     }
 }
