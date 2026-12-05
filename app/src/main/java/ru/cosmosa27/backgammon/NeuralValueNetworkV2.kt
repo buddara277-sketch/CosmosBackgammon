@@ -1,0 +1,258 @@
+package ru.cosmosa27.backgammon
+
+import kotlin.math.exp
+import kotlin.math.ln1p
+import kotlin.math.max
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+/**
+ * Независимая модель V2: 194 -> 128 -> 128 -> 1.
+ * Выход — logit вероятности победы стороны, относительно которой закодирована позиция.
+ * Adam и его состояние сохраняются в checkpoint; старая V1-модель не изменяется.
+ */
+internal class NeuralValueNetworkV2 private constructor(
+    private val hidden: Int,
+    seed: Int,
+    private var optimizerStep: Long
+) {
+    companion object {
+        const val INPUTS = 194
+        const val HIDDEN = 128
+        private const val MAGIC = "COSMOS_NARDE_MLP_V2"
+
+        fun create(seed: Int = 20261207): NeuralValueNetworkV2 =
+            NeuralValueNetworkV2(HIDDEN, seed, 0L)
+
+        fun deserialize(snapshot: String): NeuralValueNetworkV2 {
+            val lines = snapshot.trim().lines()
+            require(lines.firstOrNull() == MAGIC) { "Unsupported V2 model format" }
+            require(lines.getOrNull(1) == "194,128,128,1") { "Unexpected V2 architecture" }
+            val step = lines.getOrNull(2)?.toLongOrNull() ?: error("Missing Adam step")
+            val model = NeuralValueNetworkV2(HIDDEN, 0, step)
+            var cursor = 3
+            fun vector(size: Int): FloatArray {
+                val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
+                    ?: error("Missing vector at line " + cursor)
+                require(values.size == size) { "Invalid vector size at line " + cursor }
+                return values.toFloatArray()
+            }
+            fun matrix(rows: Array<FloatArray>) {
+                for (i in rows.indices) rows[i] = vector(rows[i].size)
+            }
+            matrix(model.w1)
+            model.b1 = vector(HIDDEN)
+            matrix(model.w2)
+            model.b2 = vector(HIDDEN)
+            model.w3 = vector(HIDDEN)
+            model.b3 = vector(1)[0]
+            matrix(model.mw1)
+            model.mb1 = vector(HIDDEN)
+            matrix(model.mw2)
+            model.mb2 = vector(HIDDEN)
+            model.mw3 = vector(HIDDEN)
+            model.mb3 = vector(1)[0]
+            matrix(model.vw1)
+            model.vb1 = vector(HIDDEN)
+            matrix(model.vw2)
+            model.vb2 = vector(HIDDEN)
+            model.vw3 = vector(HIDDEN)
+            model.vb3 = vector(1)[0]
+            require(cursor == lines.size) { "Unexpected trailing model data" }
+            return model
+        }
+
+        fun cosineLearningRate(base: Double, step: Long, totalSteps: Long): Double {
+            require(base > 0.0 && totalSteps > 0L)
+            val progress = (step.toDouble() / totalSteps.toDouble()).coerceIn(0.0, 1.0)
+            return base * 0.5 * (1.0 + kotlin.math.cos(Math.PI * progress))
+        }
+    }
+
+    private val w1 = Array(hidden) { FloatArray(INPUTS) }
+    private var b1 = FloatArray(hidden)
+    private val w2 = Array(hidden) { FloatArray(hidden) }
+    private var b2 = FloatArray(hidden)
+    private var w3 = FloatArray(hidden)
+    private var b3 = 0f
+
+    private val mw1 = Array(hidden) { FloatArray(INPUTS) }
+    private var mb1 = FloatArray(hidden)
+    private val mw2 = Array(hidden) { FloatArray(hidden) }
+    private var mb2 = FloatArray(hidden)
+    private var mw3 = FloatArray(hidden)
+    private var mb3 = 0f
+    private val vw1 = Array(hidden) { FloatArray(INPUTS) }
+    private var vb1 = FloatArray(hidden)
+    private val vw2 = Array(hidden) { FloatArray(hidden) }
+    private var vb2 = FloatArray(hidden)
+    private var vw3 = FloatArray(hidden)
+    private var vb3 = 0f
+
+    init {
+        val random = Random(seed)
+        val firstLimit = sqrt(2.0 / INPUTS).toFloat()
+        val secondLimit = sqrt(2.0 / hidden).toFloat()
+        val outputLimit = sqrt(1.0 / hidden).toFloat()
+        for (i in 0 until hidden) {
+            for (j in 0 until INPUTS) w1[i][j] = gaussian(random) * firstLimit
+            for (j in 0 until hidden) w2[i][j] = gaussian(random) * secondLimit
+            w3[i] = gaussian(random) * outputLimit
+        }
+    }
+
+    internal data class TrainStats(
+        val loss: Double,
+        val probability: Double,
+        val gradNorm1: Double,
+        val gradNorm2: Double,
+        val gradNorm3: Double
+    )
+
+    private data class Pass(
+        val first: FloatArray,
+        val second: FloatArray,
+        val logit: Float
+    )
+
+    fun probability(position: Position, perspective: Side): Double =
+        probabilityFeatures(NeuralPositionEvaluator.encode(position, perspective))
+
+    fun probabilityFeatures(input: FloatArray): Double = sigmoid(forward(input).logit.toDouble())
+
+    fun trainFeatures(input: FloatArray, target: Double, learningRate: Double): TrainStats {
+        require(input.size == INPUTS)
+        require(target in 0.0..1.0)
+        require(learningRate > 0.0 && learningRate.isFinite())
+
+        val pass = forward(input)
+        val probability = sigmoid(pass.logit.toDouble())
+        val outputDelta = (probability - target).toFloat()
+
+        val secondDelta = FloatArray(hidden)
+        var norm3Squared = outputDelta * outputDelta
+        for (i in 0 until hidden) {
+            secondDelta[i] = outputDelta * w3[i] *
+                if (pass.second[i] > 0f) 1f else 0f
+            norm3Squared += (outputDelta * pass.second[i]) * (outputDelta * pass.second[i])
+        }
+
+        val firstDelta = FloatArray(hidden)
+        var norm2Squared = 0f
+        for (i in 0 until hidden) {
+            var propagated = 0f
+            for (j in 0 until hidden) propagated += secondDelta[j] * w2[j][i]
+            firstDelta[i] = propagated * if (pass.first[i] > 0f) 1f else 0f
+            norm2Squared += secondDelta[i] * secondDelta[i]
+            for (j in 0 until hidden) {
+                val g = secondDelta[i] * pass.first[j]
+                norm2Squared += g * g
+            }
+        }
+
+        var norm1Squared = 0f
+        for (i in 0 until hidden) {
+            norm1Squared += firstDelta[i] * firstDelta[i]
+            for (j in 0 until INPUTS) {
+                val g = firstDelta[i] * input[j]
+                norm1Squared += g * g
+            }
+        }
+
+        optimizerStep++
+        val correction1 = 1.0 - 0.9.pow(optimizerStep)
+        val correction2 = 1.0 - 0.999.pow(optimizerStep)
+        val rate = learningRate.toFloat()
+
+        for (i in 0 until hidden) {
+            adam(w3, mw3, vw3, i, outputDelta * pass.second[i], rate, correction1, correction2)
+            adam(b2, mb2, vb2, i, secondDelta[i], rate, correction1, correction2)
+            adam(b1, mb1, vb1, i, firstDelta[i], rate, correction1, correction2)
+            for (j in 0 until hidden) {
+                adam(w2[i], mw2[i], vw2[i], j, secondDelta[i] * pass.first[j], rate, correction1, correction2)
+            }
+            for (j in 0 until INPUTS) {
+                adam(w1[i], mw1[i], vw1[i], j, firstDelta[i] * input[j], rate, correction1, correction2)
+            }
+        }
+        adamScalar(outputDelta, rate, correction1, correction2)
+        val loss = max(pass.logit.toDouble(), 0.0) -
+            pass.logit.toDouble() * target + ln1p(exp(-kotlin.math.abs(pass.logit.toDouble())))
+
+        return TrainStats(
+            loss = loss,
+            probability = probability,
+            gradNorm1 = sqrt(norm1Squared.toDouble()),
+            gradNorm2 = sqrt(norm2Squared.toDouble()),
+            gradNorm3 = sqrt(norm3Squared.toDouble())
+        )
+    }
+
+    private fun adamScalar(gradient: Float, rate: Float, c1: Double, c2: Double) {
+        val g = gradient
+        mb3 = 0.9f * mb3 + 0.1f * g
+        vb3 = 0.999f * vb3 + 0.001f * g * g
+        val m = (mb3 / c1).toFloat()
+        val v = (vb3 / c2).toFloat()
+        b3 -= rate * m / (sqrt(v) + 1e-8f)
+    }
+
+    private fun adam(
+        weights: FloatArray,
+        firstMoment: FloatArray,
+        secondMoment: FloatArray,
+        index: Int,
+        gradient: Float,
+        rate: Float,
+        correction1: Double,
+        correction2: Double
+    ) {
+        firstMoment[index] = 0.9f * firstMoment[index] + 0.1f * gradient
+        secondMoment[index] = 0.999f * secondMoment[index] + 0.001f * gradient * gradient
+        val m = (firstMoment[index] / correction1).toFloat()
+        val v = (secondMoment[index] / correction2).toFloat()
+        weights[index] -= rate * m / (sqrt(v) + 1e-8f)
+    }
+
+    private fun forward(input: FloatArray): Pass {
+        require(input.size == INPUTS)
+        val first = FloatArray(hidden)
+        for (i in 0 until hidden) {
+            var sum = b1[i]
+            for (j in 0 until INPUTS) sum += w1[i][j] * input[j]
+            first[i] = max(0f, sum)
+        }
+        val second = FloatArray(hidden)
+        for (i in 0 until hidden) {
+            var sum = b2[i]
+            for (j in 0 until hidden) sum += w2[i][j] * first[j]
+            second[i] = max(0f, sum)
+        }
+        var logit = b3
+        for (i in 0 until hidden) logit += w3[i] * second[i]
+        return Pass(first, second, logit)
+    }
+
+    fun serialize(): String = buildString {
+        appendLine(MAGIC)
+        appendLine("194,128,128,1")
+        appendLine(optimizerStep)
+        fun vector(values: FloatArray) { appendLine(values.joinToString(",")) }
+        fun matrix(values: Array<FloatArray>) { for (row in values) vector(row) }
+        matrix(w1); vector(b1); matrix(w2); vector(b2); vector(w3); vector(floatArrayOf(b3))
+        matrix(mw1); vector(mb1); matrix(mw2); vector(mb2); vector(mw3); vector(floatArrayOf(mb3))
+        matrix(vw1); vector(vb1); matrix(vw2); vector(vb2); vector(vw3); vector(floatArrayOf(vb3))
+    }
+
+    private fun gaussian(random: Random): Float {
+        val u1 = random.nextDouble().coerceAtLeast(1e-12)
+        val u2 = random.nextDouble()
+        return (sqrt(-2.0 * kotlin.math.ln(u1)) * kotlin.math.cos(2.0 * Math.PI * u2)).toFloat()
+    }
+
+    private fun sigmoid(value: Double): Double =
+        if (value >= 0.0) 1.0 / (1.0 + exp(-value))
+        else exp(value) / (1.0 + exp(value))
+
+    private fun Double.pow(exponent: Long): Double = kotlin.math.exp(exponent * kotlin.math.ln(this))
+}
