@@ -142,8 +142,11 @@ internal object NeuralSelfPlayTrainer {
         // while every epoch mixes them with earlier positions.
         var errorSum = 0.0
         var errorCount = 0
+        var bestValidationMse = validationMseBefore
+        var bestSnapshot = evaluator.serialize()
+        var staleEpochs = 0
         val batchSize = 64
-        repeat(epochs) { epoch ->
+        for (epoch in 0 until epochs) {
             val rate = learningRate * 0.5 * (1.0 + cos(PI * epoch / maxOf(1, epochs - 1)))
             val eligible = if (epoch == 0) replay.indices.filter { replay[it].endgame }
                 .ifEmpty { replay.indices.toList() }
@@ -158,10 +161,21 @@ internal object NeuralSelfPlayTrainer {
                 errorSum += evaluator.trainBatch(batch, rate) * batch.size
                 errorCount += batch.size
             }
+
+            val epochValidationMse = validationMse(evaluator, validation)
+            if (epochValidationMse < bestValidationMse) {
+                bestValidationMse = epochValidationMse
+                bestSnapshot = evaluator.serialize()
+                staleEpochs = 0
+            } else {
+                staleEpochs++
+                if (staleEpochs >= 2) break
+            }
         }
 
-        val validationMseAfter = validationMse(evaluator, validation)
-        val agreementAfter = bestMoveAgreement(evaluator, validation)
+        val bestEvaluator = NeuralPositionEvaluator.deserialize(bestSnapshot)
+        val validationMseAfter = validationMse(bestEvaluator, validation)
+        val agreementAfter = bestMoveAgreement(bestEvaluator, validation)
 
         return Report(
             requestedGames = games,
@@ -171,7 +185,7 @@ internal object NeuralSelfPlayTrainer {
             blackWins = blackWins,
             averageTurns = if (completed == 0) 0.0 else totalTurns.toDouble() / completed,
             meanHuberTrainingLoss = if (errorCount == 0) 0.0 else errorSum / errorCount,
-            modelSnapshot = evaluator.serialize(),
+            modelSnapshot = bestSnapshot,
             initializedFromCheckpoint = initialModelSnapshot != null,
             teacherPositions = selected.size,
             replayBufferPositions = replay.size,
