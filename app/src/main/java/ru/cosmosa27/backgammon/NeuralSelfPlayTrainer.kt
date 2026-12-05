@@ -30,7 +30,9 @@ internal object NeuralSelfPlayTrainer {
         val validationMseBefore: Double,
         val validationMseAfter: Double,
         val bestMoveAgreementBefore: Double,
-        val bestMoveAgreementAfter: Double
+        val bestMoveAgreementAfter: Double,
+        val legacyControlMse: Double,
+        val legacyControlAgreement: Double
     )
 
     private data class PositionSample(val features: FloatArray, val target: Double, val endgame: Boolean)
@@ -136,6 +138,11 @@ internal object NeuralSelfPlayTrainer {
         require(replay.isNotEmpty()) { "No training positions were generated" }
         val validationMseBefore = validationMse(evaluator, validation)
         val agreementBefore = bestMoveAgreement(evaluator, validation)
+        val legacyControl = initialModelSnapshot?.let {
+            NeuralPositionEvaluator.deserialize(it, preserveLegacyBehavior = true)
+        }
+        val legacyControlMse = legacyControl?.let { validationMse(it, validation) } ?: validationMseBefore
+        val legacyControlAgreement = legacyControl?.let { bestMoveAgreement(it, validation) } ?: agreementBefore
 
         // Shuffle into a replay buffer; mini-batches prevent the network from seeing only
         // one consecutive phase of one game. Endgame targets enter first (curriculum),
@@ -193,7 +200,9 @@ internal object NeuralSelfPlayTrainer {
             validationMseBefore = validationMseBefore,
             validationMseAfter = validationMseAfter,
             bestMoveAgreementBefore = agreementBefore,
-            bestMoveAgreementAfter = agreementAfter
+            bestMoveAgreementAfter = agreementAfter,
+            legacyControlMse = legacyControlMse,
+            legacyControlAgreement = legacyControlAgreement
         )
     }
 
