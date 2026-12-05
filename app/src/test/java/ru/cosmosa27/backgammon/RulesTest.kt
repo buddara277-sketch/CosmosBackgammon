@@ -378,42 +378,26 @@ class RulesTest {
     }
 
 
-    @Test fun homeMoveMustBePlayedBeforeBearingOffWithFiveAndOne() {
-        // Белые стоят на пунктах 4 и 1. Пока единицей можно сделать ход внутри дома,
-        // сначала выполняется этот ход, и только затем разрешается выброс.
+
+
+
+    @Test fun exactBearingOffIsAllowedAlongsideHomeMovesAndOversizedDiceCannotSkipHigherCheckers() {
         val position = Position(List(24) { i -> when (i) {
-            20, 23 -> 1
+            18, 19, 20, 21, 22, 23 -> 1
             12 -> -15
             else -> 0
         } })
+        val firstMoves = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 3), 0)
+            .mapNotNull { it.firstOrNull() }.toSet()
 
-        val firstMoves = Rules.legalMoves(position, Side.WHITE, listOf(5, 1), 0)
-        assertTrue("Сначала должен быть доступен ход единицей внутри дома",
-            firstMoves.any { it.die == 1 && it.to != -1 })
-        assertFalse("Пятёркой нельзя выбрасывать, пока доступен ход внутри дома",
-            firstMoves.any { it == Move(from = 20, to = -1, die = 5) })
-
-        val afterHomeMove = Rules.apply(
-            position, Side.WHITE, Move(from = 20, to = 21, die = 1)
-        )
-        val remaining = Rules.legalMoves(afterHomeMove, Side.WHITE, listOf(5), 0)
-
-        assertTrue("После обязательного хода внутри дома пятёрка должна разрешать выброс",
-            remaining.any { it.to == -1 && it.die == 5 })
+        assertTrue(firstMoves.contains(Move(19, -1, 5)))
+        assertTrue(firstMoves.contains(Move(21, -1, 3)))
+        assertTrue(firstMoves.contains(Move(18, 23, 5)))
+        assertTrue(firstMoves.contains(Move(18, 21, 3)))
+        assertTrue(firstMoves.contains(Move(19, 22, 3)))
+        assertTrue(firstMoves.contains(Move(20, 23, 3)))
+        assertFalse(firstMoves.contains(Move(22, -1, 5)))
+        assertFalse(firstMoves.contains(Move(23, -1, 5)))
     }
 
-    @Test fun turnSearchPrioritizesHomeMoveBeforeBearingOffWithDifferentDice() {
-        val position = Position(List(24) { i -> when (i) {
-            20, 23 -> 1
-            12 -> -15
-            else -> 0
-        } })
-        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 1), 0)
-
-        assertTrue("Полный ход должен сначала использовать единицу внутри дома, затем выбросить шашку пятёркой",
-            paths.any { path ->
-                path.size == 2 && path[0].die == 1 && path[0].to != -1 &&
-                    path[1].die == 5 && path[1].to == -1
-            })
-    }
 }

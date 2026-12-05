@@ -867,12 +867,14 @@ class MainActivity : Activity() {
                 6 + ((event.x - rightStart) / pointWidth).toInt().coerceIn(0, 5)
             } else return true
             val index = if (event.y < height / 2f) 11 - col else 12 + col
-            if (selected < 0) {
-                if (game.points[index] > 0) {
-                    selected = index
-                    legalTargets = game.legalDestinations(index).filter { it != index }.toSet()
-                }
-            } else {
+            if (game.points[index] > 0) {
+                // Нажатие на свою занятую точку только выбирает шашку.
+                // Повторное нажатие снимает выбор; другая точка переключает выбор.
+                selected = if (selected == index) -1 else index
+                legalTargets = if (selected >= 0)
+                    game.legalDestinations(selected).filter { it != selected }.toSet()
+                else emptySet()
+            } else if (selected >= 0) {
                 val path = game.legalMovePath(selected, index)
                 if (path.isNotEmpty() && game.moveTo(selected, index)) {
                     animateMovePath(path, Side.WHITE)
@@ -881,9 +883,6 @@ class MainActivity : Activity() {
                     playMove()
                     finishIfNeeded()
                     if (!game.whiteTurn && !game.gameOver) runBotTurn()
-                } else if (game.points[index] > 0) {
-                    selected = index
-                    legalTargets = game.legalDestinations(index).toSet()
                 } else {
                     selected = -1
                     legalTargets = emptySet()

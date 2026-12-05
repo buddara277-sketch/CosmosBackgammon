@@ -167,8 +167,11 @@ object Rules {
     private fun canBearOff(board: List<Int>, side: Side, from: Int, die: Int): Boolean {
         val pointNumber = side.homePointNumber(from) ?: return false
         if (die < pointNumber) return false
+        // Точный бросок разрешает снять шашку с одноимённого пункта,
+        // даже если на других пунктах дома есть допустимые перемещения.
         if (die == pointNumber) return true
 
+        // Завышенной костью снимают только с самой дальней занятой точки.
         // При переборе: шашку можно снять только с самого дальнего
         // занятого пункта. Если кубик больше номера пункта, все пункты
         // с большим номером должны быть пустыми (как в эталонном движке
