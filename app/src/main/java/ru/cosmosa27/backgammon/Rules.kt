@@ -137,6 +137,13 @@ object Rules {
         val headLimit = if (allowTwoFromHead) 2 else 1
         val result = mutableListOf<Move>()
 
+        // По правилу выброса сначала обязательно выполняются все доступные
+        // перемещения внутри дома. Снятие шашек разрешается только тогда,
+        // когда ни одной такой перестановки не осталось ни на одну из костей.
+        val hasHomeMove = allInHome(board, side) && hasAnyHomeMove(
+            position, side, listOf(die), headMoves, allowTwoFromHead
+        )
+
         for (from in 0..23) {
             if (board[from] * side.sign <= 0) continue
             if (from == side.head && headMoves >= headLimit) continue
@@ -150,7 +157,7 @@ object Rules {
                     val next = apply(position, side, move)
                     if (!createsForbiddenSixBlock(next, side, to)) result += move
                 }
-            } else if (allInHome(board, side) && canBearOff(board, side, from, die)) {
+            } else if (allInHome(board, side) && !hasHomeMove && canBearOff(board, side, from, die)) {
                 result += Move(from, -1, die)
             }
         }
@@ -159,6 +166,34 @@ object Rules {
 
     private fun allInHome(board: List<Int>, side: Side): Boolean =
         board.indices.all { board[it] * side.sign <= 0 || side.progress(it) >= 18 }
+
+    /**
+     * Есть ли ход этой костью, который перемещает шашку внутри дома.
+     * Пока такой ход существует, выброс этой костью запрещён.
+     */
+    private fun hasAnyHomeMove(
+        position: Position,
+        side: Side,
+        dice: List<Int>,
+        headMoves: Int,
+        allowTwoFromHead: Boolean
+    ): Boolean {
+        val board = position.points
+        val headLimit = if (allowTwoFromHead) 2 else 1
+        return dice.distinct().any { die ->
+            (18..23).any { progress ->
+                val from = side.pointAt(progress)
+                if (board[from] * side.sign <= 0) return@any false
+                if (from == side.head && headMoves >= headLimit) return@any false
+                val targetProgress = progress + die
+                if (targetProgress !in 18..23) return@any false
+                val to = side.pointAt(targetProgress)
+                if (board[to] * side.sign < 0) return@any false
+                val next = apply(position, side, Move(from, to, die))
+                !createsForbiddenSixBlock(next, side, to)
+            }
+        }
+    }
 
     private fun canBearOff(board: List<Int>, side: Side, from: Int, die: Int): Boolean {
         val pointNumber = side.homePointNumber(from) ?: return false
