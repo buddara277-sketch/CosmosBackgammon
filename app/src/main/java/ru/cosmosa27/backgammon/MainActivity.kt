@@ -866,21 +866,31 @@ class MainActivity : Activity() {
             } else if (event.x >= rightStart && event.x < rightStart + pointWidth * 6f) {
                 6 + ((event.x - rightStart) / pointWidth).toInt().coerceIn(0, 5)
             } else return true
-            val index = if (event.y < height / 2f) 11 - col else 12 + col
-            // Нажатие на свою шашку выбирает её или переключает выбор.
-            // Для хода на занятую свою точку нужно нажать именно на вершину треугольника,
-            // а не на область шашек у внешнего края пункта.
-            val upperPoint = event.y < height / 2f
+            // Центр игрового поля — middle, а не половина высоты View:
+            // так верх/низ определяются по той же геометрии, что и при отрисовке.
+            val upperPoint = event.y < middle
+            val index = if (upperPoint) 11 - col else 12 + col
+
+            // Повторное нажатие на выбранный пункт всегда отменяет выбор.
+            // Эта проверка стоит первой и не зависит от подсветки целей или зоны вершины.
+            if (selected == index) {
+                selected = -1
+                legalTargets = emptySet()
+                invalidate()
+                refreshBoard()
+                return true
+            }
+
+            // Нажатие на другую свою шашку переключает выбор.
+            // Ход на занятую свою точку возможен только нажатием на вершину треугольника.
             val pointTipY = if (upperPoint) middle - dp(15).toFloat()
                 else middle + dp(15).toFloat()
             val tappedPointTip = abs(event.y - pointTipY) <= dp(24).toFloat()
             val moveToOccupiedPoint = game.points[index] > 0 &&
                 selected >= 0 && index in legalTargets && tappedPointTip
             if (game.points[index] > 0 && !moveToOccupiedPoint) {
-                selected = if (selected == index) -1 else index
-                legalTargets = if (selected >= 0)
-                    game.legalDestinations(selected).filter { it != selected }.toSet()
-                else emptySet()
+                selected = index
+                legalTargets = game.legalDestinations(selected).filter { it != selected }.toSet()
             } else if (selected >= 0) {
                 val path = game.legalMovePath(selected, index)
                 if (path.isNotEmpty() && game.moveTo(selected, index)) {
