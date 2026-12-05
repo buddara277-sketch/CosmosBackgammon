@@ -34,11 +34,11 @@ internal class NeuralPositionEvaluator(
                 result[base] = if (mine >= 1) 1f else 0f
                 result[base + 1] = if (mine >= 2) 1f else 0f
                 result[base + 2] = if (mine >= 3) 1f else 0f
-                result[base + 3] = if (mine > 3) (mine - 3) / 2f else 0f
+                result[base + 3] = if (mine > 3) 1f else 0f
                 result[base + 4] = if (opponent >= 1) 1f else 0f
                 result[base + 5] = if (opponent >= 2) 1f else 0f
                 result[base + 6] = if (opponent >= 3) 1f else 0f
-                result[base + 7] = if (opponent > 3) (opponent - 3) / 2f else 0f
+                result[base + 7] = if (opponent > 3) 1f else 0f
             }
             result[192] = position.off(perspective) / 15f
             result[193] = position.off(perspective.opponent()) / 15f
