@@ -31,7 +31,9 @@ internal object PairedTournament {
         modelSnapshot: String,
         games: Int = 400,
         seed: Int = 20261206,
-        maxTurnsPerGame: Int = 700
+        maxTurnsPerGame: Int = 700,
+        opponentDifficulty: Int = 5,
+        selfPlay: Boolean = false
     ): Report {
         require(games >= 2 && games % 2 == 0) { "Games must be an even number for paired color swaps" }
         val evaluator = NeuralPositionEvaluator.deserialize(modelSnapshot)
@@ -52,7 +54,9 @@ internal object PairedTournament {
                     evaluator = evaluator,
                     neuralSide = neuralSide,
                     random = Random(pairSeed),
-                    maxTurns = maxTurnsPerGame
+                    maxTurns = maxTurnsPerGame,
+                    opponentDifficulty = opponentDifficulty,
+                    selfPlay = selfPlay
                 ) ?: continue
 
                 completed++
@@ -90,7 +94,9 @@ internal object PairedTournament {
         evaluator: NeuralPositionEvaluator,
         neuralSide: Side,
         random: Random,
-        maxTurns: Int
+        maxTurns: Int,
+        opponentDifficulty: Int,
+        selfPlay: Boolean
     ): GameResult? {
         Bot.resetOpponentStyle()
         var position = Position.initial()
@@ -124,7 +130,7 @@ internal object PairedTournament {
                 val legalFirstMoves = paths.mapNotNull { it.firstOrNull() }.distinct()
                 if (legalFirstMoves.isEmpty()) break
 
-                val chosen = if (side == neuralSide) {
+                val chosen = if (side == neuralSide || selfPlay) {
                     NeuralExpectiminimax.chooseMove(
                         position = position,
                         side = side,
@@ -142,7 +148,7 @@ internal object PairedTournament {
                         moves = legalFirstMoves,
                         dice = remainingDice,
                         headMoves = headMoves,
-                        difficulty = 5,
+                        difficulty = opponentDifficulty,
                         allowTwoFromHead = allowTwoFromHead
                     )
                 }
