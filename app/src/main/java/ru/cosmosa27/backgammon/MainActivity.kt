@@ -550,38 +550,48 @@ class MainActivity : Activity() {
                 c.drawRoundRect(area, dp(7).toFloat(), dp(7).toFloat(), p)
                 p.style = Paint.Style.FILL
             }
+
             val visible = stored.coerceAtMost(15)
-            // Размер совпадает с шашкой на поле. Шашки стоят торцом к игроку
-            // и перекрывают друг друга вертикальной стопкой, а не уменьшаются.
+            // Шашки показаны с торца: каждая выглядит как тонкий диск,
+            // а диски плотно лежат один над другим в одной вертикальной стопке.
             val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(dp(7).toFloat())
-            val checkerWidth = radius * 0.72f
-            val checkerHeight = radius * 2f
-            val maxOverlap = radius * 0.82f
-            val fitOverlap = if (visible > 1) (area.height() - checkerHeight) / (visible - 1) else maxOverlap
-            val overlap = min(maxOverlap, fitOverlap.coerceAtLeast(radius * 0.28f))
-            val total = (visible - 1).coerceAtLeast(0) * overlap
+            val chipLength = min(radius * 1.85f, area.width() * 0.82f).coerceAtLeast(dp(4).toFloat())
+            val chipThickness = max(dp(2).toFloat(), radius * 0.30f)
+            val stackStep = chipThickness * 0.78f
+            val availableStep = if (visible > 1)
+                (area.height() - chipThickness) / (visible - 1) else stackStep
+            val overlapStep = min(stackStep, availableStep.coerceAtLeast(chipThickness * 0.55f))
+            val total = (visible - 1).coerceAtLeast(0) * overlapStep
             val startY = area.centerY() - total / 2f
+
             for (i in 0 until visible) {
-                val cy = startY + i * overlap
-                val checker = RectF(area.centerX() - checkerWidth / 2f, cy - checkerHeight / 2f,
-                    area.centerX() + checkerWidth / 2f, cy + checkerHeight / 2f)
-                p.setShadowLayer(dp(3).toFloat(), dp(1).toFloat(), dp(2).toFloat(), 0x99000000.toInt())
-                p.shader = LinearGradient(checker.left, checker.top, checker.right, checker.bottom,
-                    if (light) 0xFFFFF3D9.toInt() else 0xFF624031.toInt(),
-                    if (light) 0xFFE1C38E.toInt() else 0xFF1D100B.toInt(), Shader.TileMode.CLAMP)
-                c.drawRoundRect(checker, checkerWidth / 2f, checkerWidth / 2f, p)
+                val cy = startY + i * overlapStep
+                val chip = RectF(
+                    area.centerX() - chipLength / 2f, cy - chipThickness / 2f,
+                    area.centerX() + chipLength / 2f, cy + chipThickness / 2f
+                )
+                val corner = chipThickness / 2f
+                p.setShadowLayer(dp(2).toFloat(), dp(1).toFloat(), dp(1).toFloat(), 0xAA000000.toInt())
+                p.shader = LinearGradient(chip.left, chip.top, chip.left, chip.bottom,
+                    if (light) 0xFFFFF8E8.toInt() else 0xFF75503C.toInt(),
+                    if (light) 0xFFB78A52.toInt() else 0xFF21130D.toInt(), Shader.TileMode.CLAMP)
+                c.drawRoundRect(chip, corner, corner, p)
                 p.clearShadowLayer()
                 p.shader = null
                 p.style = Paint.Style.STROKE
-                p.strokeWidth = max(dp(1).toFloat(), radius * 0.10f)
+                p.strokeWidth = max(1f, dp(1).toFloat())
                 p.color = if (light) 0xFF8B5D35.toInt() else 0xFFC29A62.toInt()
-                c.drawRoundRect(checker, checkerWidth / 2f, checkerWidth / 2f, p)
+                c.drawRoundRect(chip, corner, corner, p)
                 p.style = Paint.Style.FILL
-                p.color = if (light) 0xFFFFF8E8.toInt() else 0xFFB9B0A4.toInt()
-                p.strokeWidth = max(1f, radius * 0.035f)
-                c.drawLine(checker.centerX(), checker.top + radius * 0.22f,
-                    checker.centerX(), checker.bottom - radius * 0.22f, p)
+                // Узкая светлая грань подчёркивает толщину каждой отдельной шашки.
+                p.color = if (light) 0xFFFFFDF4.toInt() else 0xFFB9B0A4.toInt()
+                c.drawLine(chip.left + corner, chip.top + dp(1).toFloat(),
+                    chip.right - corner, chip.top + dp(1).toFloat(), p)
+                p.color = if (light) 0xFF9A6B3C.toInt() else 0xFF160D09.toInt()
+                c.drawLine(chip.left + corner, chip.bottom - dp(1).toFloat(),
+                    chip.right - corner, chip.bottom - dp(1).toFloat(), p)
             }
+
             p.color = 0xFFF1E5CF.toInt()
             p.textAlign = Paint.Align.CENTER
             p.textSize = dp(10).toFloat()
