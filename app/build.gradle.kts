@@ -44,6 +44,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "cosmos.neural.selfplay.seed",
         "cosmos.neural.selfplay.epochs",
         "cosmos.neural.selfplay.maxTurns",
+        "cosmos.neural.selfplay.teacherLimit",
+        "cosmos.neural.selfplay.teacherBudgetMs",
         "cosmos.neural.tournament.games",
         "cosmos.neural.tournament.seed",
         "cosmos.neural.tournament.maxTurns",
