@@ -36,13 +36,13 @@ internal object NeuralSelfPlayTrainer {
     )
 
     private data class PositionSample(val features: FloatArray, val target: Double, val endgame: Boolean)
-    private data class TeacherCandidate(val position: Position, val perspective: Side, val endgame: Boolean)
+    private data class TeacherCandidate(val position: Position, val perspective: Side, val sideToMove: Side, val endgame: Boolean)
     private data class ValidationSample(
         val candidate: TeacherCandidate,
         val features: FloatArray,
         val target: Double,
         val dice: List<Int>,
-        val teacherMove: Move
+        val teacherMove: Move?
     )
 
     fun train(
@@ -77,12 +77,12 @@ internal object NeuralSelfPlayTrainer {
                 evaluator = evaluator,
                 neuralSide = neuralSide,
                 onTurn = { position, side, turn ->
-                    // The encoder already canonicalizes the board and checker colours to
-                    // the active side. Do not flip the side-to-move on an unchanged board:
-                    // that would create a different game state, not a valid augmentation.
+                    // Train both evaluation perspectives for the same actual game state.
+                    // sideToMove stays fixed; only the value perspective changes.
                     if (turn % 2 == 0 && teacherCandidates.size < teacherLimit * 2) {
                         val endgame = position.off(Side.WHITE) + position.off(Side.BLACK) >= 8
-                        teacherCandidates += TeacherCandidate(position, side, endgame)
+                        teacherCandidates += TeacherCandidate(position, side, side, endgame)
+                        teacherCandidates += TeacherCandidate(position, side.opponent(), side, endgame)
                     }
                     if (side == neuralSide) {
                         gameSamples += NeuralPositionEvaluator.encode(position, side) to side
@@ -108,28 +108,35 @@ internal object NeuralSelfPlayTrainer {
         val validation = mutableListOf<ValidationSample>()
         for ((index, candidate) in selected.withIndex()) {
             val target = ExpertSearch.teacherValue(
-                candidate.position, candidate.perspective, teacherBudgetMillis
+                position = candidate.position,
+                perspective = candidate.perspective,
+                sideToMove = candidate.sideToMove,
+                budgetMillis = teacherBudgetMillis
             ).coerceIn(-0.90, 0.90)
             if (index in validationIndices) {
                 val a = validationRandom.nextInt(1, 7)
                 val b = validationRandom.nextInt(1, 7)
                 val dice = if (a == b) listOf(a, a, a, a) else listOf(a, b)
-                val legal = Rules.legalMoves(candidate.position, candidate.perspective, dice, 0)
-                if (legal.isNotEmpty()) {
-                    val teacherMove = ExpertSearch.chooseMove(
-                        candidate.position, candidate.perspective, dice, 0, false, legal
+                val legal = Rules.legalMoves(candidate.position, candidate.sideToMove, dice, 0)
+                val teacherMove = if (candidate.perspective == candidate.sideToMove && legal.isNotEmpty()) {
+                    ExpertSearch.chooseMove(
+                        candidate.position, candidate.sideToMove, dice, 0, false, legal
                     )
-                    validation += ValidationSample(
-                        candidate,
-                        NeuralPositionEvaluator.encode(candidate.position, candidate.perspective),
-                        target,
-                        dice,
-                        teacherMove
-                    )
-                }
+                } else null
+                validation += ValidationSample(
+                    candidate,
+                    NeuralPositionEvaluator.encode(
+                        candidate.position, candidate.perspective, candidate.sideToMove
+                    ),
+                    target,
+                    dice,
+                    teacherMove
+                )
             } else {
                 replay += PositionSample(
-                    NeuralPositionEvaluator.encode(candidate.position, candidate.perspective),
+                    NeuralPositionEvaluator.encode(
+                        candidate.position, candidate.perspective, candidate.sideToMove
+                    ),
                     target,
                     candidate.endgame
                 )
@@ -225,12 +232,21 @@ internal object NeuralSelfPlayTrainer {
         for (sample in samples) {
             val candidate = sample.candidate
             val legal = Rules.legalMoves(candidate.position, candidate.perspective, sample.dice, 0)
+            val teacherMove = sample.teacherMove ?: continue
+            val legal = Rules.legalMoves(candidate.position, candidate.sideToMove, sample.dice, 0)
             if (legal.isEmpty()) continue
             val predicted = NeuralExpectiminimax.chooseMove(
-                candidate.position, candidate.perspective, sample.dice, 0, false,
-                legal, evaluator, depth = 1
+                position = candidate.position,
+                side = candidate.sideToMove,
+                dice = sample.dice,
+                headMoves = 0,
+                allowTwoFromHead = false,
+                legalFirstMoves = legal,
+                evaluator = evaluator,
+                depth = 1,
+                evaluationPerspective = candidate.perspective
             )
-            if (predicted == sample.teacherMove) matches++
+            if (predicted == teacherMove) matches++
             compared++
         }
         return if (compared == 0) 0.0 else matches.toDouble() / compared
