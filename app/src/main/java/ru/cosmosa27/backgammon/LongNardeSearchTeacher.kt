@@ -126,7 +126,7 @@ internal object LongNardeSearchTeacher {
         if (prime >= 2) primeBonus += prime * prime * 1.1
         val off = position.off(side)
         val allHome = home == 15 - off
-        return -pip * if (allHome) 0.82 else 1.05 +
+        return -pip * (if (allHome) 0.82 else 1.05) +
             off * 38.0 + made * 6.0 + primeBonus +
             anchors * 3.5 + homePoints * 2.2 + home * 1.6 -
             isolated * 0.3
