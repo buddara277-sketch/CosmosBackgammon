@@ -21,7 +21,7 @@ internal object NeuralSelfPlayTrainer {
         val whiteWins: Int,
         val blackWins: Int,
         val averageTurns: Double,
-        val meanSquaredTrainingError: Double,
+        val meanHuberTrainingLoss: Double,
         val modelSnapshot: String,
         val initializedFromCheckpoint: Boolean,
         val teacherPositions: Int,
@@ -68,6 +68,7 @@ internal object NeuralSelfPlayTrainer {
                     if (turn % 2 == 0 && teacherCandidates.size < teacherLimit * 2) {
                         val endgame = position.off(Side.WHITE) + position.off(Side.BLACK) >= 8
                         teacherCandidates += TeacherCandidate(position, side, endgame)
+                        teacherCandidates += TeacherCandidate(position, side.opponent(), endgame)
                     }
                     if (side == neuralSide) {
                         gameSamples += NeuralPositionEvaluator.encode(position, side) to side
@@ -128,7 +129,7 @@ internal object NeuralSelfPlayTrainer {
             whiteWins = whiteWins,
             blackWins = blackWins,
             averageTurns = if (completed == 0) 0.0 else totalTurns.toDouble() / completed,
-            meanSquaredTrainingError = if (errorCount == 0) 0.0 else errorSum / errorCount,
+            meanHuberTrainingLoss = if (errorCount == 0) 0.0 else errorSum / errorCount,
             modelSnapshot = evaluator.serialize(),
             initializedFromCheckpoint = initialModelSnapshot != null,
             teacherPositions = selected.size,
