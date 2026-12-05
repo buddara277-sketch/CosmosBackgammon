@@ -21,14 +21,16 @@ class NeuralSelfPlayTrainingTest {
         val seed = System.getProperty("cosmos.neural.selfplay.seed")?.toIntOrNull() ?: 20261205
         val epochs = System.getProperty("cosmos.neural.selfplay.epochs")?.toIntOrNull() ?: 3
         val maxTurns = System.getProperty("cosmos.neural.selfplay.maxTurns")?.toIntOrNull() ?: 500
+        val output = File("build/neural-training/cosmos-narde-mlp.txt")
+        val previousModel = output.takeIf { it.isFile }?.readText()
         val report = NeuralSelfPlayTrainer.train(
             games = games,
             seed = seed,
             epochs = epochs,
-            maxTurnsPerGame = maxTurns
+            maxTurnsPerGame = maxTurns,
+            initialModelSnapshot = previousModel
         )
 
-        val output = File("build/neural-training/cosmos-narde-mlp.txt")
         output.parentFile?.mkdirs()
         output.writeText(report.modelSnapshot)
 
@@ -36,7 +38,7 @@ class NeuralSelfPlayTrainingTest {
             "NEURAL_SELFPLAY completed=${report.completedGames}/${report.requestedGames}, " +
                 "positions=${report.positions}, whiteWins=${report.whiteWins}, " +
                 "blackWins=${report.blackWins}, avgTurns=${report.averageTurns}, " +
-                "mse=${report.meanSquaredTrainingError}, model=${output.absolutePath}"
+                "mse=${report.meanSquaredTrainingError}, continuedFromCheckpoint=${report.initializedFromCheckpoint}, model=${output.absolutePath}"
         )
         assertTrue("At least one game must complete", report.completedGames > 0)
         assertTrue("Training set must contain positions", report.positions > 0)
