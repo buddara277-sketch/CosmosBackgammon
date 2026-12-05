@@ -75,3 +75,14 @@ jobs:
           path: app/build/neural-training-128/four-contestant-tournament-report.txt
           if-no-files-found: warn
           retention-days: 90
+
+      - name: Preserve both neural models for final app integration
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-four-contestant-models
+          path: |
+            app/build/neural-training-128/control/cosmos-narde-mlp.txt
+            app/build/neural-training-128/cosmos-narde-mlp-v2.txt
+          if-no-files-found: warn
+          retention-days: 90
