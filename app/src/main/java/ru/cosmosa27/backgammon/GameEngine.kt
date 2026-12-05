@@ -106,22 +106,35 @@ class GameEngine(
 
     fun legalMovePath(from: Int, to: Int): List<Move> {
         val paths = turnPaths
-        // Разрешаем выбрать любой законный непрерывный отрезок хода одной шашкой.
-        // После него движок пересчитает оставшиеся варианты, в том числе для других шашек.
+
+        // Выброс — самостоятельный выбор наравне с ходом внутри дома.
+        // Не ищем его как продолжение маршрута: берём непосредственный
+        // первый шаг полного допустимого варианта броска.
+        if (to == -1) {
+            return paths.mapNotNull { it.firstOrNull() }
+                .firstOrNull { it.from == from && it.to == -1 }
+                ?.let { listOf(it) }
+                .orEmpty()
+        }
+
+        // Для обычного перемещения сохраняем возможность пройти одной шашкой
+        // несколько костей подряд, если такой маршрут разрешён правилами.
         return Rules.checkerPrefixes(paths, from)
             .filter { it.lastOrNull()?.to == to }
-            .let { prefixes ->
-                if (to == -1) prefixes.minByOrNull { it.size }
-                else prefixes.maxByOrNull { it.size }
-            }
+            .maxByOrNull { it.size }
             .orEmpty()
     }
 
     fun legalDestinations(from: Int): List<Int> {
         val paths = turnPaths
-        return Rules.checkerPrefixes(paths, from)
+        // Включаем самостоятельные первые действия (в том числе выброс в -1),
+        // а также более длинные непрерывные маршруты этой же шашки.
+        val immediate = paths.mapNotNull { it.firstOrNull() }
+            .filter { it.from == from }
+            .map { it.to }
+        val continuations = Rules.checkerPrefixes(paths, from)
             .mapNotNull { it.lastOrNull()?.to }
-            .distinct()
+        return (immediate + continuations).distinct()
     }
 
     /** Обычный ход одной костью — используется ботом и пошаговыми сценариями. */
