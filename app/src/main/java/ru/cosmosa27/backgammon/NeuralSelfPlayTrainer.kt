@@ -75,12 +75,12 @@ internal object NeuralSelfPlayTrainer {
                 evaluator = evaluator,
                 neuralSide = neuralSide,
                 onTurn = { position, side, turn ->
-                    // Both viewpoints are safe colour/perspective augmentation: the board
-                    // itself is unchanged, and each side receives its own canonical encoding.
+                    // The encoder already canonicalizes the board and checker colours to
+                    // the active side. Do not flip the side-to-move on an unchanged board:
+                    // that would create a different game state, not a valid augmentation.
                     if (turn % 2 == 0 && teacherCandidates.size < teacherLimit * 2) {
                         val endgame = position.off(Side.WHITE) + position.off(Side.BLACK) >= 8
                         teacherCandidates += TeacherCandidate(position, side, endgame)
-                        teacherCandidates += TeacherCandidate(position, side.opponent(), endgame)
                     }
                     if (side == neuralSide) {
                         gameSamples += NeuralPositionEvaluator.encode(position, side) to side
