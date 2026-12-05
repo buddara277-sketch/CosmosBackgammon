@@ -57,7 +57,7 @@ internal object NeuralSelfPlayTrainer {
         require(games > 0 && epochs > 0 && maxTurnsPerGame > 0)
         require(hidden in 1..512 && learningRate > 0.0 && teacherLimit > 0)
         val random = Random(seed)
-        val evaluator = initialModelSnapshot?.let(NeuralPositionEvaluator::deserialize)
+        val evaluator = initialModelSnapshot?.let { NeuralPositionEvaluator.deserialize(it) }
             ?: NeuralPositionEvaluator(hidden = hidden, seed = seed)
         val replay = mutableListOf<PositionSample>()
         val teacherCandidates = mutableListOf<TeacherCandidate>()
