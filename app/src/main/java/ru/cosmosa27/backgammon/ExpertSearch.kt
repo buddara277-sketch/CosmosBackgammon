@@ -66,7 +66,8 @@ internal object ExpertSearch {
         var bestPath = fullPaths.first()
         deadline = System.nanoTime() + THINK_TIME_NANOS
         nodes = 0
-        table.clear()
+        // Reuse the bounded transposition table across turns. Keys contain the full board,
+        // side to move, perspective and remaining depth, so cached values remain valid.
 
         // Only a fully completed iteration can replace the current best path.
         for (depth in 1..MAX_TURNS) {
@@ -89,6 +90,19 @@ internal object ExpertSearch {
         }
 
         return bestPath.firstOrNull()?.takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
+    }
+
+
+    /** Bounded search-derived target for supervised value learning. */
+    fun teacherValue(position: Position, perspective: Side, budgetMillis: Long = 25L): Double {
+        require(budgetMillis > 0L)
+        deadline = System.nanoTime() + budgetMillis * 1_000_000L
+        nodes = 0
+        return try {
+            kotlin.math.tanh(search(position, perspective, perspective, 1) / 120.0)
+        } catch (_: SearchTimeout) {
+            kotlin.math.tanh(evaluate(position, perspective) / 120.0)
+        }
     }
 
     private fun search(position: Position, side: Side, perspective: Side, turnsLeft: Int): Double {
