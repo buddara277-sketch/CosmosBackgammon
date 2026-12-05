@@ -117,6 +117,13 @@ class GameEngine(
                 .orEmpty()
         }
 
+        // Сначала открываем прямой первый шаг любого допустимого полного
+        // варианта броска. Это важно: ход этой шашкой и выброс другой шашкой
+        // могут быть равноправными альтернативами в одном броске.
+        val immediate = paths.mapNotNull { it.firstOrNull() }
+            .firstOrNull { it.from == from && it.to == to }
+        if (immediate != null) return listOf(immediate)
+
         // Для обычного перемещения сохраняем возможность пройти одной шашкой
         // несколько костей подряд, если такой маршрут разрешён правилами.
         return Rules.checkerPrefixes(paths, from)
