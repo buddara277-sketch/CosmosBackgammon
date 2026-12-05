@@ -56,7 +56,6 @@ internal object NeuralSelfPlayTrainer {
             val gameSamples = mutableListOf<Pair<FloatArray, Side>>()
             val result = playOneGame(
                 random = random,
-                gameSeed = seed + gameIndex,
                 maxTurns = maxTurnsPerGame,
                 onTurn = { position, side ->
                     gameSamples += NeuralPositionEvaluator.encode(position, side) to side
@@ -105,7 +104,6 @@ internal object NeuralSelfPlayTrainer {
 
     private fun playOneGame(
         random: Random,
-        gameSeed: Int,
         maxTurns: Int,
         onTurn: (Position, Side) -> Unit
     ): GameResult? {
@@ -121,15 +119,17 @@ internal object NeuralSelfPlayTrainer {
         }
         var side = if (openingA > openingB) Side.WHITE else Side.BLACK
         var dice = listOf(openingA, openingB)
+        val openingSide = side
         var secondPlayerFirstTurnPending = true
         var turns = 0
 
         while (turns < maxTurns) {
             onTurn(position, side)
             val isDouble = dice.size == 2 && dice[0] == dice[1]
-            val allowTwoFromHead = secondPlayerFirstTurnPending &&
+            val isSecondPlayersFirstTurn = secondPlayerFirstTurnPending && side == openingSide.opponent()
+            val allowTwoFromHead = isSecondPlayersFirstTurn &&
                 isDouble && dice[0] in setOf(3, 4, 6)
-            secondPlayerFirstTurnPending = false
+            if (isSecondPlayersFirstTurn) secondPlayerFirstTurnPending = false
 
             var headMoves = 0
             var paths = Rules.legalMovePaths(
