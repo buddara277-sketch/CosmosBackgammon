@@ -3,9 +3,12 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /**
- * Пять уровней сложности.
- * Уровни 1–3 оставлены лёгкими; 4 и 5 считают целый ход и оценивают
- * не только гонку шашек, но и стратегическую структуру позиции.
+ * Пять действительно разных уровней:
+ * 1 — случайный ход;
+ * 2 — простая оценка одного шага с заметной долей ошибок;
+ * 3 — расчёт полного собственного броска;
+ * 4 — полный свой ход и прогноз полного ответа соперника;
+ * 5 — более широкий поиск и прогноз ответа для всех 21 бросков.
  */
 object Bot {
     private data class SearchNode(
@@ -26,27 +29,39 @@ object Bot {
     ): Move {
         require(moves.isNotEmpty())
         val level = difficulty.coerceIn(1, 5)
-        if (level <= 1) return moves.random()
 
-        if (level <= 3) {
-            val depth = if (level == 2) 0 else 1
-            val width = if (level == 2) 1 else 8
+        // Новичок не строит стратегию: выбирает любой допустимый ход.
+        if (level == 1) return moves.random()
+
+        // Лёгкий бот смотрит только на результат одного шага и часто ошибается.
+        if (level == 2) {
             return moves.maxBy { move ->
-                val rest = dice.toMutableList().also { it.remove(move.die) }
-                val nextHead = headMoves + if (move.from == side.head) 1 else 0
                 val next = Rules.apply(position, side, move)
-                search(next, side, rest, nextHead, depth, width, allowTwoFromHead) +
-                    if (move.to == -1) 18.0 else 0.0
+                evaluate(next, side) + Random.nextDouble(-17.0, 17.0)
             }
         }
 
-        // Уровень 4: полный свой ход + лучший найденный полный ответ соперника.
-        // Уровень 5: более широкий поиск вариантов полного ответа соперника.
-        val ownWidth = if (level == 4) 12 else 18
-        val replyWidth = if (level == 4) 1 else 5
+        // Средний и сильные уровни сначала строят варианты полного своего броска.
+        val ownWidth = when (level) {
+            3 -> 6
+            4 -> 10
+            else -> 18
+        }
         val candidates = completeTurnBeam(
             position, side, dice, headMoves, allowTwoFromHead, ownWidth
         )
+        if (candidates.isEmpty()) return moves.first()
+
+        // Средний уровень не предсказывает соперника, только старается
+        // завершить собственный бросок в наиболее выгодной позиции.
+        if (level == 3) {
+            return candidates.maxBy { node ->
+                evaluate(node.position, side) + Random.nextDouble(-1.8, 1.8)
+            }.path.firstOrNull() ?: moves.first()
+        }
+
+        // Сильный оценивает полный ответ соперника; мастер делает более широкий поиск.
+        val replyWidth = if (level == 4) 2 else 5
         val best = candidates.maxByOrNull { node ->
             expectedOpponentReply(node.position, side, replyWidth)
         }
@@ -97,8 +112,8 @@ object Bot {
     }
 
     /**
-     * Ожидаемая оценка после ответа соперника для всех 21 различных бросков.
-     * Невыполнимые ходы пропускаются; веса учитывают вероятность каждого броска.
+     * Средняя ожидаемая оценка после полного ответа соперника для всех 21
+     * различных бросков. Дубли разворачиваются в четыре отдельные кости.
      */
     private fun expectedOpponentReply(
         position: Position,
@@ -116,8 +131,8 @@ object Bot {
                 } else {
                     listOf(first, second)
                 }
-                val paths = opponentTurnBeam(position, opponent, roll, replyWidth)
-                val worstForUs = paths.minOfOrNull { evaluate(it, side) }
+                val replies = opponentTurnBeam(position, opponent, roll, replyWidth)
+                val worstForUs = replies.minOfOrNull { evaluate(it, side) }
                     ?: evaluate(position, side)
                 val weight = if (first == second) 1 else 2
                 weightedScore += worstForUs * weight
@@ -135,8 +150,6 @@ object Bot {
         width: Int
     ): List<Position> {
         var beam = listOf(SearchNode(position, dice, 0, emptyList()))
-        // Ответ просчитывается до исчерпания всех костей броска:
-        // 2 шага для обычного броска и до 4 для дубля.
         var remainingSteps = dice.size
         while (remainingSteps-- > 0) {
             val expanded = mutableListOf<SearchNode>()
@@ -162,34 +175,12 @@ object Bot {
                 }
             }
             if (expanded.isEmpty()) return beam.map { it.position }
-            // Соперник выбирает минимальную для нас оценку.
-            beam = expanded.sortedByDescending { evaluate(it.position, opponent) }.take(width)
+            // Оставляем лучшие для соперника продолжения, чтобы не раздувать поиск.
+            beam = expanded
+                .sortedByDescending { evaluate(it.position, opponent) }
+                .take(width)
         }
         return beam.map { it.position }
-    }
-
-    private fun search(
-        position: Position,
-        side: Side,
-        dice: List<Int>,
-        headMoves: Int,
-        depth: Int,
-        width: Int,
-        allowTwoFromHead: Boolean
-    ): Double {
-        val base = evaluate(position, side)
-        if (depth == 0 || dice.isEmpty()) return base
-        val moves = Rules.legalMoves(position, side, dice, headMoves, allowTwoFromHead)
-        if (moves.isEmpty()) return base
-        val ranked = moves.map { move ->
-            val rest = dice.toMutableList().also { it.remove(move.die) }
-            val head = headMoves + if (move.from == side.head) 1 else 0
-            move to Triple(Rules.apply(position, side, move), rest, head)
-        }.sortedByDescending { evaluate(it.second.first, side) }
-            .take(width.coerceAtLeast(1))
-        return ranked.maxOf { (_, pair) ->
-            search(pair.first, side, pair.second, pair.third, depth - 1, width, allowTwoFromHead)
-        }
     }
 
     /** Позиционная оценка с точки зрения side; выше — лучше для этой стороны. */
@@ -199,6 +190,7 @@ object Bot {
     private fun sideScore(position: Position, side: Side): Double {
         var pip = 0.0
         var madePoints = 0
+        var occupiedPoints = 0
         var excessStack = 0
         var homeCheckers = 0
         var homePoints = 0
@@ -209,21 +201,25 @@ object Bot {
         for (progress in 0..23) {
             val point = side.pointAt(progress)
             val count = maxOf(0, position.points[point] * side.sign)
+
+            if (count > 0) occupiedPoints++
             if (count >= 2) {
                 madePoints++
                 currentPrime++
                 longestPrime = maxOf(longestPrime, currentPrime)
-                // Закрытый пункт задерживает шашки соперника, ещё не прошедшие его.
+
+                // Закрытый пункт задерживает шашки соперника, которые ещё не прошли его.
                 val enemyProgressAtPoint = side.opponent().progress(point)
                 val enemyBehind = position.points.indices.sumOf { enemyPoint ->
                     if (side.opponent().progress(enemyPoint) < enemyProgressAtPoint)
                         maxOf(0, position.points[enemyPoint] * side.opponent().sign)
                     else 0
                 }
-                blockadePressure += enemyBehind * 0.32
+                blockadePressure += enemyBehind * 0.45
             } else {
                 currentPrime = 0
             }
+
             if (count == 1) currentPrime = 0
             if (count > 2) excessStack += count - 2
             if (count > 0) {
@@ -238,13 +234,14 @@ object Bot {
         val off = position.off(side)
         val headCount = maxOf(0, position.points[side.head] * side.sign)
         return -pip +
-            off * 30.0 +
-            madePoints * 4.2 +
-            longestPrime * longestPrime * 1.35 +
+            off * 34.0 +
+            madePoints * 5.8 +
+            longestPrime * longestPrime * 1.55 +
             blockadePressure +
-            homeCheckers * 0.85 +
-            homePoints * 1.1 -
-            excessStack * 0.48 -
-            headCount * 1.15
+            occupiedPoints * 0.35 +
+            homeCheckers * 1.15 +
+            homePoints * 1.4 -
+            excessStack * 0.55 -
+            headCount * 1.7
     }
 }
