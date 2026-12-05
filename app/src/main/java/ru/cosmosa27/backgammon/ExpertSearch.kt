@@ -28,9 +28,9 @@ internal object ExpertSearch {
         }
     }
 
-    private const val THINK_TIME_NANOS = 22_000_000L
+    private const val THINK_TIME_NANOS = 35_000_000L
     private const val MAX_TURNS = 3
-    private const val TABLE_LIMIT = 30_000
+    private const val TABLE_LIMIT = 40_000
 
     private var deadline = 0L
     private var nodes = 0
@@ -46,6 +46,7 @@ internal object ExpertSearch {
     ): Move {
         val fullPaths = Rules.legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
             .filter { it.isNotEmpty() }
+            .sortedByDescending { path -> evaluate(applyPath(position, side, path), side) }
         if (fullPaths.isEmpty()) return legalFirstMoves.first()
 
         // Надёжный запасной выбор готов до запуска поиска: полные ходы оцениваются,
