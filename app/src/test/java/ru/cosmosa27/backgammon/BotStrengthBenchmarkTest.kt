@@ -37,15 +37,26 @@ class BotStrengthBenchmarkTest {
                 ?: "2"
             ).toInt().coerceIn(1, 100)
 
-        val overall = (1..5).associateWith { Totals() }.toMutableMap()
+        val levels = (
+            System.getProperty("cosmos.bot.benchmark.levels")
+                ?: System.getenv("COSMOS_BOT_BENCHMARK_LEVELS")
+                ?: "1,2,3,4,5"
+            ).split(",").mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 1..5 }.distinct().sorted()
+        require(levels.size >= 2) { "At least two valid levels are required" }
+
+        val overall = levels.associateWith { Totals() }.toMutableMap()
         println("")
         println("========== COSMOS BOT STRENGTH BENCHMARK ==========")
+        println("Levels: $levels")
         println("Paired dice sequences per matchup: $pairs")
         println("Each pair = 2 games, same dice, colors swapped.")
         println("")
 
-        for (a in 1..5) {
-            for (b in a + 1..5) {
+        for (i in levels.indices) {
+            for (j in i + 1 until levels.size) {
+                val a = levels[i]
+                val b = levels[j]
                 val aStats = Totals()
                 val bStats = Totals()
 
@@ -75,7 +86,7 @@ class BotStrengthBenchmarkTest {
 
         println("")
         println("OVERALL (all opponents; not an Elo rating):")
-        for (level in 1..5) {
+        for (level in levels) {
             val t = overall.getValue(level)
             val average = if (t.games == 0) 0.0 else t.turns.toDouble() / t.games
             println(
