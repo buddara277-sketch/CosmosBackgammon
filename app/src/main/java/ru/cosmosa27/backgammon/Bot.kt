@@ -68,7 +68,8 @@ object Bot {
         dice: List<Int>,
         headMoves: Int,
         difficulty: Int,
-        allowTwoFromHead: Boolean = false
+        allowTwoFromHead: Boolean = false,
+        random: Random = Random.Default
     ): Move {
         require(moves.isNotEmpty())
         val level = difficulty.coerceIn(1, 5)
@@ -79,7 +80,7 @@ object Bot {
             val shortlist = moves.sortedByDescending { move ->
                 beginnerMoveScore(position, side, move)
             }.take(minOf(3, moves.size))
-            return shortlist.random()
+            return shortlist.random(random)
         }
 
         // 2. Любитель: оценивает позицию после шага, безопасность и построение пунктов.
@@ -89,7 +90,7 @@ object Bot {
                 evaluate(next, side) +
                     safetyBonus(next, side) +
                     moveShapeBonus(position, next, side, move) +
-                    Random.nextDouble(-2.5, 2.5)
+                    random.nextDouble(-2.5, 2.5)
             }
         }
 
