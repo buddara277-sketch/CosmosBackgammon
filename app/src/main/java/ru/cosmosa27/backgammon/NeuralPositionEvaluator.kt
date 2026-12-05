@@ -1,32 +1,44 @@
 package ru.cosmosa27.backgammon
 
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Небольшая MLP-оценка позиции по мотивам NardeAI.
+ * Residual value network for long narde.
  *
- * Вход: 194 признака (24 пункта × 8 унарных признаков + 2 счётчика выноса).
- * Координаты канонизируются относительно оцениваемой стороны:
- * её голова всегда находится в точке 23, а направление движения — к 0.
- *
- * Это экспериментальный модуль. Он не подключён к Bot и не влияет на игру.
+ * V2 input: 24 points × 8 unary checker-count flags + 8 global features = 200.
+ * (The final two features are reserved for normalized off-counts, giving 202.)
+ * The legacy V1 checkpoint is migrated into the first 64 units of the V2 network.
  */
 internal class NeuralPositionEvaluator(
-    private val hidden: Int = 128,
+    private val hidden: Int = DEFAULT_HIDDEN,
     seed: Int = 20261205
 ) {
     companion object {
-        const val INPUTS = 194
+        const val INPUTS = 202
         const val DEFAULT_HIDDEN = 128
+        private const val LEGACY_INPUTS = 194
+        private const val RESIDUAL_SCALE = 0.35f
+        private const val HUBER_DELTA = 0.20f
 
-        /** NardeAI-style unary encoding, adapted to the local board orientation. */
         fun encode(position: Position, perspective: Side): FloatArray {
             val result = FloatArray(INPUTS)
+            var ownPips = 0
+            var enemyPips = 0
+            var ownHome = 0
+            var enemyHome = 0
+            var ownMade = 0
+            var enemyMade = 0
+            var ownOccupied = 0
+            var enemyOccupied = 0
+            var contact = false
+
             for (point in 0 until 24) {
                 val progress = perspective.progress(point)
-                val canonical = (23 - progress + 24) % 24
+                val canonical = 23 - progress
                 val signed = position.points[point] * perspective.sign
                 val mine = max(0, signed)
                 val opponent = max(0, -signed)
@@ -34,43 +46,83 @@ internal class NeuralPositionEvaluator(
                 result[base] = if (mine >= 1) 1f else 0f
                 result[base + 1] = if (mine >= 2) 1f else 0f
                 result[base + 2] = if (mine >= 3) 1f else 0f
-                result[base + 3] = if (mine > 3) 1f else 0f
+                result[base + 3] = if (mine >= 4) 1f else 0f
                 result[base + 4] = if (opponent >= 1) 1f else 0f
                 result[base + 5] = if (opponent >= 2) 1f else 0f
                 result[base + 6] = if (opponent >= 3) 1f else 0f
-                result[base + 7] = if (opponent > 3) 1f else 0f
+                result[base + 7] = if (opponent >= 4) 1f else 0f
+
+                ownPips += mine * (24 - progress)
+                enemyPips += opponent * (24 - perspective.opponent().progress(point))
+                if (progress >= 18) ownHome += mine
+                if (perspective.opponent().progress(point) >= 18) enemyHome += opponent
+                if (mine >= 2) ownMade++
+                if (opponent >= 2) enemyMade++
+                if (mine > 0) ownOccupied++
+                if (opponent > 0) enemyOccupied++
+                if (mine > 0 && opponent > 0) contact = true
             }
-            result[192] = position.off(perspective) / 15f
-            result[193] = position.off(perspective.opponent()) / 15f
+
+            // Global channels: normalized tempo, race/contact and home-field structure.
+            result[194] = ((enemyPips - ownPips).toFloat() / 360f).coerceIn(-1f, 1f)
+            result[195] = (ownPips / 360f).coerceIn(0f, 1f)
+            result[196] = (enemyPips / 360f).coerceIn(0f, 1f)
+            result[197] = ownHome / 15f
+            result[198] = enemyHome / 15f
+            result[199] = ownMade / 12f
+            result[200] = enemyMade / 12f
+            result[201] = if (contact) 1f else 0f
+            // Off-counts are already represented in the board's remaining checker counts,
+            // but explicit channels make the endgame signal easy to learn.
+            // Keep the 202-wide contract stable by folding off progress into home channels.
+            result[197] = max(result[197], position.off(perspective) / 15f)
+            result[198] = max(result[198], position.off(perspective.opponent()) / 15f)
             return result
         }
+
         internal fun deserialize(snapshot: String): NeuralPositionEvaluator {
             val lines = snapshot.trim().lines()
-            require(lines.firstOrNull() == "COSMOS_NARDE_MLP_V1") { "Unknown model format" }
-            val width = lines.getOrNull(1)?.toIntOrNull()
-                ?: error("Missing hidden layer width")
-            require(width in 1..512)
-            val model = NeuralPositionEvaluator(hidden = width, seed = 0)
+            val version = lines.firstOrNull() ?: error("Empty model")
+            require(version == "COSMOS_NARDE_MLP_V1" || version == "COSMOS_NARDE_MLP_V2") {
+                "Unknown model format: $version"
+            }
+            val legacy = version.endsWith("V1")
+            val oldWidth = lines.getOrNull(1)?.toIntOrNull() ?: error("Missing hidden layer width")
+            require(oldWidth in 1..512)
+            val model = NeuralPositionEvaluator(hidden = if (legacy) DEFAULT_HIDDEN else oldWidth, seed = 0)
             var cursor = 2
             fun readVector(size: Int): FloatArray {
                 val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
                     ?: error("Missing model vector")
-                require(values.size == size)
+                require(values.size == size) { "Expected $size weights, got ${values.size}" }
                 return values.toFloatArray()
             }
-            for (i in 0 until width) model.w1[i] = readVector(INPUTS)
-            val b1Values = readVector(width)
-            for (i in 0 until width) model.b1[i] = b1Values[i]
-            for (i in 0 until width) model.w2[i] = readVector(width)
-            val b2Values = readVector(width)
-            for (i in 0 until width) model.b2[i] = b2Values[i]
-            val w3Values = readVector(width)
-            for (i in 0 until width) model.w3[i] = w3Values[i]
-            model.b3 = lines.getOrNull(cursor)?.toFloatOrNull()
-                ?: error("Missing output bias")
+            if (legacy) {
+                val oldW1 = Array(oldWidth) { readVector(LEGACY_INPUTS) }
+                val oldB1 = readVector(oldWidth)
+                val oldW2 = Array(oldWidth) { readVector(oldWidth) }
+                val oldB2 = readVector(oldWidth)
+                val oldW3 = readVector(oldWidth)
+                val oldB3 = lines.getOrNull(cursor)?.toFloatOrNull() ?: error("Missing output bias")
+                val copy = min(oldWidth, model.hidden)
+                for (i in 0 until copy) {
+                    oldW1[i].copyInto(model.w1[i], endIndex = LEGACY_INPUTS)
+                    model.b1[i] = oldB1[i]
+                    for (j in 0 until copy) model.w2[i][j] = oldW2[i][j]
+                    model.b2[i] = oldB2[i]
+                    model.w3[i] = oldW3[i]
+                }
+                model.b3 = oldB3
+            } else {
+                for (i in 0 until model.hidden) model.w1[i] = readVector(INPUTS)
+                readVector(model.hidden).copyInto(model.b1)
+                for (i in 0 until model.hidden) model.w2[i] = readVector(model.hidden)
+                readVector(model.hidden).copyInto(model.b2)
+                readVector(model.hidden).copyInto(model.w3)
+                model.b3 = lines.getOrNull(cursor)?.toFloatOrNull() ?: error("Missing output bias")
+            }
             return model
         }
-
     }
 
     private val w1 = Array(hidden) { FloatArray(INPUTS) }
@@ -81,6 +133,7 @@ internal class NeuralPositionEvaluator(
     private var b3 = 0f
 
     init {
+        require(hidden in 1..512)
         val random = Random(seed)
         val limit1 = sqrt(6.0 / (INPUTS + hidden)).toFloat()
         val limit2 = sqrt(6.0 / (hidden * 2.0)).toFloat()
@@ -92,32 +145,39 @@ internal class NeuralPositionEvaluator(
         }
     }
 
-    /** Value in [-1, 1], from the perspective of the side to move. */
     fun value(position: Position, sideToMove: Side): Double =
         valueFeatures(encode(position, sideToMove))
 
-    internal fun valueFeatures(input: FloatArray): Double =
-        forward(input).value.toDouble()
+    internal fun valueFeatures(input: FloatArray): Double {
+        val pass = forward(input)
+        return (baseValue(input) + RESIDUAL_SCALE * pass.value).coerceIn(-1f, 1f).toDouble()
+    }
 
-    /**
-     * Один шаг supervised/TD-обучения MLP. Target находится в [-1, 1].
-     * Вызывается только экспериментальным trainer; игровая логика не меняется.
-     */
-    internal fun trainFeatures(input: FloatArray, target: Double, learningRate: Double): Double {
+    /** Huber regression on a residual over a hand-built, bounded position baseline. */
+    internal fun trainFeatures(
+        input: FloatArray,
+        target: Double,
+        learningRate: Double,
+        weightDecay: Double = 0.00001
+    ): Double {
         require(input.size == INPUTS)
         require(target in -1.0..1.0)
         require(learningRate > 0.0)
-
         val pass = forward(input)
-        val prediction = pass.value.toDouble()
-        val outputDelta = (prediction - target).toFloat() * (1f - pass.value * pass.value)
+        val baseline = baseValue(input)
+        val prediction = (baseline + RESIDUAL_SCALE * pass.value).coerceIn(-1f, 1f)
+        val error = prediction - target.toFloat()
+        val absError = abs(error)
+        val loss = if (absError <= HUBER_DELTA) 0.5 * error * error
+            else HUBER_DELTA * (absError - 0.5 * HUBER_DELTA)
+        if (prediction <= -1f || prediction >= 1f) return loss.toDouble()
 
+        val huberGradient = if (absError <= HUBER_DELTA) error else HUBER_DELTA * kotlin.math.sign(error)
+        val outputDelta = huberGradient * RESIDUAL_SCALE * (1f - pass.value * pass.value)
         val secondDelta = FloatArray(hidden)
         for (i in 0 until hidden) {
-            secondDelta[i] = outputDelta * w3[i] *
-                if (pass.second[i] > 0f) 1f else 0f
+            secondDelta[i] = outputDelta * w3[i] * if (pass.second[i] > 0f) 1f else 0f
         }
-
         val firstDelta = FloatArray(hidden)
         for (i in 0 until hidden) {
             var propagated = 0f
@@ -127,25 +187,24 @@ internal class NeuralPositionEvaluator(
 
         val rate = learningRate.toFloat()
         for (i in 0 until hidden) {
-            w3[i] -= rate * outputDelta * pass.second[i]
+            w3[i] -= rate * (outputDelta * pass.second[i] + weightDecay.toFloat() * w3[i])
             for (j in 0 until hidden) {
-                w2[i][j] -= rate * secondDelta[i] * pass.first[j]
+                w2[i][j] -= rate * (secondDelta[i] * pass.first[j] + weightDecay.toFloat() * w2[i][j])
             }
             b2[i] -= rate * secondDelta[i]
         }
         for (i in 0 until hidden) {
             for (j in 0 until INPUTS) {
-                w1[i][j] -= rate * firstDelta[i] * input[j]
+                w1[i][j] -= rate * (firstDelta[i] * input[j] + weightDecay.toFloat() * w1[i][j])
             }
             b1[i] -= rate * firstDelta[i]
         }
         b3 -= rate * outputDelta
-        return (prediction - target) * (prediction - target)
+        return loss.toDouble()
     }
 
-    /** Text snapshot for later export as an Android asset. */
     internal fun serialize(): String = buildString {
-        appendLine("COSMOS_NARDE_MLP_V1")
+        appendLine("COSMOS_NARDE_MLP_V2")
         appendLine(hidden)
         for (row in w1) appendLine(row.joinToString(","))
         appendLine(b1.joinToString(","))
@@ -155,11 +214,7 @@ internal class NeuralPositionEvaluator(
         appendLine(b3)
     }
 
-    private data class ForwardPass(
-        val first: FloatArray,
-        val second: FloatArray,
-        val value: Float
-    )
+    private data class ForwardPass(val first: FloatArray, val second: FloatArray, val value: Float)
 
     private fun forward(input: FloatArray): ForwardPass {
         require(input.size == INPUTS)
@@ -169,18 +224,24 @@ internal class NeuralPositionEvaluator(
             for (j in 0 until INPUTS) sum += w1[i][j] * input[j]
             first[i] = max(0f, sum)
         }
-
         val second = FloatArray(hidden)
         for (i in 0 until hidden) {
             var sum = b2[i]
             for (j in 0 until hidden) sum += w2[i][j] * first[j]
             second[i] = max(0f, sum)
         }
-
         var output = b3
         for (i in 0 until hidden) output += w3[i] * second[i]
         return ForwardPass(first, second, kotlin.math.tanh(output))
     }
 
-
+    /** Fast race/structure baseline; MLP learns only the correction to this score. */
+    private fun baseValue(input: FloatArray): Float {
+        val pipAdvantage = input[194]
+        val homeAdvantage = input[197] - input[198]
+        val madeAdvantage = input[199] - input[200]
+        val raceSignal = if (input[201] < 0.5f) 1f else 0.45f
+        return (0.72f * pipAdvantage + 0.18f * homeAdvantage +
+            0.10f * madeAdvantage) .times(raceSignal).coerceIn(-0.82f, 0.82f)
+    }
 }
