@@ -315,46 +315,31 @@ class RulesTest {
     }
 
 
-    @Test fun oversizedFiveAndOneMoveInsideHomeBeforeBearingOffForBothSides() {
-        val white = Position(List(24) { i -> when (i) {
-            20, 21, 23 -> 1
+    @Test fun exactHomePointsCanBeBorneOffEvenWhenOtherHomeMovesExist() {
+        // Все 15 шашек уже в доме; пункты 5 и 3 заняты.
+        // При броске 5 и 3 обе шашки с точных пунктов можно снять,
+        // даже если этими костями также возможны перемещения внутри дома.
+        val position = Position(List(24) { i -> when (i) {
+            18 -> 2 // пункт 6
+            19 -> 2 // пункт 5
+            20 -> 2 // пункт 4
+            21 -> 3 // пункт 3
+            22 -> 3 // пункт 2
+            23 -> 3 // пункт 1
             12 -> -15
             else -> 0
         } })
-        val whitePaths = Rules.legalMovePaths(white, Side.WHITE, listOf(5, 1), 0)
-        assertTrue("Белые сначала должны использовать единицу для хода внутри дома, затем пятёрку для выброса",
-            whitePaths.any { path ->
-                path.size == 2 && path[0].die == 1 && path[0].to != -1 &&
-                    path[1].die == 5 && path[1].to == -1
-            })
+        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 3), 0)
 
-        val black = Position(List(24) { i -> when (i) {
-            8, 9, 11 -> -1
-            0 -> 15
-            else -> 0
-        } })
-        val blackPaths = Rules.legalMovePaths(black, Side.BLACK, listOf(5, 1), 0)
-        assertTrue("Чёрные сначала должны использовать единицу для хода внутри дома, затем пятёрку для выброса",
-            blackPaths.any { path ->
-                path.size == 2 && path[0].die == 1 && path[0].to != -1 &&
-                    path[1].die == 5 && path[1].to == -1
-            })
-    }
-
-    @Test fun oversizedFiveAndOneMustUseAvailableHomeMoveBeforeBearingOff() {
-        // Пока единицей можно передвинуть шашку внутри дома, выброс пятёркой запрещён.
-        val p = Position(List(24) { i -> when (i) {
-            20, 21, 23 -> 1
-            12 -> -15
-            else -> 0
-        } })
-        val paths = Rules.legalMovePaths(p, Side.WHITE, listOf(5, 1), 0)
-
-        assertTrue("Сначала должна быть сыграна единица внутри дома, затем пятёрка на выброс",
+        assertTrue("Кость 5 должна разрешать снять шашку с точного пункта 5",
+            paths.any { path -> path.any { it == Move(from = 19, to = -1, die = 5) } })
+        assertTrue("Кость 3 должна разрешать снять шашку с точного пункта 3",
+            paths.any { path -> path.any { it == Move(from = 21, to = -1, die = 3) } })
+        assertTrue("Должен быть вариант снять обе шашки за один бросок",
             paths.any { path ->
                 path.size == 2 &&
-                    path[0].die == 1 && path[0].to != -1 &&
-                    path[1].die == 5 && path[1].to == -1
+                    path.count { it.to == -1 } == 2 &&
+                    path.map { it.die }.toSet() == setOf(5, 3)
             })
     }
 

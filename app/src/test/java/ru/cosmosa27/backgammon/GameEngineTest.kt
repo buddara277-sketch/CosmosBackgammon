@@ -5,29 +5,33 @@ import org.junit.Test
 
 class GameEngineTest {
 
-    @Test fun engineRequiresHomeMoveBeforeBearingOffWithFiveAndOne() {
+    @Test fun engineAllowsBearingOffExactFiveAndThreeDespiteOtherHomeMoves() {
         val position = Position(List(24) { i -> when (i) {
-            20, 23 -> 1 // Белые: пункты 4 и 1
+            18 -> 2
+            19 -> 2 // пункт 5
+            20 -> 2
+            21 -> 3 // пункт 3
+            22 -> 3
+            23 -> 3
             12 -> -15
             else -> 0
         } })
-        val engine = GameEngine(position) { 5 to 1 }
+        val engine = GameEngine(position) { 5 to 3 }
 
         engine.roll()
         assertTrue(engine.whiteTurn)
-        assertTrue("Сначала должен быть доступен ход единицей внутри дома",
-            engine.legalMoves().any { it.die == 1 && it.to != -1 })
-        assertFalse("Пока есть ход внутри дома, выброс пятёркой запрещён",
-            engine.legalMoves().any { it == Move(from = 20, to = -1, die = 5) })
+        assertTrue("Пятёркой можно снять шашку с точного пункта 5",
+            engine.legalMoves().any { it == Move(from = 19, to = -1, die = 5) })
+        assertTrue("Тройкой можно снять шашку с точного пункта 3",
+            engine.legalMoves().any { it == Move(from = 21, to = -1, die = 3) })
 
-        assertTrue("Обязательный ход внутри дома должен быть принят", engine.moveTo(20, 21))
-        assertEquals(listOf(5), engine.dice)
-        assertTrue("После хода внутри дома пятёрка должна разрешать выброс",
-            engine.legalMoves().any { it.to == -1 && it.die == 5 })
-
+        assertTrue("Шашку с пункта 5 можно снять сразу", engine.moveTo(19, -1))
+        assertEquals(listOf(3), engine.dice)
+        assertTrue("Затем можно снять шашку с пункта 3", engine.legalMoves().any {
+            it == Move(from = 21, to = -1, die = 3)
+        })
         assertTrue(engine.moveTo(21, -1))
-        assertFalse("После использования обеих костей ход должен перейти чёрным", engine.whiteTurn)
-        assertEquals(1, engine.whiteBarredOff)
+        assertEquals(2, engine.whiteBarredOff)
     }
 
     @Test fun playerCanUndoOnlyTheFirstCheckerActionOfTheTurn() {

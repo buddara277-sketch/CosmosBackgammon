@@ -115,12 +115,9 @@ object Rules {
         val result = mutableListOf<List<Move>>()
         for (die in dice.distinct()) {
             val remaining = dice.toMutableList().also { it.remove(die) }
-            val homeMoveAvailable = allInHome(position.points, side) && dice.any { remainingDie ->
-                hasAnyHomeMove(position, side, remainingDie, headMoves, allowTwoFromHead)
-            }
             for (move in atomicMoves(
                 position, side, die, headMoves, allowTwoFromHead,
-                allowBearOff = !homeMoveAvailable
+                allowBearOff = true
             )) {
                 val next = apply(position, side, move)
                 val nextHeadMoves = headMoves + if (move.from == side.head) 1 else 0
@@ -166,32 +163,6 @@ object Rules {
 
     private fun allInHome(board: List<Int>, side: Side): Boolean =
         board.indices.all { board[it] * side.sign <= 0 || side.progress(it) >= 18 }
-
-    /**
-     * Есть ли ход этой костью, который перемещает шашку внутри дома.
-     * Пока такой ход существует, выброс этой костью запрещён.
-     */
-    private fun hasAnyHomeMove(
-        position: Position,
-        side: Side,
-        die: Int,
-        headMoves: Int,
-        allowTwoFromHead: Boolean
-    ): Boolean {
-        val board = position.points
-        val headLimit = if (allowTwoFromHead) 2 else 1
-        return (18..23).any { progress ->
-                val from = side.pointAt(progress)
-                if (board[from] * side.sign <= 0) return@any false
-                if (from == side.head && headMoves >= headLimit) return@any false
-                val targetProgress = progress + die
-                if (targetProgress !in 18..23) return@any false
-                val to = side.pointAt(targetProgress)
-                if (board[to] * side.sign < 0) return@any false
-                val next = apply(position, side, Move(from, to, die))
-                !createsForbiddenSixBlock(next, side, to)
-            }
-        }
 
     private fun canBearOff(board: List<Int>, side: Side, from: Int, die: Int): Boolean {
         val pointNumber = side.homePointNumber(from) ?: return false
