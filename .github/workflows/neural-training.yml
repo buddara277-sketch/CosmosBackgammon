@@ -6,6 +6,8 @@ on:
     paths:
       - 'app/src/main/java/ru/cosmosa27/backgammon/Neural*.kt'
       - 'app/src/test/java/ru/cosmosa27/backgammon/NeuralSelfPlayTrainingTest.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/PairedTournament.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/PairedTournamentTest.kt'
       - 'app/build.gradle.kts'
       - '.github/workflows/neural-training.yml'
 jobs:
@@ -21,12 +23,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Train value network on 400 self-play games
-        run: gradle testDebugUnitTest -Dcosmos.neural.selfplay.games=400 -Dcosmos.neural.selfplay.seed=20261205 -Dcosmos.neural.selfplay.epochs=3 -Dcosmos.neural.selfplay.maxTurns=700
+      - name: Train value network on 600 games
+        run: gradle testDebugUnitTest -Dcosmos.neural.selfplay.games=600 -Dcosmos.neural.selfplay.seed=20261205 -Dcosmos.neural.selfplay.epochs=3 -Dcosmos.neural.selfplay.maxTurns=700
       - name: Upload trained model
         uses: actions/upload-artifact@v4
         with:
-          name: cosmos-neural-model-400-games
+          name: cosmos-neural-model-600-games
           path: app/build/neural-training/cosmos-narde-mlp.txt
           if-no-files-found: error
           retention-days: 90
