@@ -48,6 +48,8 @@ class NeuralSelfPlayTrainingTest {
             appendLine("validationMseAfter=${report.validationMseAfter}")
             appendLine("bestMoveAgreementBefore=${report.bestMoveAgreementBefore}")
             appendLine("bestMoveAgreementAfter=${report.bestMoveAgreementAfter}")
+            appendLine("legacyControlMse=${report.legacyControlMse}")
+            appendLine("legacyControlAgreement=${report.legacyControlAgreement}")
             appendLine("continuedFromCheckpoint=${report.initializedFromCheckpoint}")
         }
         File("build/neural-training/neural-training-report.txt").writeText(metrics)
@@ -56,7 +58,7 @@ class NeuralSelfPlayTrainingTest {
             "NEURAL_SELFPLAY completed=${report.completedGames}/${report.requestedGames}, " +
                 "positions=${report.positions}, whiteWins=${report.whiteWins}, " +
                 "blackWins=${report.blackWins}, avgTurns=${report.averageTurns}, " +
-                "huberLoss=${report.meanHuberTrainingLoss}, teacherPositions=${report.teacherPositions}, replayBuffer=${report.replayBufferPositions}, validationPositions=${report.validationPositions}, validationMseBefore=${report.validationMseBefore}, validationMseAfter=${report.validationMseAfter}, bestMoveAgreementBefore=${report.bestMoveAgreementBefore}, bestMoveAgreementAfter=${report.bestMoveAgreementAfter}, continuedFromCheckpoint=${report.initializedFromCheckpoint}, model=${output.absolutePath}"
+                "huberLoss=${report.meanHuberTrainingLoss}, teacherPositions=${report.teacherPositions}, replayBuffer=${report.replayBufferPositions}, validationPositions=${report.validationPositions}, validationMseBefore=${report.validationMseBefore}, validationMseAfter=${report.validationMseAfter}, bestMoveAgreementBefore=${report.bestMoveAgreementBefore}, bestMoveAgreementAfter=${report.bestMoveAgreementAfter}, legacyControlMse=${report.legacyControlMse}, legacyControlAgreement=${report.legacyControlAgreement}, continuedFromCheckpoint=${report.initializedFromCheckpoint}, model=${output.absolutePath}"
         )
         assertTrue("At least one game must complete", report.completedGames > 0)
         assertTrue("Training set must contain positions", report.positions > 0)
