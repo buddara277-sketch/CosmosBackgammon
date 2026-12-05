@@ -175,9 +175,9 @@ class GameAudio(context: Context) {
                 .setAudioAttributes(audioAttributes)
                 .setAudioFormat(audioFormat)
                 .setBufferSizeInBytes(maxOf(minBytes * 2, BLOCK * 4))
-                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setTransferMode(android.media.AudioTrack.MODE_STREAM)
                 .build()
-            if (created.state != AudioTrack.STATE_INITIALIZED) {
+            if (created.state != android.media.AudioTrack.STATE_INITIALIZED) {
                 created.release()
                 return
             }
@@ -250,7 +250,7 @@ class GameAudio(context: Context) {
 
     @Synchronized
     fun stop() {
-        if (running || track != null) {
+        if (running || winTrack != null) {
             running = false
             worker?.interrupt()
             try { worker?.join(250) } catch (_: InterruptedException) { }
