@@ -4,8 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.ActivityInfo
 import android.graphics.*
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
@@ -30,7 +28,7 @@ class MainActivity : Activity() {
     private var selected = -1
     private var matchRecorded = false
     private var gameSessionId = 0
-    private var toneGenerator: ToneGenerator? = null
+    private lateinit var gameAudio: GameAudio
     private var soundEnabled = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,8 +39,8 @@ class MainActivity : Activity() {
         losses = prefs.getInt("losses", 0)
         playerPoints = prefs.getInt("playerPoints", 0)
         botPoints = prefs.getInt("botPoints", 0)
-        toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
         soundEnabled = getSharedPreferences("history", MODE_PRIVATE).getBoolean("soundEnabled", true)
+        gameAudio = GameAudio().apply { setEnabled(soundEnabled) }
         showMenu()
     }
 
@@ -135,6 +133,7 @@ class MainActivity : Activity() {
         root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
         root.addView(actionButton(if (soundEnabled) "ЗВУК: ВКЛЮЧЁН" else "ЗВУК: ВЫКЛЮЧЕН") {
             soundEnabled = !soundEnabled
+            gameAudio.setEnabled(soundEnabled)
             getSharedPreferences("history", MODE_PRIVATE).edit().putBoolean("soundEnabled", soundEnabled).apply()
             showMenu()
         }, LinearLayout.LayoutParams(dp(300), dp(48)))
@@ -172,8 +171,8 @@ class MainActivity : Activity() {
         root.findViewWithTag<View>("board")?.invalidate()
     }
 
-    private fun playDice() { if (soundEnabled) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180) }
-    private fun playMove() { if (soundEnabled) toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
+    private fun playDice() { if (soundEnabled) gameAudio.playDice() }
+    private fun playMove() { if (soundEnabled) gameAudio.playMove() }
 
     private fun rollForPlayer() {
         if (!game.whiteTurn || game.gameOver || game.dice.isNotEmpty()) return
@@ -245,7 +244,7 @@ class MainActivity : Activity() {
             botPoints += result?.type?.points ?: 1
         }
         saveStats()
-        if (soundEnabled) toneGenerator?.startTone(ToneGenerator.TONE_PROP_PROMPT, 350)
+        if (soundEnabled) gameAudio.playWin()
         AlertDialog.Builder(this)
             .setTitle(if (result?.winner == Side.WHITE) "Победа!" else "Партия окончена")
             .setMessage(game.lastMessage + "\n\nПобед: $wins   Поражений: $losses" +
@@ -307,10 +306,19 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() { confirmExit() }
 
+    override fun onResume() {
+        super.onResume()
+        if (::gameAudio.isInitialized && soundEnabled) gameAudio.start()
+    }
+
+    override fun onPause() {
+        if (::gameAudio.isInitialized) gameAudio.stop()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         gameSessionId++
-        toneGenerator?.release()
-        toneGenerator = null
+        if (::gameAudio.isInitialized) gameAudio.release()
         super.onDestroy()
     }
 
