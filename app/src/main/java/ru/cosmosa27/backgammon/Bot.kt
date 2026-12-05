@@ -8,7 +8,7 @@ import kotlin.random.Random
  * 2 — однократные эвристики безопасности и продвижения;
  * 3 — поиск полного собственного броска;
  * 4 — вероятностная оценка ответа соперника по всем 21 броскам;
- * 5 — ограниченный двухходовый expectiminimax с отсечением слабых вариантов.
+ * 5 — гроссмейстерский профиль: стратегическая оценка, вероятности и ограниченный многоходовый поиск.
  *
  * Все переходы позиции выполняются только через Rules.
  */
@@ -110,8 +110,8 @@ object Bot {
             return best?.path?.firstOrNull() ?: moves.first()
         }
 
-        // 5. Эксперт: дополнительно просматривает наш следующий бросок после ответа.
-        // Сначала оставляем только четыре лучших собственных продолжения.
+        // 5. Гроссмейстер: сравнивает стратегические планы и продолжение после ответа соперника.
+        // Сохраняем ограниченное число сильнейших планов, чтобы поиск оставался быстрым на телефоне.
         val expertCandidates = candidates
             .sortedByDescending { evaluate(it.position, side) }
             .take(4)
@@ -321,10 +321,18 @@ object Bot {
         return bonus
     }
 
-    /** Позиционная оценка с точки зрения side; выше — лучше для этой стороны. */
-    private fun evaluate(position: Position, side: Side): Double =
-        sideScore(position, side) - sideScore(position, side.opponent())
+    /** Позиционная оценка с точки зрения side; терминальная победа важнее любой эвристики. */
+    private fun evaluate(position: Position, side: Side): Double {
+        if (position.off(side) >= 15) return 1000000.0
+        if (position.off(side.opponent()) >= 15) return -1000000.0
+        return sideScore(position, side) - sideScore(position, side.opponent())
+    }
 
+    /**
+     * Оценка учитывает не только продвижение, но и стратегическую структуру:
+     * праймы, опорные пункты в дальней четверти, давление на шашки за блоком,
+     * качество домашнего поля и эффективность выноса.
+     */
     private fun sideScore(position: Position, side: Side): Double {
         var pip = 0.0
         var madePoints = 0
@@ -336,6 +344,10 @@ object Bot {
         var longestPrime = 0
         var currentPrime = 0
         var blockadePressure = 0.0
+        var advancedAnchors = 0
+        var furthestHomeProgress = -1
+        var homeGaps = 0
+        var excessHomeStack = 0
 
         for (progress in 0..23) {
             val point = side.pointAt(progress)
@@ -344,6 +356,7 @@ object Bot {
             if (count > 0) occupiedPoints++
             if (count >= 2) {
                 madePoints++
+                if (progress in 6..11) advancedAnchors++
                 if (progress >= 18) madeHomePoints++
                 currentPrime++
                 longestPrime = maxOf(longestPrime, currentPrime)
@@ -354,7 +367,7 @@ object Bot {
                         maxOf(0, position.points[enemyPoint] * side.opponent().sign)
                     else 0
                 }
-                blockadePressure += enemyBehind * 0.45
+                blockadePressure += enemyBehind * 0.55
             } else {
                 currentPrime = 0
             }
@@ -366,22 +379,40 @@ object Bot {
                 if (progress >= 18) {
                     homeCheckers += count
                     homePoints++
+                    furthestHomeProgress = maxOf(furthestHomeProgress, progress)
+                    if (count > 3) excessHomeStack += count - 3
                 }
             }
         }
 
+        if (furthestHomeProgress >= 18) {
+            for (progress in 18..furthestHomeProgress) {
+                if (position.points[side.pointAt(progress)] * side.sign <= 0) homeGaps++
+            }
+        }
+
         val off = position.off(side)
+        val remaining = 15 - off
+        val allInHome = homeCheckers == remaining
         val headCount = maxOf(0, position.points[side.head] * side.sign)
-        return -pip +
-            off * 34.0 +
-            madePoints * 5.8 +
-            longestPrime * longestPrime * 1.55 +
+        val bearOffBonus = if (allInHome) {
+            off * 9.0 + homePoints * 1.1
+        } else 0.0
+
+        return -pip * 1.05 +
+            off * 36.0 +
+            madePoints * 6.2 +
+            longestPrime * longestPrime * 1.9 +
             blockadePressure +
-            occupiedPoints * 0.35 +
-            homeCheckers * 1.15 +
-            homePoints * 1.4 +
-            madeHomePoints * 2.6 -
-            excessStack * 0.55 -
-            headCount * 1.7
+            advancedAnchors * 3.4 +
+            occupiedPoints * 0.45 +
+            homeCheckers * 1.35 +
+            homePoints * 1.8 +
+            madeHomePoints * 3.2 +
+            bearOffBonus -
+            homeGaps * if (allInHome) 2.0 else 0.8 -
+            excessHomeStack * 1.25 -
+            excessStack * 0.7 -
+            headCount * 1.8
     }
 }
