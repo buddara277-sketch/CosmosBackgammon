@@ -7,9 +7,9 @@ import org.junit.Test
 class NeuralPositionEvaluatorTest {
 
     @Test
-    fun featureVectorHasNardeAi194ShapeAndBoundedValues() {
+    fun featureVectorHasExpandedNardeShapeAndBoundedValues() {
         val encoded = NeuralPositionEvaluator.encode(Position.initial(), Side.WHITE)
-        assertEquals(202, encoded.size)
+        assertEquals(203, encoded.size)
         assertTrue(encoded.take(194).all { it in 0f..1f })
         assertTrue(encoded.drop(194).all { it in -1f..1f })
         assertEquals(1f, encoded[23 * 8], 0f)
@@ -30,8 +30,18 @@ class NeuralPositionEvaluatorTest {
         assertTrue(encoded[195] in 0f..1f)
         assertTrue(encoded[196] in 0f..1f)
         assertEquals(0f, encoded[201], 0f)
+        assertEquals(1f, encoded[202], 0f)
         assertEquals(0f, encoded[192], 0f)
         assertEquals(0f, encoded[193], 0f)
+    }
+
+    @Test
+    fun sideToMoveIsEncodedRelativeToEvaluationPerspective() {
+        val position = Position.initial()
+        val ownTurn = NeuralPositionEvaluator.encode(position, Side.WHITE, Side.WHITE)
+        val opponentTurn = NeuralPositionEvaluator.encode(position, Side.WHITE, Side.BLACK)
+        assertEquals(1f, ownTurn[202], 0f)
+        assertEquals(0f, opponentTurn[202], 0f)
     }
 
     @Test
