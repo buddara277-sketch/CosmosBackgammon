@@ -1,4 +1,7 @@
 name: Neural self-play training
+concurrency:
+  group: neural-training-${{ github.ref }}
+  cancel-in-progress: true
 on:
   push:
     branches:
