@@ -1,0 +1,75 @@
+name: Final four-contestant tournament
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: four-contestant-tournament-\${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      training_run_id:
+        description: "Completed Actions run ID containing cosmos-neural-model-128-v2"
+        required: true
+        type: string
+  push:
+    branches:
+      - experimental/nardeai-128-training
+    paths:
+      - "app/src/main/java/ru/cosmosa27/backgammon/FourContestantTournament.kt"
+      - "app/src/test/java/ru/cosmosa27/backgammon/FourContestantTournamentTest.kt"
+
+jobs:
+  tournament:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experimental/nardeai-128-training
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Restore frozen 64x64 control model
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural-model-600-games
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
+          run-id: 47562901990
+          path: app/build/neural-training-128/control
+
+      - name: Restore trained 128x128 model
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural-model-128-v2
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
+          run-id: \${{ inputs.training_run_id }}
+          path: app/build/neural-training-128
+
+      - name: Run 200 paired games per matchup (400 actual games)
+        run: >
+          gradle testDebugUnitTest
+          -Dcosmos.four.tournament.pairs=200
+          -Dcosmos.four.tournament.seed=20261209
+          -Dcosmos.four.tournament.maxTurns=700
+
+      - name: Upload final four-contestant tournament report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-four-contestant-tournament-report
+          path: app/build/neural-training-128/four-contestant-tournament-report.txt
+          if-no-files-found: warn
+          retention-days: 90
