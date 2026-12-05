@@ -116,10 +116,10 @@ object Bot {
             val best = candidates.maxByOrNull { node ->
                 expectedOpponentReply(node.position, side, replyWidth = 3)
             }
-            return candidates.maxByOrNull { evaluate(it.position, side) }?.path?.firstOrNull() ?: moves.first()
+            return best?.path?.firstOrNull() ?: moves.first()
         }
 
-        return best?.path?.firstOrNull() ?: moves.first()
+        return moves.first()
     }
 
     private fun completeTurnBeam(
