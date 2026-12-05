@@ -433,7 +433,7 @@ class MainActivity : Activity() {
             movingToIndex = step.to
             movingProgress = 0f
             moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = (2000L / animationMoves.size.coerceAtLeast(1))
+                duration = 190L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener {
                     movingProgress = it.animatedValue as Float
@@ -647,8 +647,8 @@ class MainActivity : Activity() {
             val t = movingProgress
             val x = from.x + (to.x - from.x) * t
             val baseY = from.y + (to.y - from.y) * t
-            val jumpHeight = if (movingToIndex == -1) height * 0.018f else height * 0.075f
-            val y = baseY - sin(t * PI).toFloat() * jumpHeight
+            // Быстрый точный ход: шашка скользит по прямой без подброса.
+            val y = baseY
             val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
             val light = movingSide == Side.WHITE
             p.setShadowLayer(9f, 2f, 7f, 0xDD000000.toInt())

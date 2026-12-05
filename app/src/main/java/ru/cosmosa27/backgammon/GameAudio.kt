@@ -24,8 +24,8 @@ class GameAudio(context: Context) {
         private const val RATE = 22050
         private const val BLOCK = 1024
         private const val TWO_PI = 2.0 * PI
-        private const val DICE_URL = "https://sfxmint.com/dl/impact-dice-roll-15.mp3?trim=1"
-        private const val PIECE_URL = "https://sfxmint.com/dl/wooden-game-piece-placement-01.mp3?trim=1"
+        private const val DICE_URL = "https://sfxmint.com/dl/impact-dice-roll-15.mp3"
+        private const val PIECE_URL = "https://sfxmint.com/dl/wooden-game-piece-placement-01.mp3"
     }
 
     private val appContext = context.applicationContext
