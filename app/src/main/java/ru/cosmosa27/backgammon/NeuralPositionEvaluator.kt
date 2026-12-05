@@ -81,11 +81,6 @@ internal class NeuralPositionEvaluator(
             result[200] = enemyMade / 12f
             val contact = ownMax >= 0 && enemyMax >= 0 && ownMin <= enemyMax && enemyMin <= ownMax
             result[201] = if (contact) 1f else 0f
-            // Off-counts are already represented in the board's remaining checker counts,
-            // but explicit channels make the endgame signal easy to learn.
-            // Keep the 202-wide contract stable by folding off progress into home channels.
-            result[197] = max(result[197], position.off(perspective) / 15f)
-            result[198] = max(result[198], position.off(perspective.opponent()) / 15f)
             return result
         }
 
