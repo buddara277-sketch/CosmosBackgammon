@@ -858,17 +858,11 @@ class MainActivity : Activity() {
             }
             if (index < 0) return true
 
-            // Нажатие на другую свою шашку переключает выбор.
-            // Ход на занятую свою точку возможен только нажатием на вершину треугольника.
-            val pointTipY = if (upperPoint) middle - dp(15).toFloat()
-                else middle + dp(15).toFloat()
-            val tappedPointTip = abs(event.y - pointTipY) <= dp(24).toFloat()
-            val moveToOccupiedPoint = game.points[index] > 0 &&
-                selected >= 0 && index in legalTargets && tappedPointTip
-            if (game.points[index] > 0 && !moveToOccupiedPoint) {
-                selected = index
-                legalTargets = game.legalDestinations(selected).filter { it != selected }.toSet()
-            } else if (selected >= 0) {
+            // Пока шашка выбрана, другая своя шашка не может перехватить выбор.
+            // Сначала нужно снять выделение повторным тапом по исходной шашке.
+            // При этом занятая своя точка остаётся допустимой целью хода,
+            // если движок включил её в список legalTargets.
+            if (selected >= 0 && index in legalTargets) {
                 val path = game.legalMovePath(selected, index)
                 if (path.isNotEmpty() && game.moveTo(selected, index)) {
                     animateMovePath(path, Side.WHITE)
@@ -877,10 +871,17 @@ class MainActivity : Activity() {
                     playMove()
                     finishIfNeeded()
                     if (!game.whiteTurn && !game.gameOver) runBotTurn()
-                } else {
-                    selected = -1
-                    legalTargets = emptySet()
                 }
+            } else if (selected >= 0) {
+                // Другая своя занятая точка не меняет выбранную шашку.
+                // Для выбора другой сначала отменяем выделение первой.
+                if (game.points[index] <= 0) {
+                    // Нажатие на пустую/чужую точку не отменяет выбор:
+                    // просто оставляем выделение и ждём корректную цель.
+                }
+            } else if (game.points[index] > 0) {
+                selected = index
+                legalTargets = game.legalDestinations(selected).filter { it != selected }.toSet()
             }
             invalidate()
             refreshBoard()
