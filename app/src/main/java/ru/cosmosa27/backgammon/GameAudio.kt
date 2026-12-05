@@ -89,12 +89,12 @@ class GameAudio(context: Context) {
                             if (dice) {
                                 dicePlayer = it
                                 diceReady = true
-                                if (pendingDice && enabled) playPrepared(it)
+                                if (pendingDice && enabled) playPrepared(it, 1800L)
                                 pendingDice = false
                             } else {
                                 piecePlayer = it
                                 pieceReady = true
-                                if (pendingPiece && enabled) playPrepared(it)
+                                if (pendingPiece && enabled) playPrepared(it, 2000L)
                                 pendingPiece = false
                             }
                         }
@@ -122,11 +122,17 @@ class GameAudio(context: Context) {
         }
     }
 
-    private fun playPrepared(player: MediaPlayer) {
+    private fun playPrepared(player: MediaPlayer, durationMs: Long) {
         try {
             if (player.isPlaying) player.pause()
             player.seekTo(0)
             player.start()
+            mainHandler.postDelayed({
+                try {
+                    if (player.isPlaying) player.pause()
+                    player.seekTo(0)
+                } catch (_: Throwable) { }
+            }, durationMs)
         } catch (_: Throwable) { }
     }
 
@@ -250,7 +256,7 @@ class GameAudio(context: Context) {
         mainHandler.post {
             if (!enabled || released) return@post
             val player = dicePlayer
-            if (diceReady && player != null) playPrepared(player) else pendingDice = true
+            if (diceReady && player != null) playPrepared(player, 1800L) else pendingDice = true
         }
     }
 
@@ -259,7 +265,7 @@ class GameAudio(context: Context) {
         mainHandler.post {
             if (!enabled || released) return@post
             val player = piecePlayer
-            if (pieceReady && player != null) playPrepared(player) else pendingPiece = true
+            if (pieceReady && player != null) playPrepared(player, 2000L) else pendingPiece = true
         }
     }
 
