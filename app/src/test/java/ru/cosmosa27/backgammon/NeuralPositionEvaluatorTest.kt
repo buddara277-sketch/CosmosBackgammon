@@ -69,7 +69,7 @@ class NeuralPositionEvaluatorTest {
         val zeros194 = List(194) { "0.0" }.joinToString(",")
         val snapshot = listOf(
             "COSMOS_NARDE_MLP_V1", "1", zeros194, "0.0",
-            "0.0", "0.0", "0.0"
+            "0.0", "0.0", "0.0", "0.0"
         ).joinToString("\n")
         val migrated = NeuralPositionEvaluator.deserialize(snapshot)
         assertEquals(128, migrated.hiddenSizeForTest())
