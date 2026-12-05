@@ -45,7 +45,7 @@ class GameEngineTest {
             21 -> 3 // пункт 3
             22 -> 3 // пункт 2
             23 -> 3 // пункт 1
-            12 -> -15
+            0 -> -15 // Соперник уже прошёл домашний блок белых.
             else -> 0
         } })
         val engine = GameEngine(position) { 6 to 2 }
