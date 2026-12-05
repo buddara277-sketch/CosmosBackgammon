@@ -65,8 +65,11 @@ class NeuralPositionEvaluatorTest {
 
     @Test
     fun legacyV1CheckpointMigratesToExpandedNetwork() {
-        val legacy = NeuralPositionEvaluator(hidden = 64, seed = 321)
-        val snapshot = legacy.serialize().replace("COSMOS_NARDE_MLP_V2", "COSMOS_NARDE_MLP_V1")
+        val zeros194 = List(194) { "0.0" }.joinToString(",")
+        val snapshot = listOf(
+            "COSMOS_NARDE_MLP_V1", "1", zeros194, "0.0",
+            "0.0", "0.0", "0.0"
+        ).joinToString("\\n")
         val migrated = NeuralPositionEvaluator.deserialize(snapshot)
         assertEquals(128, migrated.hiddenSizeForTest())
         assertTrue(migrated.value(Position.initial(), Side.WHITE) in -1.0..1.0)
