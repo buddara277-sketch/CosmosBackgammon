@@ -99,9 +99,9 @@ internal object ExpertSearch {
         deadline = System.nanoTime() + budgetMillis * 1_000_000L
         nodes = 0
         return try {
-            kotlin.math.tanh(search(position, perspective, perspective, 1) / 120.0)
+            kotlin.math.tanh(search(position, perspective, perspective, 1) / 500.0)
         } catch (_: SearchTimeout) {
-            kotlin.math.tanh(evaluate(position, perspective) / 120.0)
+            kotlin.math.tanh(evaluate(position, perspective) / 500.0)
         }
     }
 
