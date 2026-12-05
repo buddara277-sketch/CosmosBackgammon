@@ -29,6 +29,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
+      - name: Restore previous trained neural model
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural-model-600-games
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 47562901990
+          path: app/build/neural-training
       - name: 100-game paired benchmark: level 1 vs upgraded level 5
         run: gradle testDebugUnitTest -Dcosmos.bot.benchmark.levels=1,5 -Dcosmos.bot.benchmark.pairs=50
       - name: Train value network on 600 games against upgraded level 5
