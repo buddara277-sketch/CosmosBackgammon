@@ -81,7 +81,7 @@ internal object NeuralExpectiminimax {
     ): Double {
         if (position.off(perspective) >= 15) return 1.0
         if (position.off(perspective.opponent()) >= 15) return -1.0
-        if (turnsLeft <= 0) return evaluator.value(position, perspective)
+        if (turnsLeft <= 0) return evaluator.value(position, perspective, side)
 
         val key = Key(
             position.points, position.whiteOff, position.blackOff,
