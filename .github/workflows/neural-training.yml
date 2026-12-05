@@ -52,6 +52,13 @@ jobs:
           path: app/build/neural-training/neural-tournament-report.txt
           if-no-files-found: error
           retention-days: 90
+      - name: Upload neural training diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-neural-training-diagnostics
+          path: app/build/neural-training/neural-training-report.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload legacy control model
         uses: actions/upload-artifact@v4
         with:
