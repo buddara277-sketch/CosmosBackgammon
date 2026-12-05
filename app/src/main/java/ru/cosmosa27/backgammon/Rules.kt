@@ -115,7 +115,13 @@ object Rules {
         val result = mutableListOf<List<Move>>()
         for (die in dice.distinct()) {
             val remaining = dice.toMutableList().also { it.remove(die) }
-            for (move in atomicMoves(position, side, die, headMoves, allowTwoFromHead)) {
+            val homeMoveAvailable = allInHome(position.points, side) && dice.any { remainingDie ->
+                hasAnyHomeMove(position, side, remainingDie, headMoves, allowTwoFromHead)
+            }
+            for (move in atomicMoves(
+                position, side, die, headMoves, allowTwoFromHead,
+                allowBearOff = !homeMoveAvailable
+            )) {
                 val next = apply(position, side, move)
                 val nextHeadMoves = headMoves + if (move.from == side.head) 1 else 0
                 for (tail in sequences(next, side, remaining, nextHeadMoves, allowTwoFromHead)) {
@@ -131,18 +137,12 @@ object Rules {
         side: Side,
         die: Int,
         headMoves: Int,
-        allowTwoFromHead: Boolean
+        allowTwoFromHead: Boolean,
+        allowBearOff: Boolean
     ): List<Move> {
         val board = position.points
         val headLimit = if (allowTwoFromHead) 2 else 1
         val result = mutableListOf<Move>()
-
-        // По правилу выброса сначала обязательно выполняются все доступные
-        // перемещения внутри дома. Снятие шашек разрешается только тогда,
-        // когда ни одной такой перестановки не осталось ни на одну из костей.
-        val hasHomeMove = allInHome(board, side) && hasAnyHomeMove(
-            position, side, listOf(die), headMoves, allowTwoFromHead
-        )
 
         for (from in 0..23) {
             if (board[from] * side.sign <= 0) continue
@@ -157,7 +157,7 @@ object Rules {
                     val next = apply(position, side, move)
                     if (!createsForbiddenSixBlock(next, side, to)) result += move
                 }
-            } else if (allInHome(board, side) && !hasHomeMove && canBearOff(board, side, from, die)) {
+            } else if (allowBearOff && allInHome(board, side) && canBearOff(board, side, from, die)) {
                 result += Move(from, -1, die)
             }
         }
@@ -174,14 +174,13 @@ object Rules {
     private fun hasAnyHomeMove(
         position: Position,
         side: Side,
-        dice: List<Int>,
+        die: Int,
         headMoves: Int,
         allowTwoFromHead: Boolean
     ): Boolean {
         val board = position.points
         val headLimit = if (allowTwoFromHead) 2 else 1
-        return dice.distinct().any { die ->
-            (18..23).any { progress ->
+        return (18..23).any { progress ->
                 val from = side.pointAt(progress)
                 if (board[from] * side.sign <= 0) return@any false
                 if (from == side.head && headMoves >= headLimit) return@any false

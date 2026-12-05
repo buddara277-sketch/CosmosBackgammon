@@ -152,7 +152,10 @@ class GameEngine(
         // После него движок пересчитает оставшиеся варианты, в том числе для других шашек.
         return Rules.checkerPrefixes(paths, from)
             .filter { it.lastOrNull()?.to == to }
-            .maxByOrNull { it.size }
+            .let { prefixes ->
+                if (to == -1) prefixes.minByOrNull { it.size }
+                else prefixes.maxByOrNull { it.size }
+            }
             .orEmpty()
     }
 
