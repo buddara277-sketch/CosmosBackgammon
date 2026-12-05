@@ -110,8 +110,11 @@ internal object NeuralSelfPlayTrainer {
         var errorCount = 0
         val batchSize = 64
         repeat(epochs) { epoch ->
-            val rate = learningRate * 0.5 * (1.0 + cos(PI * epoch / maxOf(1, epochs)))
-            val order = replay.indices.shuffled(random)
+            val rate = learningRate * 0.5 * (1.0 + cos(PI * epoch / maxOf(1, epochs - 1)))
+            val eligible = if (epoch == 0) replay.indices.filter { replay[it].endgame }
+                .ifEmpty { replay.indices.toList() }
+                else replay.indices.toList()
+            val order = eligible.shuffled(random)
             for (batchStart in order.indices step batchSize) {
                 val end = minOf(batchStart + batchSize, order.size)
                 val batch = (batchStart until end).map { offset ->
