@@ -103,7 +103,7 @@ internal object NeuralSelfPlayTrainer {
         // Endgame-first curriculum: prioritize positions with many checkers already borne off,
         // then mix in contact/race positions from earlier phases.
         val selected = teacherCandidates.sortedByDescending { it.endgame }.take(teacherLimit)
-        val validationIndices = selected.indices.filter { it % 10 == 0 }.take(200).toSet()
+        val validationIndices = selected.indices.filter { it % 10 == 0 || it % 10 == 1 }.take(200).toSet()
         val validationRandom = Random(seed xor 0x51A7)
         val validation = mutableListOf<ValidationSample>()
         for ((index, candidate) in selected.withIndex()) {
@@ -231,7 +231,6 @@ internal object NeuralSelfPlayTrainer {
         var compared = 0
         for (sample in samples) {
             val candidate = sample.candidate
-            val legal = Rules.legalMoves(candidate.position, candidate.perspective, sample.dice, 0)
             val teacherMove = sample.teacherMove ?: continue
             val legal = Rules.legalMoves(candidate.position, candidate.sideToMove, sample.dice, 0)
             if (legal.isEmpty()) continue
