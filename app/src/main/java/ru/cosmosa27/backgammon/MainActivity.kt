@@ -867,9 +867,12 @@ class MainActivity : Activity() {
                 6 + ((event.x - rightStart) / pointWidth).toInt().coerceIn(0, 5)
             } else return true
             val index = if (event.y < height / 2f) 11 - col else 12 + col
-            if (game.points[index] > 0) {
-                // Нажатие на свою занятую точку только выбирает шашку.
-                // Повторное нажатие снимает выбор; другая точка переключает выбор.
+            // По шашке (у внешнего края пункта) выбираем/переключаем шашку.
+            // По вершине подсвеченного пункта можно выполнить ход даже на свою стопку.
+            val tappedPointTip = abs(event.y - middle) < (middle - topEdge) * 0.45f
+            val moveToOccupiedPoint = game.points[index] > 0 &&
+                selected >= 0 && index in legalTargets && tappedPointTip
+            if (game.points[index] > 0 && !moveToOccupiedPoint) {
                 selected = if (selected == index) -1 else index
                 legalTargets = if (selected >= 0)
                     game.legalDestinations(selected).filter { it != selected }.toSet()
