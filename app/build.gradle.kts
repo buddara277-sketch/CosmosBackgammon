@@ -33,9 +33,21 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     testLogging {
         showStandardStreams = true
+    }
+
+    // Forward opt-in neural lab flags from the Gradle process to the forked test JVM.
+    listOf(
+        "cosmos.neural.selfplay.games",
+        "cosmos.neural.selfplay.seed",
+        "cosmos.neural.selfplay.epochs",
+        "cosmos.neural.selfplay.maxTurns",
+        "cosmos.neural.tournament.games",
+        "cosmos.neural.tournament.seed",
+        "cosmos.neural.tournament.maxTurns"
+    ).forEach { key ->
+        System.getProperty(key)?.let { systemProperty(key, it) }
     }
 }
