@@ -114,11 +114,12 @@ internal object NeuralSelfPlayTrainer {
             val order = replay.indices.shuffled(random)
             for (batchStart in order.indices step batchSize) {
                 val end = minOf(batchStart + batchSize, order.size)
-                for (offset in batchStart until end) {
+                val batch = (batchStart until end).map { offset ->
                     val sample = replay[order[offset]]
-                    errorSum += evaluator.trainFeatures(sample.features, sample.target, rate)
-                    errorCount++
+                    sample.features to sample.target
                 }
+                errorSum += evaluator.trainBatch(batch, rate) * batch.size
+                errorCount += batch.size
             }
         }
 
