@@ -93,12 +93,12 @@ internal object FourContestantTournament {
 
                     val firstAsWhite = playGame(
                         first, second, firstAsWhite = true,
-                        random = Random(pairSeed), model64 = model64, model128 = model128,
+                        seed = pairSeed, model64 = model64, model128 = model128,
                         maxTurns = maxTurnsPerGame
                     )
                     val secondAsWhite = playGame(
                         first, second, firstAsWhite = false,
-                        random = Random(pairSeed), model64 = model64, model128 = model128,
+                        seed = pairSeed, model64 = model64, model128 = model128,
                         maxTurns = maxTurnsPerGame
                     )
 
@@ -137,18 +137,20 @@ internal object FourContestantTournament {
         first: Player,
         second: Player,
         firstAsWhite: Boolean,
-        random: Random,
+        seed: Long,
         model64: NeuralPositionEvaluator,
         model128: NeuralValueNetworkV2,
         maxTurns: Int
     ): GameResult {
         Bot.resetOpponentStyle()
+        val diceRandom = Random(seed)
+        val moveRandom = Random(seed xor 0x5EED5EEDL)
         var position = Position.initial()
-        var openingA = random.nextInt(1, 7)
-        var openingB = random.nextInt(1, 7)
+        var openingA = diceRandom.nextInt(1, 7)
+        var openingB = diceRandom.nextInt(1, 7)
         while (openingA == openingB) {
-            openingA = random.nextInt(1, 7)
-            openingB = random.nextInt(1, 7)
+            openingA = diceRandom.nextInt(1, 7)
+            openingB = diceRandom.nextInt(1, 7)
         }
         val openingSide = if (openingA > openingB) Side.WHITE else Side.BLACK
         var side = openingSide
@@ -175,7 +177,7 @@ internal object FourContestantTournament {
                 val chosen = when (player) {
                     Player.BOT1 -> Bot.chooseMove(
                         position, side, legalFirstMoves, remainingDice,
-                        headMoves, 1, allowTwoFromHead
+                        headMoves, 1, allowTwoFromHead, random = moveRandom
                     )
                     Player.BOT5 -> Bot.chooseMove(
                         position, side, legalFirstMoves, remainingDice,
@@ -212,8 +214,8 @@ internal object FourContestantTournament {
 
             turns++
             side = side.opponent()
-            val a = random.nextInt(1, 7)
-            val b = random.nextInt(1, 7)
+            val a = diceRandom.nextInt(1, 7)
+            val b = diceRandom.nextInt(1, 7)
             dice = if (a == b) listOf(a, a, a, a) else listOf(a, b)
         }
         Bot.resetOpponentStyle()
