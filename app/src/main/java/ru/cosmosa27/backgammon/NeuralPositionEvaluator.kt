@@ -9,8 +9,8 @@ import kotlin.random.Random
 /**
  * Residual value network for long narde.
  *
- * V2 input: 24 points × 8 unary checker-count flags + 2 off-counts + 8 global features = 202.
- * The legacy V1 checkpoint is migrated into the first 64 units of the V2 network.
+ * V3 input: 24 points × 8 unary checker-count flags + 2 off-counts + 9 global features = 203.
+ * Legacy V1 and residual V2 checkpoints are migrated without discarding their learned weights.
  */
 internal class NeuralPositionEvaluator(
     private val hidden: Int = DEFAULT_HIDDEN,
