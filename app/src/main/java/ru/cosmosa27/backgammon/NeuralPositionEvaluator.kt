@@ -228,6 +228,70 @@ internal class NeuralPositionEvaluator(
         return loss.toDouble()
     }
 
+
+    /** True mini-batch Huber update with averaged gradients and weight decay. */
+    internal fun trainBatch(
+        samples: List<Pair<FloatArray, Double>>,
+        learningRate: Double,
+        weightDecay: Double = 0.00001
+    ): Double {
+        require(samples.isNotEmpty() && learningRate > 0.0)
+        val gradW1 = Array(hidden) { FloatArray(INPUTS) }
+        val gradB1 = FloatArray(hidden)
+        val gradW2 = Array(hidden) { FloatArray(hidden) }
+        val gradB2 = FloatArray(hidden)
+        val gradW3 = FloatArray(hidden)
+        var gradB3 = 0f
+        var totalLoss = 0.0
+
+        for ((input, target) in samples) {
+            require(input.size == INPUTS && target in -1.0..1.0)
+            val pass = forward(input)
+            val prediction = (baseValue(input) + RESIDUAL_SCALE * pass.value).coerceIn(-1f, 1f)
+            val error = prediction - target.toFloat()
+            val magnitude = abs(error)
+            totalLoss += if (magnitude <= HUBER_DELTA) 0.5 * error * error
+                else HUBER_DELTA * (magnitude - 0.5 * HUBER_DELTA)
+            if (prediction <= -1f || prediction >= 1f) continue
+
+            val huber = if (magnitude <= HUBER_DELTA) error
+                else HUBER_DELTA * kotlin.math.sign(error)
+            val outputDelta = huber * RESIDUAL_SCALE * (1f - pass.value * pass.value)
+            val secondDelta = FloatArray(hidden)
+            for (i in 0 until hidden) {
+                secondDelta[i] = outputDelta * w3[i] * if (pass.second[i] > 0f) 1f else 0f
+                gradW3[i] += outputDelta * pass.second[i]
+                gradB2[i] += secondDelta[i]
+                for (j in 0 until hidden) gradW2[i][j] += secondDelta[i] * pass.first[j]
+            }
+            gradB3 += outputDelta
+            val firstDelta = FloatArray(hidden)
+            for (i in 0 until hidden) {
+                var propagated = 0f
+                for (j in 0 until hidden) propagated += secondDelta[j] * w2[j][i]
+                firstDelta[i] = propagated * if (pass.first[i] > 0f) 1f else 0f
+                gradB1[i] += firstDelta[i]
+                for (j in 0 until INPUTS) gradW1[i][j] += firstDelta[i] * input[j]
+            }
+        }
+
+        val scale = (learningRate / samples.size).toFloat()
+        val decay = weightDecay.toFloat()
+        for (i in 0 until hidden) {
+            w3[i] -= scale * (gradW3[i] + decay * w3[i])
+            b2[i] -= scale * gradB2[i]
+            b1[i] -= scale * gradB1[i]
+            for (j in 0 until hidden) {
+                w2[i][j] -= scale * (gradW2[i][j] + decay * w2[i][j])
+            }
+            for (j in 0 until INPUTS) {
+                w1[i][j] -= scale * (gradW1[i][j] + decay * w1[i][j])
+            }
+        }
+        b3 -= scale * gradB3
+        return totalLoss / samples.size
+    }
+
     internal fun serialize(): String = buildString {
         appendLine("COSMOS_NARDE_MLP_V2")
         appendLine(hidden)
