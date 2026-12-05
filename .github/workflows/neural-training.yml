@@ -37,7 +37,9 @@ jobs:
           repository: ${{ github.repository }}
           run-id: 47562901990
           path: app/build/neural-training
-      - name: Preserve legacy model as immutable control\n        run: cp app/build/neural-training/cosmos-narde-mlp.txt app/build/neural-training/cosmos-narde-mlp-baseline.txt\n      - name: '100-game paired benchmark - level 1 vs upgraded level 5'
+      - name: Preserve legacy model as immutable control
+        run: cp app/build/neural-training/cosmos-narde-mlp.txt app/build/neural-training/cosmos-narde-mlp-baseline.txt
+      - name: '100-game paired benchmark - level 1 vs upgraded level 5'
         run: gradle testDebugUnitTest -Dcosmos.bot.benchmark.levels=1,5 -Dcosmos.bot.benchmark.pairs=50
       - name: Train value network on 600 games against upgraded level 5
         run: gradle testDebugUnitTest -Dcosmos.neural.selfplay.games=600 -Dcosmos.neural.selfplay.seed=20261207 -Dcosmos.neural.selfplay.epochs=5 -Dcosmos.neural.selfplay.maxTurns=700 -Dcosmos.neural.selfplay.teacherLimit=3000 -Dcosmos.neural.selfplay.teacherBudgetMs=18
@@ -50,7 +52,14 @@ jobs:
           path: app/build/neural-training/neural-tournament-report.txt
           if-no-files-found: error
           retention-days: 90
-      - name: Upload legacy control model\n        uses: actions/upload-artifact@v4\n        with:\n          name: cosmos-neural-model-baseline-v1\n          path: app/build/neural-training/cosmos-narde-mlp-baseline.txt\n          if-no-files-found: error\n          retention-days: 365\n      - name: Upload trained model
+      - name: Upload legacy control model
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-neural-model-baseline-v1
+          path: app/build/neural-training/cosmos-narde-mlp-baseline.txt
+          if-no-files-found: error
+          retention-days: 365
+      - name: Upload trained model
         uses: actions/upload-artifact@v4
         with:
           name: cosmos-neural-model-600-games
