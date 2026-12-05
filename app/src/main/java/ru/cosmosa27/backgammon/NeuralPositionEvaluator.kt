@@ -17,13 +17,14 @@ internal class NeuralPositionEvaluator(
     seed: Int = 20261205
 ) {
     companion object {
-        const val INPUTS = 202
+        const val INPUTS = 203
+        private const val V2_INPUTS = 202
         const val DEFAULT_HIDDEN = 128
         private const val LEGACY_INPUTS = 194
         private const val RESIDUAL_SCALE = 0.35f
         private const val HUBER_DELTA = 0.20f
 
-        fun encode(position: Position, perspective: Side): FloatArray {
+        fun encode(position: Position, perspective: Side, sideToMove: Side = perspective): FloatArray {
             val result = FloatArray(INPUTS)
             var ownPips = 0
             var enemyPips = 0
@@ -81,16 +82,22 @@ internal class NeuralPositionEvaluator(
             result[200] = enemyMade / 12f
             val contact = ownMax >= 0 && enemyMax >= 0 && ownMin <= enemyMax && enemyMin <= ownMax
             result[201] = if (contact) 1f else 0f
+            result[202] = if (sideToMove == perspective) 1f else 0f
             return result
         }
 
         internal fun deserialize(snapshot: String, preserveLegacyBehavior: Boolean = false): NeuralPositionEvaluator {
             val lines = snapshot.trim().lines()
             val version = lines.firstOrNull() ?: error("Empty model")
-            require(version == "COSMOS_NARDE_MLP_V1" || version == "COSMOS_NARDE_MLP_V2") {
+            require(version in setOf("COSMOS_NARDE_MLP_V1", "COSMOS_NARDE_MLP_V2", "COSMOS_NARDE_MLP_V3")) {
                 "Unknown model format: $version"
             }
-            val legacy = version.endsWith("V1")
+            val legacy = version == "COSMOS_NARDE_MLP_V1"
+            val inputWidth = when (version) {
+                "COSMOS_NARDE_MLP_V1" -> LEGACY_INPUTS
+                "COSMOS_NARDE_MLP_V2" -> V2_INPUTS
+                else -> INPUTS
+            }
             val oldWidth = lines.getOrNull(1)?.toIntOrNull() ?: error("Missing hidden layer width")
             require(oldWidth in 1..512)
             val model = NeuralPositionEvaluator(hidden = if (legacy && !preserveLegacyBehavior) DEFAULT_HIDDEN else oldWidth, seed = 0)
@@ -125,7 +132,10 @@ internal class NeuralPositionEvaluator(
                 for (i in copy until model.hidden) model.w3[i] = 0f
                 model.b3 = oldB3
             } else {
-                for (i in 0 until model.hidden) model.w1[i] = readVector(INPUTS)
+                for (i in 0 until model.hidden) {
+                    val oldWeights = readVector(inputWidth)
+                    oldWeights.copyInto(model.w1[i], endIndex = inputWidth)
+                }
                 readVector(model.hidden).copyInto(model.b1)
                 for (i in 0 until model.hidden) model.w2[i] = readVector(model.hidden)
                 readVector(model.hidden).copyInto(model.b2)
@@ -160,7 +170,10 @@ internal class NeuralPositionEvaluator(
     }
 
     fun value(position: Position, sideToMove: Side): Double =
-        valueFeatures(encode(position, sideToMove))
+        valueFeatures(encode(position, sideToMove, sideToMove))
+
+    fun value(position: Position, perspective: Side, sideToMove: Side): Double =
+        valueFeatures(encode(position, perspective, sideToMove))
 
     internal fun valueFeatures(input: FloatArray): Double {
         val pass = forward(input)
@@ -285,7 +298,7 @@ internal class NeuralPositionEvaluator(
     }
 
     internal fun serialize(): String = buildString {
-        appendLine("COSMOS_NARDE_MLP_V2")
+        appendLine("COSMOS_NARDE_MLP_V3")
         appendLine(hidden)
         for (row in w1) appendLine(row.joinToString(","))
         appendLine(b1.joinToString(","))
