@@ -5,7 +5,7 @@ concurrency:
 on:
   push:
     branches:
-      - 'experimental/neural-ai-prototype'
+      - 'experimental/neural-learning-v2'
     paths:
       - 'app/src/main/java/ru/cosmosa27/backgammon/Neural*.kt'
       - 'app/src/main/java/ru/cosmosa27/backgammon/Bot.kt'
@@ -37,10 +37,10 @@ jobs:
           repository: ${{ github.repository }}
           run-id: 47562901990
           path: app/build/neural-training
-      - name: '100-game paired benchmark - level 1 vs upgraded level 5'
+      - name: Preserve legacy model as immutable control\n        run: cp app/build/neural-training/cosmos-narde-mlp.txt app/build/neural-training/cosmos-narde-mlp-baseline.txt\n      - name: '100-game paired benchmark - level 1 vs upgraded level 5'
         run: gradle testDebugUnitTest -Dcosmos.bot.benchmark.levels=1,5 -Dcosmos.bot.benchmark.pairs=50
       - name: Train value network on 600 games against upgraded level 5
-        run: gradle testDebugUnitTest -Dcosmos.neural.selfplay.games=600 -Dcosmos.neural.selfplay.seed=20261207 -Dcosmos.neural.selfplay.epochs=5 -Dcosmos.neural.selfplay.maxTurns=700
+        run: gradle testDebugUnitTest -Dcosmos.neural.selfplay.games=600 -Dcosmos.neural.selfplay.seed=20261207 -Dcosmos.neural.selfplay.epochs=5 -Dcosmos.neural.selfplay.maxTurns=700 -Dcosmos.neural.selfplay.teacherLimit=3000 -Dcosmos.neural.selfplay.teacherBudgetMs=18
       - name: '100-game paired tournaments - neural vs levels 1 and 5'
         run: gradle testDebugUnitTest -Dcosmos.neural.tournament.games=100 -Dcosmos.neural.tournament.seed=20261208 -Dcosmos.neural.tournament.maxTurns=700
       - name: Upload tournament report
@@ -50,7 +50,7 @@ jobs:
           path: app/build/neural-training/neural-tournament-report.txt
           if-no-files-found: error
           retention-days: 90
-      - name: Upload trained model
+      - name: Upload legacy control model\n        uses: actions/upload-artifact@v4\n        with:\n          name: cosmos-neural-model-baseline-v1\n          path: app/build/neural-training/cosmos-narde-mlp-baseline.txt\n          if-no-files-found: error\n          retention-days: 365\n      - name: Upload trained model
         uses: actions/upload-artifact@v4
         with:
           name: cosmos-neural-model-600-games
