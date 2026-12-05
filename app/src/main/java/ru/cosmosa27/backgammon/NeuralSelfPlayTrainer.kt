@@ -22,7 +22,8 @@ internal object NeuralSelfPlayTrainer {
         val blackWins: Int,
         val averageTurns: Double,
         val meanSquaredTrainingError: Double,
-        val modelSnapshot: String
+        val modelSnapshot: String,
+        val initializedFromCheckpoint: Boolean
     )
 
     private data class PositionSample(
@@ -36,7 +37,8 @@ internal object NeuralSelfPlayTrainer {
         epochs: Int = 3,
         maxTurnsPerGame: Int = 500,
         hidden: Int = 64,
-        learningRate: Double = 0.0005
+        learningRate: Double = 0.0005,
+        initialModelSnapshot: String? = null
     ): Report {
         require(games > 0)
         require(epochs > 0)
@@ -45,7 +47,8 @@ internal object NeuralSelfPlayTrainer {
         require(learningRate > 0.0)
 
         val random = Random(seed)
-        val evaluator = NeuralPositionEvaluator(hidden = hidden, seed = seed)
+        val evaluator = initialModelSnapshot?.let(NeuralPositionEvaluator::deserialize)
+            ?: NeuralPositionEvaluator(hidden = hidden, seed = seed)
         val samples = mutableListOf<PositionSample>()
         var completed = 0
         var whiteWins = 0
@@ -106,7 +109,8 @@ internal object NeuralSelfPlayTrainer {
             blackWins = blackWins,
             averageTurns = if (completed == 0) 0.0 else totalTurns.toDouble() / completed,
             meanSquaredTrainingError = if (errorCount == 0) 0.0 else errorSum / errorCount,
-            modelSnapshot = evaluator.serialize()
+            modelSnapshot = evaluator.serialize(),
+            initializedFromCheckpoint = initialModelSnapshot != null
         )
     }
 
