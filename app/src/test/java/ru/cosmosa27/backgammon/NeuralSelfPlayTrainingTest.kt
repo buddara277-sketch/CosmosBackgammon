@@ -20,7 +20,9 @@ class NeuralSelfPlayTrainingTest {
 
         val seed = System.getProperty("cosmos.neural.selfplay.seed")?.toIntOrNull() ?: 20261205
         val epochs = System.getProperty("cosmos.neural.selfplay.epochs")?.toIntOrNull() ?: 3
-        val maxTurns = System.getProperty("cosmos.neural.selfplay.maxTurns")?.toIntOrNull() ?: 500
+        val maxTurns = System.getProperty("cosmos.neural.selfplay.maxTurns")?.toIntOrNull() ?: 700
+        val teacherLimit = System.getProperty("cosmos.neural.selfplay.teacherLimit")?.toIntOrNull() ?: 3000
+        val teacherBudget = System.getProperty("cosmos.neural.selfplay.teacherBudgetMs")?.toLongOrNull() ?: 18L
         val output = File("build/neural-training/cosmos-narde-mlp.txt")
         val previousModel = output.takeIf { it.isFile }?.readText()
         val report = NeuralSelfPlayTrainer.train(
@@ -28,7 +30,9 @@ class NeuralSelfPlayTrainingTest {
             seed = seed,
             epochs = epochs,
             maxTurnsPerGame = maxTurns,
-            initialModelSnapshot = previousModel
+            initialModelSnapshot = previousModel,
+            teacherLimit = teacherLimit,
+            teacherBudgetMillis = teacherBudget
         )
 
         output.parentFile?.mkdirs()
@@ -38,7 +42,7 @@ class NeuralSelfPlayTrainingTest {
             "NEURAL_SELFPLAY completed=${report.completedGames}/${report.requestedGames}, " +
                 "positions=${report.positions}, whiteWins=${report.whiteWins}, " +
                 "blackWins=${report.blackWins}, avgTurns=${report.averageTurns}, " +
-                "mse=${report.meanSquaredTrainingError}, continuedFromCheckpoint=${report.initializedFromCheckpoint}, model=${output.absolutePath}"
+                "huberLoss=${report.meanHuberTrainingLoss}, teacherPositions=${report.teacherPositions}, replayBuffer=${report.replayBufferPositions}, continuedFromCheckpoint=${report.initializedFromCheckpoint}, model=${output.absolutePath}"
         )
         assertTrue("At least one game must complete", report.completedGames > 0)
         assertTrue("Training set must contain positions", report.positions > 0)
