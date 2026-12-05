@@ -24,6 +24,7 @@ on:
       - "app/src/main/java/ru/cosmosa27/backgammon/Neural128Training.kt"
       - "app/src/test/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2Test.kt"
       - "app/src/test/java/ru/cosmosa27/backgammon/Neural128TrainingTest.kt"
+      - "app/build.gradle.kts"
       - ".github/workflows/neural-128-training.yml"
 
 jobs:
