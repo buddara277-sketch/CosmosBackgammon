@@ -39,7 +39,8 @@ class PairedTournamentTest {
                     games = games,
                     seed = seed + difficulty * 100003,
                     maxTurnsPerGame = maxTurns,
-                    opponentDifficulty = difficulty
+                    opponentDifficulty = difficulty,
+                    legacyControl = true
                 )
                 assertEquals("All baseline-network games vs level $difficulty must finish", games, baseline.completedGames)
                 summaries += summary("LEGACY CONTROL vs LEVEL $difficulty", baseline)
