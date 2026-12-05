@@ -6,33 +6,47 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Opt-in 100-game paired benchmark against levels 1-5 and neural self-play. */
+/** Paired comparison of the updated network and the preserved legacy control. */
 class PairedTournamentTest {
     @Test
-    fun compareNeuralAgainstLevelsOneAndFiveWhenRequested() {
+    fun compareUpdatedAndBaselineNetworksAgainstLevelsOneAndFiveWhenRequested() {
         val games = System.getProperty("cosmos.neural.tournament.games")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.neural.tournament.games=100 to run the tournament", games > 0)
 
         val modelFile = File("build/neural-training/cosmos-narde-mlp.txt")
-        assertTrue("Trained model is missing: ${modelFile.absolutePath}", modelFile.isFile)
-        val model = modelFile.readText()
-        val seed = System.getProperty("cosmos.neural.tournament.seed")?.toIntOrNull() ?: 20261206
+        assertTrue("Updated model is missing: ${modelFile.absolutePath}", modelFile.isFile)
+        val updatedModel = modelFile.readText()
+        val baselineFile = File("build/neural-training/cosmos-narde-mlp-baseline.txt")
+        val baselineModel = baselineFile.takeIf { it.isFile }?.readText()
+        val seed = System.getProperty("cosmos.neural.tournament.seed")?.toIntOrNull() ?: 20261208
         val maxTurns = System.getProperty("cosmos.neural.tournament.maxTurns")?.toIntOrNull() ?: 700
         val summaries = mutableListOf<String>()
 
         for (difficulty in listOf(1, 5)) {
-            val report = PairedTournament.run(
-                modelSnapshot = model,
+            val updated = PairedTournament.run(
+                modelSnapshot = updatedModel,
                 games = games,
                 seed = seed + difficulty * 100003,
                 maxTurnsPerGame = maxTurns,
                 opponentDifficulty = difficulty
             )
-            assertEquals("All games vs level $difficulty must finish", games, report.completedGames)
-            summaries += summary("NEURAL vs LEVEL $difficulty", report)
+            assertEquals("All updated-network games vs level $difficulty must finish", games, updated.completedGames)
+            summaries += summary("UPDATED NEURAL vs LEVEL $difficulty", updated)
+
+            if (baselineModel != null) {
+                val baseline = PairedTournament.run(
+                    modelSnapshot = baselineModel,
+                    games = games,
+                    seed = seed + difficulty * 100003,
+                    maxTurnsPerGame = maxTurns,
+                    opponentDifficulty = difficulty
+                )
+                assertEquals("All baseline-network games vs level $difficulty must finish", games, baseline.completedGames)
+                summaries += summary("LEGACY CONTROL vs LEVEL $difficulty", baseline)
+            }
         }
 
-        val output = summaries.joinToString("\\n\\n")
+        val output = summaries.joinToString("\n\n")
         println(output)
         val reportFile = File("build/neural-training/neural-tournament-report.txt")
         reportFile.parentFile?.mkdirs()
