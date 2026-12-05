@@ -384,7 +384,7 @@ class RulesTest {
     @Test fun exactBearingOffIsAllowedAlongsideHomeMovesAndOversizedDiceCannotSkipHigherCheckers() {
         val position = Position(List(24) { i -> when (i) {
             18, 19, 20, 21, 22, 23 -> 1
-            12 -> -15
+            0 -> -15
             else -> 0
         } })
         val firstMoves = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 3), 0)
