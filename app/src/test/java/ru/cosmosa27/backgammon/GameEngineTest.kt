@@ -34,6 +34,36 @@ class GameEngineTest {
         assertEquals(2, engine.whiteBarredOff)
     }
 
+    @Test fun engineOffersExactSixBearOffAndTwoPointMoveAsSeparateChoices() {
+        // Все 15 белых шашек находятся дома; все пункты 1–6 заняты.
+        // При броске 6 и 2 шашку с пункта 6 можно сразу снять шестёркой,
+        // либо передвинуть на пункт 4 двойкой — без предварительного хода.
+        val position = Position(List(24) { i -> when (i) {
+            18 -> 2 // пункт 6
+            19 -> 2 // пункт 5
+            20 -> 2 // пункт 4
+            21 -> 3 // пункт 3
+            22 -> 3 // пункт 2
+            23 -> 3 // пункт 1
+            12 -> -15
+            else -> 0
+        } })
+        val engine = GameEngine(position) { 6 to 2 }
+
+        engine.roll()
+        assertTrue(engine.whiteTurn)
+        assertTrue("С пункта 6 должен быть доступен немедленный выброс шестёркой",
+            engine.legalMovePath(18, -1) == listOf(Move(18, -1, 6)))
+        assertTrue("С пункта 6 должен оставаться отдельный ход двойкой",
+            engine.legalMovePath(18, 20) == listOf(Move(18, 20, 2)))
+
+        assertTrue("Выброс должен выполняться без предварительного перемещения",
+            engine.moveTo(18, -1))
+        assertEquals(1, engine.whiteBarredOff)
+        assertEquals(listOf(2), engine.dice)
+        assertTrue(engine.whiteTurn)
+    }
+
     @Test fun playerCanUndoOnlyTheFirstCheckerActionOfTheTurn() {
         val engine = GameEngine { 6 to 5 }
         engine.openingRoll()

@@ -486,7 +486,7 @@ class MainActivity : Activity() {
             rightGutter = RectF(inner.right + dp(5), inner.top + dp(5), outer.right - dp(8), inner.bottom - dp(5))
             // Вся боковая полоса, а не только узкая внутренняя часть желоба, принимает касание.
             leftOffHitArea = RectF(outer.left, inner.top, inner.left + dp(4), inner.bottom)
-            rightOffHitArea = RectF(inner.right - dp(4), inner.top, outer.right, inner.bottom)
+            rightOffHitArea = RectF(inner.right - dp(12), outer.top, outer.right, outer.bottom)
             p.color = 0x5530140B
             canvas.drawRoundRect(RectF(inner.left + 3f, inner.top + 3f, inner.right - 3f, inner.bottom - 3f), 7f, 7f, p)
             barWidth = max(dp(48).toFloat(), w * 0.075f)
