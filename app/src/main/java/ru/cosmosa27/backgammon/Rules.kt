@@ -104,6 +104,15 @@ object Rules {
         return Position(board, whiteOff, blackOff)
     }
 
+    /**
+     * Перебирает оба возможных порядка костей, как эталонный движок:
+     * каждый порядок обязан использовать текущую кость, если ход ею возможен;
+     * если нельзя — последовательность заканчивается, а второй порядок
+     * проверяет возможность сыграть другой костью первой.
+     *
+     * Повторные состояния в пределах одного порядка не обходятся заново.
+     * Терминальные позиции дедуплицируются, сохраняя наиболее длинный ход.
+     */
     private fun sequences(
         position: Position,
         side: Side,
@@ -112,18 +121,59 @@ object Rules {
         allowTwoFromHead: Boolean
     ): List<List<Move>> {
         if (dice.isEmpty()) return listOf(emptyList())
-        val result = mutableListOf<List<Move>>()
-        for (die in dice.distinct()) {
-            val remaining = dice.toMutableList().also { it.remove(die) }
-            for (move in atomicMoves(position, side, die, headMoves, allowTwoFromHead)) {
-                val next = apply(position, side, move)
-                val nextHeadMoves = headMoves + if (move.from == side.head) 1 else 0
-                for (tail in sequences(next, side, remaining, nextHeadMoves, allowTwoFromHead)) {
-                    result += listOf(move) + tail
+
+        val orders = if (dice.size == 2 && dice[0] != dice[1]) {
+            listOf(dice, dice.reversed())
+        } else {
+            listOf(dice)
+        }
+        val terminalByPosition = linkedMapOf<Position, List<Move>>()
+
+        for (order in orders) {
+            val visited = hashSetOf<String>()
+
+            fun visit(
+                current: Position,
+                dieIndex: Int,
+                currentHeadMoves: Int,
+                path: List<Move>
+            ) {
+                val stateKey = current.points.joinToString(",") +
+                    "|$dieIndex|$currentHeadMoves"
+                if (!visited.add(stateKey)) return
+
+                if (dieIndex >= order.size) {
+                    val previous = terminalByPosition[current]
+                    if (previous == null || path.size > previous.size) {
+                        terminalByPosition[current] = path
+                    }
+                    return
+                }
+
+                val die = order[dieIndex]
+                val moves = atomicMoves(
+                    current, side, die, currentHeadMoves, allowTwoFromHead
+                )
+                if (moves.isEmpty()) {
+                    val previous = terminalByPosition[current]
+                    if (previous == null || path.size > previous.size) {
+                        terminalByPosition[current] = path
+                    }
+                    return
+                }
+
+                for (move in moves) {
+                    val next = apply(current, side, move)
+                    val nextHeadMoves = currentHeadMoves +
+                        if (move.from == side.head) 1 else 0
+                    visit(next, dieIndex + 1, nextHeadMoves, path + move)
                 }
             }
+
+            visit(position, 0, headMoves, emptyList())
         }
-        return if (result.isEmpty()) listOf(emptyList()) else result
+
+        return terminalByPosition.values.toList()
     }
 
     private fun atomicMoves(

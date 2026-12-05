@@ -397,4 +397,41 @@ class RulesTest {
             moves.any { it.from == 18 && it.to == -1 })
     }
 
+
+    @Test fun bearingOffWithFiveDoesNotSkipTheRemainingOneOnAnotherChecker() {
+        // Белые стоят на пунктах 4 и 1. Кость 5 снимает шашку с пункта 4,
+        // после чего кость 1 обязана оставаться доступной для второй шашки.
+        val position = Position(List(24) { i -> when (i) {
+            20, 23 -> 1
+            12 -> -15
+            else -> 0
+        } })
+
+        val firstMoves = Rules.legalMoves(position, Side.WHITE, listOf(5, 1), 0)
+        assertTrue(firstMoves.any { it == Move(from = 20, to = -1, die = 5) })
+
+        val afterFive = Rules.apply(
+            position, Side.WHITE, Move(from = 20, to = -1, die = 5)
+        )
+        val remaining = Rules.legalMoves(afterFive, Side.WHITE, listOf(1), 0)
+
+        assertTrue("После выброса пятёркой должна оставаться возможность сыграть единицу",
+            remaining.any { it == Move(from = 23, to = -1, die = 1) })
+    }
+
+    @Test fun turnSearchChecksBothOrdersOfDifferentDice() {
+        // Если первым сыграть 1, то можно затем сыграть 5; обратный порядок
+        // тоже проверяется движком, чтобы не потерять доступную полную комбинацию.
+        val position = Position(List(24) { i -> when (i) {
+            20, 23 -> 1
+            12 -> -15
+            else -> 0
+        } })
+        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 1), 0)
+
+        assertTrue(paths.any { path ->
+            path.size == 2 && path.all { it.to == -1 } &&
+                path.map { it.die }.toSet() == setOf(1, 5)
+        })
+    }
 }
