@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private var matchRecorded = false
     private var gameSessionId = 0
     private var toneGenerator: ToneGenerator? = null
+    private var soundEnabled = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +42,7 @@ class MainActivity : Activity() {
         playerPoints = prefs.getInt("playerPoints", 0)
         botPoints = prefs.getInt("botPoints", 0)
         toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
+        soundEnabled = getSharedPreferences("history", MODE_PRIVATE).getBoolean("soundEnabled", true)
         showMenu()
     }
 
@@ -131,6 +133,11 @@ class MainActivity : Activity() {
         root.addView(levels, LinearLayout.LayoutParams(dp(300), dp(52)))
         root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(dp(300), dp(54)))
         root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
+        root.addView(actionButton(if (soundEnabled) "ЗВУК: ВКЛЮЧЁН" else "ЗВУК: ВЫКЛЮЧЕН") {
+            soundEnabled = !soundEnabled
+            getSharedPreferences("history", MODE_PRIVATE).edit().putBoolean("soundEnabled", soundEnabled).apply()
+            showMenu()
+        }, LinearLayout.LayoutParams(dp(300), dp(48)))
         root.addView(label("Натуральное дерево • матовые фишки • офлайн", 13f, 0xFFC9AE8B.toInt()))
         setContentView(root)
     }
@@ -165,8 +172,8 @@ class MainActivity : Activity() {
         root.findViewWithTag<View>("board")?.invalidate()
     }
 
-    private fun playDice() { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180) }
-    private fun playMove() { toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
+    private fun playDice() { if (soundEnabled) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180) }
+    private fun playMove() { if (soundEnabled) toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
 
     private fun rollForPlayer() {
         if (!game.whiteTurn || game.gameOver || game.dice.isNotEmpty()) return
@@ -238,7 +245,7 @@ class MainActivity : Activity() {
             botPoints += result?.type?.points ?: 1
         }
         saveStats()
-        toneGenerator?.startTone(ToneGenerator.TONE_PROP_PROMPT, 350)
+        if (soundEnabled) toneGenerator?.startTone(ToneGenerator.TONE_PROP_PROMPT, 350)
         AlertDialog.Builder(this)
             .setTitle(if (result?.winner == Side.WHITE) "Победа!" else "Партия окончена")
             .setMessage(game.lastMessage + "\n\nПобед: $wins   Поражений: $losses" +
@@ -720,26 +727,27 @@ class MainActivity : Activity() {
                 val cy = if (upper) edge + radius + i * step else edge - radius - i * step
                 val light = game.points[index] > 0
                 // Выраженная боковая стенка, нижняя фаска и полированная верхняя поверхность.
-                p.setShadowLayer(7f, 2f, 5f, 0xCC000000.toInt())
-                p.shader = LinearGradient(cx - radius, cy - radius * 0.4f, cx + radius, cy + radius,
-                    if (light) 0xFFFFEBC8.toInt() else 0xFF56372A.toInt(),
-                    if (light) 0xFF9A653A.toInt() else 0xFF100906.toInt(), Shader.TileMode.CLAMP)
+                p.setShadowLayer(dp(4).toFloat(), dp(1).toFloat(), dp(3).toFloat(), 0xAA000000.toInt())
+                p.shader = LinearGradient(cx - radius, cy - radius * 0.25f, cx + radius * 0.35f, cy + radius,
+                    if (light) 0xFFE8D3A9.toInt() else 0xFF493024.toInt(),
+                    if (light) 0xFFB58A55.toInt() else 0xFF21140E.toInt(), Shader.TileMode.CLAMP)
                 c.drawOval(RectF(cx - radius, cy - radius * 0.48f, cx + radius, cy + radius * 1.02f), p)
                 p.clearShadowLayer()
                 p.shader = null
-                p.shader = LinearGradient(cx - radius, cy - radius, cx + radius, cy + radius,
-                    if (light) 0xFFFFF3D9.toInt() else 0xFF624031.toInt(),
-                    if (light) 0xFFE1C38E.toInt() else 0xFF1D100B.toInt(), Shader.TileMode.CLAMP)
+                p.shader = LinearGradient(cx - radius * 0.65f, cy - radius, cx + radius, cy + radius,
+                    if (light) 0xFFE9D5B0.toInt() else 0xFF513729.toInt(),
+                    if (light) 0xFFD0B17D.toInt() else 0xFF302017.toInt(), Shader.TileMode.CLAMP)
                 c.drawCircle(cx, cy, radius - 1f, p)
                 p.shader = null
                 p.color = if (light) 0xFF8B5D35.toInt() else 0xFFC29A62.toInt()
                 p.style = Paint.Style.STROKE
                 p.strokeWidth = max(2f, radius * 0.11f)
                 c.drawCircle(cx, cy, radius - 1f, p)
-                p.color = if (light) 0xFFFFF8E8.toInt() else 0xFFB9B0A4.toInt()
-                p.strokeWidth = max(1f, radius * 0.035f)
-                c.drawArc(RectF(cx - radius * 0.78f, cy - radius * 0.78f, cx + radius * 0.78f, cy + radius * 0.78f),
-                    205f, 115f, false, p)
+                // Матовая поверхность: убираем пластиковый блик, оставляем тонкую естественную фаску.
+                p.color = if (light) 0x66FFF0D0 else 0x667B5A43
+                p.strokeWidth = max(1f, radius * 0.025f)
+                c.drawArc(RectF(cx - radius * 0.84f, cy - radius * 0.84f, cx + radius * 0.84f, cy + radius * 0.84f),
+                    205f, 105f, false, p)
                 p.shader = null
                 drawCheckerTexture(c, cx, cy, radius, light)
                 if (index == selected) {
