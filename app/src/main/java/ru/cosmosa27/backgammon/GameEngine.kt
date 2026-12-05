@@ -8,7 +8,16 @@ class GameEngine(
         Random.nextInt(1, 7) to Random.nextInt(1, 7)
     }
 ) {
+    /** Внутренний конструктор для проверки реальных игровых ситуаций на заданной позиции. */
+    internal constructor(initialPosition: Position, diceSource: () -> Pair<Int, Int>) : this(diceSource) {
+        position = initialPosition
+        awaitingOpeningRoll = false
+    }
+
     private var position = Position.initial()
+    // Полный допустимый план текущего броска. После каждого шага оставляем
+    // только продолжения, в которых этот шаг был первым (модель эталонного движка).
+    private var turnPaths: List<List<Move>> = emptyList()
     val points: IntArray get() = position.points.toIntArray()
     val whiteBarredOff: Int get() = position.whiteOff
     val blackBarredOff: Int get() = position.blackOff
@@ -33,6 +42,7 @@ class GameEngine(
     private var undoUsedDice: List<Int> = emptyList()
     private var undoHeadMoves = 0
     private var undoLastMessage = ""
+    private var undoTurnPaths: List<List<Move>> = emptyList()
     private var playerActionsThisTurn = 0
     val canUndoPlayerMove: Boolean
         get() = undoPosition != null && playerActionsThisTurn == 1 && whiteTurn && !gameOver
@@ -45,6 +55,7 @@ class GameEngine(
             undoUsedDice = usedDice.toList()
             undoHeadMoves = headMoves
             undoLastMessage = lastMessage
+            undoTurnPaths = turnPaths
         } else {
             undoPosition = null
         }
@@ -58,6 +69,7 @@ class GameEngine(
         usedDice = undoUsedDice.toMutableList()
         headMoves = undoHeadMoves
         lastMessage = undoLastMessage
+        turnPaths = undoTurnPaths
         undoPosition = null
         playerActionsThisTurn = 0
         return true
@@ -71,6 +83,7 @@ class GameEngine(
 
     fun reset() {
         position = Position.initial()
+        turnPaths = emptyList()
         dice.clear()
         lastRolledDice = emptyList()
         usedDice.clear()
@@ -104,6 +117,7 @@ class GameEngine(
         usedDice.clear()
         lastMessage = if (whiteTurn) "Первый ход за вами: $white против $black"
             else "Бот начинает: $black против $white"
+        refreshTurnPaths()
     }
 
     fun roll() {
@@ -119,17 +133,21 @@ class GameEngine(
         undoPosition = null
         playerActionsThisTurn = 0
         lastMessage = "Кубики: $a и $b"
+        refreshTurnPaths()
         if (legalMoves().isEmpty()) endTurn()
     }
 
-    fun legalMoves(): List<Move> = Rules.legalMoves(
-        position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
-    )
-
-    fun legalMovePath(from: Int, to: Int): List<Move> {
-        val paths = Rules.legalMovePaths(
+    private fun refreshTurnPaths() {
+        turnPaths = if (dice.isEmpty()) emptyList() else Rules.legalMovePaths(
             position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
         )
+    }
+
+    /** Первые шаги заранее рассчитанных полных вариантов броска. */
+    fun legalMoves(): List<Move> = turnPaths.mapNotNull { it.firstOrNull() }.distinct()
+
+    fun legalMovePath(from: Int, to: Int): List<Move> {
+        val paths = turnPaths
         // Разрешаем выбрать любой законный непрерывный отрезок хода одной шашкой.
         // После него движок пересчитает оставшиеся варианты, в том числе для других шашек.
         return Rules.checkerPrefixes(paths, from)
@@ -139,9 +157,7 @@ class GameEngine(
     }
 
     fun legalDestinations(from: Int): List<Int> {
-        val paths = Rules.legalMovePaths(
-            position, if (whiteTurn) Side.WHITE else Side.BLACK, dice, headMoves, allowTwoFromHead
-        )
+        val paths = turnPaths
         return Rules.checkerPrefixes(paths, from)
             .mapNotNull { it.lastOrNull()?.to }
             .distinct()
@@ -196,6 +212,9 @@ class GameEngine(
 
     private fun apply(move: Move) {
         val side = if (whiteTurn) Side.WHITE else Side.BLACK
+        // Сохраняем ограничение на полный бросок: первый выбранный шаг
+        // обязан оставлять хотя бы одно продолжение максимальной длины.
+        turnPaths = turnPaths.filter { it.firstOrNull() == move }.map { it.drop(1) }
         position = Rules.apply(position, side, move)
         if (move.from == side.head) headMoves++
         usedDice.add(move.die)
@@ -205,6 +224,7 @@ class GameEngine(
     private fun endTurn() {
         dice.clear()
         usedDice.clear()
+        turnPaths = emptyList()
         whiteTurn = !whiteTurn
         headMoves = 0
         isDoubleRoll = false

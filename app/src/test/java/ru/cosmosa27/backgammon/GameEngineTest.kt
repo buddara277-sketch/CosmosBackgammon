@@ -4,6 +4,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameEngineTest {
+
+    @Test fun bearingOffFiveKeepsTheOneAvailableForAnotherCheckerInTheSameTurn() {
+        val position = Position(List(24) { i -> when (i) {
+            20, 23 -> 1 // Белые: пункты 4 и 1
+            12 -> -15
+            else -> 0
+        } })
+        val engine = GameEngine(position) { 5 to 1 }
+
+        engine.roll()
+        assertTrue(engine.whiteTurn)
+        assertTrue(engine.legalMoves().contains(Move(from = 20, to = -1, die = 5)))
+
+        assertTrue("Выброс пятёркой должен быть принят", engine.moveTo(20, -1))
+        assertTrue("После первого выброса ход ещё принадлежит белым", engine.whiteTurn)
+        assertEquals(listOf(1), engine.dice)
+        assertTrue("Единица должна остаться доступной для второй шашки",
+            engine.legalMoves().contains(Move(from = 23, to = -1, die = 1)))
+
+        assertTrue(engine.moveTo(23, -1))
+        assertFalse("После использования обеих костей ход должен перейти чёрным", engine.whiteTurn)
+        assertEquals(2, engine.whiteBarredOff)
+    }
+
     @Test fun playerCanUndoOnlyTheFirstCheckerActionOfTheTurn() {
         val engine = GameEngine { 6 to 5 }
         engine.openingRoll()
