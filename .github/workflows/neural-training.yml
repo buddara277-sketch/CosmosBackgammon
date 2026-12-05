@@ -12,6 +12,7 @@ on:
       - 'app/src/main/java/ru/cosmosa27/backgammon/ExpertSearch.kt'
       - 'app/src/test/java/ru/cosmosa27/backgammon/BotStrengthBenchmarkTest.kt'
       - 'app/src/test/java/ru/cosmosa27/backgammon/NeuralSelfPlayTrainingTest.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/NeuralPositionEvaluatorTest.kt'
       - 'app/src/main/java/ru/cosmosa27/backgammon/PairedTournament.kt'
       - 'app/src/test/java/ru/cosmosa27/backgammon/PairedTournamentTest.kt'
       - 'app/build.gradle.kts'
