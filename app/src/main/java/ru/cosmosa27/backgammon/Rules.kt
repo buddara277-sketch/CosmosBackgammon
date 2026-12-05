@@ -165,15 +165,15 @@ object Rules {
         if (die < pointNumber) return false
         if (die == pointNumber) return true
 
-        // По п. 5.4.36–5.4.37 правил длинных нард:
-        // точный бросок снимает шашку с одноимённого пункта.
-        // Если на пункте, соответствующем кости, шашек нет,
-        // разрешено снять шашку с любого пункта с меньшим номером.
-        // Пункты с большим номером не запрещают такой вынос.
-        val hasCheckerOnRolledPoint = board.indices.any { point ->
-            board[point] * side.sign > 0 && side.homePointNumber(point) == die
+        // При переборе: шашку можно снять только с самого дальнего
+        // занятого пункта. Если кубик больше номера пункта, все пункты
+        // с большим номером должны быть пустыми (как в эталонном движке
+        // LongBackgammon v1.8.0).
+        val hasCheckerOnHigherPoint = board.indices.any { point ->
+            val number = side.homePointNumber(point)
+            board[point] * side.sign > 0 && number != null && number > pointNumber
         }
-        return !hasCheckerOnRolledPoint
+        return !hasCheckerOnHigherPoint
     }
 
     /**

@@ -284,10 +284,22 @@ class RulesTest {
         assertFalse(moves.any { it.from == 23 && it.to == -1 && it.die == 2 })
     }
 
+    @Test fun oversizedDieCannotBearOffWhileAnyHigherHomePointIsOccupied() {
+        // Кубик 6 не снимает шашку с пункта 3, пока на пункте 5 остаётся шашка.
+        val position = Position(List(24) { i -> when (i) {
+            19, 21 -> 1 // пункты 5 и 3
+            12 -> -15
+            else -> 0
+        } })
+        val moves = Rules.legalMoves(position, Side.WHITE, listOf(6), 0)
+        assertFalse(moves.any { it.from == 21 && it.to == -1 && it.die == 6 })
+        assertTrue(moves.any { it.from == 19 && it.to == -1 && it.die == 6 })
+    }
+
     @Test fun rollTwoAndThreeCanUseBothDiceIncludingBearOffFromPointOne() {
-        // На пунктах 1 и 4 стоят шашки. Пункты 2 и 3 пусты.
-        // Кость 3 может снять шашку с пункта 1, а кость 2 — передвинуть
-        // шашку с пункта 4 на пункт 2: оба значения должны быть сыграны.
+        // На пунктах 1 и 4 стоят шашки. Сначала кость 3 переводит
+        // шашку с пункта 4 на пункт 1, затем кость 2 снимает её с пункта 1.
+        // После первого хода пункт 4 освобождён, а пункты 2..6 пусты.
         val position = Position(List(24) { i -> when (i) {
             20, 23 -> 1
             12 -> -15
@@ -297,8 +309,8 @@ class RulesTest {
         assertTrue("Должен существовать полный ход с выбросом с пункта 1",
             paths.any { path ->
                 path.size == 2 &&
-                    path.any { it.from == 23 && it.to == -1 } &&
-                    path.map { it.die }.toSet() == setOf(2, 3)
+                    path[0] == Move(from = 20, to = 23, die = 3) &&
+                    path[1] == Move(from = 23, to = -1, die = 2)
             })
     }
 
