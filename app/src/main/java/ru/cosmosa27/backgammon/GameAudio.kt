@@ -3,6 +3,9 @@ package ru.cosmosa27.backgammon
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +21,9 @@ import java.net.URL
  */
 class GameAudio(context: Context) {
     companion object {
+        private const val RATE = 22050
+        private const val BLOCK = 1024
+        private const val TWO_PI = 2.0 * PI
         private const val DICE_URL = "https://sfxmint.com/dl/impact-dice-roll-15.mp3?trim=1"
         private const val PIECE_URL = "https://sfxmint.com/dl/wooden-game-piece-placement-01.mp3?trim=1"
     }
@@ -196,12 +202,12 @@ class GameAudio(context: Context) {
     }
 
     private fun renderWinSound(output: android.media.AudioTrack) {
-        val samples = ShortArray(1024)
+        val samples = ShortArray(BLOCK)
         while (running) {
             for (i in samples.indices) {
                 val frame = cursor++
                 val elapsed = frame - winAt
-                val value = if (elapsed in 0 until 23152L) winSound(elapsed) else 0.0
+                val value = if (elapsed in 0 until (RATE * 1.05).toLong()) winSound(elapsed) else 0.0
                 samples[i] = (value.coerceIn(-0.92, 0.92) * 32767.0).toInt().toShort()
             }
             if (!running) break
