@@ -73,16 +73,23 @@ object Bot {
         require(moves.isNotEmpty())
         val level = difficulty.coerceIn(1, 5)
 
-        // 1. Новичок: любой ход из уже проверенного Rules списка.
-        if (level == 1) return moves.random()
+        // 1. Новичок: простая тактика — иногда освобождает голову и строит пункты,
+        // но выбирает случайно среди нескольких неплохих вариантов.
+        if (level == 1) {
+            val shortlist = moves.sortedByDescending { move ->
+                beginnerMoveScore(position, side, move)
+            }.take(minOf(3, moves.size))
+            return shortlist.random()
+        }
 
-        // 2. Любитель: простая оценка одного шага с небольшим количеством ошибок.
+        // 2. Любитель: оценивает позицию после шага, безопасность и построение пунктов.
         if (level == 2) {
             return moves.maxBy { move ->
                 val next = Rules.apply(position, side, move)
                 evaluate(next, side) +
                     safetyBonus(next, side) +
-                    Random.nextDouble(-5.0, 5.0)
+                    moveShapeBonus(position, next, side, move) +
+                    Random.nextDouble(-2.5, 2.5)
             }
         }
 
@@ -100,21 +107,21 @@ object Bot {
         }
 
         // 3. Средний и 4. Продвинутый: поиск полного текущего броска.
-        val ownWidth = if (level == 3) 8 else 10
+        val ownWidth = if (level == 3) 12 else 14
         val candidates = completeTurnBeam(
             position, side, dice, headMoves, allowTwoFromHead, ownWidth
         ).filter { it.path.firstOrNull() in moves }
         if (candidates.isEmpty()) return moves.first()
 
         if (level == 3) {
-            return candidates.maxBy { evaluate(it.position, side) }
+            return candidates.maxBy { evaluate(it.position, side) + safetyBonus(it.position, side) }
                 .path.firstOrNull() ?: moves.first()
         }
 
         // 4. Продвинутый: ожидаемое качество позиции после ответа на все 21 бросок.
         if (level == 4) {
             val best = candidates.maxByOrNull { node ->
-                expectedOpponentReply(node.position, side, replyWidth = 3)
+                expectedOpponentReply(node.position, side, replyWidth = 5)
             }
             return best?.path?.firstOrNull() ?: moves.first()
         }
@@ -160,7 +167,9 @@ object Bot {
             if (expanded.isEmpty()) break
             // Ограниченная ширина не даёт поиску разрастаться на телефоне.
             beam = expanded
-                .sortedByDescending { evaluate(it.position, side) }
+                .sortedByDescending {
+                    evaluate(it.position, side) + safetyBonus(it.position, side)
+                }
                 .take(width)
         }
         return beam.filter { it.path.isNotEmpty() }
@@ -299,6 +308,31 @@ object Bot {
             if (progress >= 18) homeCheckers += count
         }
         return madePoints * buildRate * 0.8 + homeCheckers * homeRate * 0.12
+    }
+
+    /** Очень простая оценка для новичка: движение с головы и создание собственного пункта. */
+    private fun beginnerMoveScore(position: Position, side: Side, move: Move): Double {
+        val next = Rules.apply(position, side, move)
+        val releasedHead = if (move.from == side.head && move.to != -1) 2.0 else 0.0
+        val builtPoint = if (move.to >= 0 && position.points[move.to] * side.sign == 1) 1.5 else 0.0
+        val bearOff = if (move.to == -1) 5.0 else 0.0
+        val remainingHead = maxOf(0, next.points[side.head] * side.sign)
+        return releasedHead + builtPoint + bearOff - remainingHead * 0.08
+    }
+
+    /** Маленький тактический бонус: строить пункты, снимать шашки с головы и выносить. */
+    private fun moveShapeBonus(
+        before: Position,
+        after: Position,
+        side: Side,
+        move: Move
+    ): Double {
+        val builtPoint = if (move.to >= 0 && before.points[move.to] * side.sign == 1) 2.4 else 0.0
+        val releasedHead = if (move.from == side.head && move.to != -1) 1.2 else 0.0
+        val bearOff = if (move.to == -1) 10.0 else 0.0
+        val headReduction = maxOf(0, before.points[side.head] * side.sign) -
+            maxOf(0, after.points[side.head] * side.sign)
+        return builtPoint + releasedHead + bearOff + headReduction * 0.25
     }
 
     /** Небольшая надбавка за связные шашки и штраф за одиночные у блоков соперника. */
