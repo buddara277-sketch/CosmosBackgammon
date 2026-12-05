@@ -5,7 +5,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: four-contestant-tournament-\${{ github.ref }}
+  group: four-contestant-tournament-${{ github.ref }}
   cancel-in-progress: false
 
 on:
@@ -44,8 +44,8 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: cosmos-neural-model-600-games
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           run-id: 47562901990
           path: app/build/neural-training-128/control
 
@@ -53,9 +53,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: cosmos-neural-model-128-v2
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
-          run-id: \${{ inputs.training_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.training_run_id || '47582687907' }}
           path: app/build/neural-training-128
 
       - name: Run 200 paired games per matchup (400 actual games)
