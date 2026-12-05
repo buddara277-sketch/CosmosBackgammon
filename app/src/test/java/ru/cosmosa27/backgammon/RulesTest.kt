@@ -404,7 +404,10 @@ class RulesTest {
     }
 
 
-    @Test fun bearingOffHasPriorityOverHomeMovesForTheSameDie() {
+    @Test fun homeMovesAndBearingOffAreBothAvailableForEachDie() {
+        // Все пункты 1–6 заняты. Для кости 5 доступны сброс с 5
+        // и ход 6->1. Для кости 3 доступны сброс с 3 и ходы 6->3,
+        // 5->2, 4->1. С пунктов 2 и 1 сброс невозможен.
         val position = Position(List(24) { i -> when (i) {
             18, 19, 20, 21, 22, 23 -> 1
             0 -> -15
@@ -413,14 +416,16 @@ class RulesTest {
         val firstMoves = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 3), 0)
             .mapNotNull { it.firstOrNull() }.toSet()
 
-        assertTrue(firstMoves.contains(Move(19, -1, 5)))
-        assertTrue(firstMoves.contains(Move(21, -1, 3)))
-        assertFalse("Если костью 5 можно выбросить, ею нельзя ходить внутри дома",
-            firstMoves.any { it.die == 5 && it.to != -1 })
-        assertFalse("Если костью 3 можно выбросить, ею нельзя ходить внутри дома",
-            firstMoves.any { it.die == 3 && it.to != -1 })
+        assertTrue(firstMoves.contains(Move(18, 23, 5))) // 6->1
+        assertTrue(firstMoves.contains(Move(19, -1, 5))) // сброс с 5
+        assertTrue(firstMoves.contains(Move(18, 21, 3))) // 6->3
+        assertTrue(firstMoves.contains(Move(19, 22, 3))) // 5->2
+        assertTrue(firstMoves.contains(Move(20, 23, 3))) // 4->1
+        assertTrue(firstMoves.contains(Move(21, -1, 3))) // сброс с 3
         assertFalse(firstMoves.contains(Move(22, -1, 5)))
         assertFalse(firstMoves.contains(Move(23, -1, 5)))
+        assertFalse(firstMoves.contains(Move(22, -1, 3)))
+        assertFalse(firstMoves.contains(Move(23, -1, 3)))
     }
 
     @Test fun whenBearingOffIsImpossibleTheDieCanMoveACheckerInsideHome() {
