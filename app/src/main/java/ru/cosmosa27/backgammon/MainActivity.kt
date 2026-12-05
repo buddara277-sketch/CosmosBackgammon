@@ -29,7 +29,7 @@ class MainActivity : Activity() {
     private var matchRecorded = false
     private var gameSessionId = 0
     private lateinit var gameAudio: GameAudio
-    private var soundEnabled = true
+    private var musicEnabled = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,8 +39,8 @@ class MainActivity : Activity() {
         losses = prefs.getInt("losses", 0)
         playerPoints = prefs.getInt("playerPoints", 0)
         botPoints = prefs.getInt("botPoints", 0)
-        soundEnabled = getSharedPreferences("history", MODE_PRIVATE).getBoolean("soundEnabled", true)
-        gameAudio = GameAudio(this).apply { setEnabled(soundEnabled) }
+        musicEnabled = getSharedPreferences("history", MODE_PRIVATE).getBoolean("musicEnabled", getSharedPreferences("history", MODE_PRIVATE).getBoolean("soundEnabled", true))
+        gameAudio = GameAudio(this).apply { setMusicEnabled(musicEnabled) }
         showMenu()
     }
 
@@ -131,10 +131,10 @@ class MainActivity : Activity() {
         root.addView(levels, LinearLayout.LayoutParams(dp(300), dp(52)))
         root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(dp(300), dp(54)))
         root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
-        root.addView(actionButton(if (soundEnabled) "ЗВУК: ВКЛЮЧЁН" else "ЗВУК: ВЫКЛЮЧЕН") {
-            soundEnabled = !soundEnabled
-            gameAudio.setEnabled(soundEnabled)
-            getSharedPreferences("history", MODE_PRIVATE).edit().putBoolean("soundEnabled", soundEnabled).apply()
+        root.addView(actionButton(if (musicEnabled) "МУЗЫКА: ВКЛЮЧЕНА" else "МУЗЫКА: ВЫКЛЮЧЕНА") {
+            musicEnabled = !musicEnabled
+            gameAudio.setMusicEnabled(musicEnabled)
+            getSharedPreferences("history", MODE_PRIVATE).edit().putBoolean("musicEnabled", musicEnabled).apply()
             showMenu()
         }, LinearLayout.LayoutParams(dp(300), dp(48)))
         root.addView(label("Натуральное дерево • матовые фишки • офлайн", 13f, 0xFFC9AE8B.toInt()))
@@ -171,8 +171,8 @@ class MainActivity : Activity() {
         root.findViewWithTag<View>("board")?.invalidate()
     }
 
-    private fun playDice() { if (soundEnabled) gameAudio.playDice() }
-    private fun playMove() { if (soundEnabled) gameAudio.playMove() }
+    private fun playDice() { gameAudio.playDice() }
+    private fun playMove() { gameAudio.playMove() }
 
     private fun rollForPlayer() {
         if (!game.whiteTurn || game.gameOver || game.dice.isNotEmpty()) return
@@ -244,7 +244,7 @@ class MainActivity : Activity() {
             botPoints += result?.type?.points ?: 1
         }
         saveStats()
-        if (soundEnabled) gameAudio.playWin()
+        gameAudio.playWin()
         AlertDialog.Builder(this)
             .setTitle(if (result?.winner == Side.WHITE) "Победа!" else "Партия окончена")
             .setMessage(game.lastMessage + "\n\nПобед: $wins   Поражений: $losses" +
@@ -308,7 +308,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::gameAudio.isInitialized && soundEnabled) gameAudio.start()
+        if (::gameAudio.isInitialized) gameAudio.start()
     }
 
     override fun onPause() {

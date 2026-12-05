@@ -3,44 +3,29 @@ package ru.cosmosa27.backgammon
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.sin
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
-import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
-/**
- * Встроенная фоновая музыка зациклена через MediaPlayer.
- * Короткие эффекты кубиков и шашек остаются отдельными звуками SFXMint CC0.
- * Мелодия победы по-прежнему синтезируется локально.
- */
+/** Music has its own switch; local game effects and victory sound are always enabled. */
 class GameAudio(context: Context) {
     companion object {
         private const val RATE = 22050
         private const val BLOCK = 1024
         private const val TWO_PI = 2.0 * PI
-        private const val DICE_URL = "https://sfxmint.com/dl/impact-dice-roll-15.mp3"
-        private const val PIECE_URL = "https://sfxmint.com/dl/wooden-game-piece-placement-01.mp3"
     }
 
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
-
-    @Volatile private var enabled = true
+    @Volatile private var musicEnabled = true
+    @Volatile private var active = false
     @Volatile private var running = false
     @Volatile private var cursor = 0L
     @Volatile private var winAt = -1L
-    @Volatile private var diceReady = false
-    @Volatile private var pieceReady = false
-    @Volatile private var pendingDice = false
-    @Volatile private var pendingPiece = false
     @Volatile private var released = false
-
     private var worker: Thread? = null
     private var winTrack: android.media.AudioTrack? = null
     private var musicPlayer: MediaPlayer? = null
@@ -51,142 +36,59 @@ class GameAudio(context: Context) {
         musicPlayer = MediaPlayer.create(appContext, R.raw.inner_dialogue)?.apply {
             isLooping = true
             setVolume(0.38f, 0.38f)
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
+            setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         }
-        preload(DICE_URL, "cosmos_dice_roll.mp3", true)
-        preload(PIECE_URL, "cosmos_piece_place.mp3", false)
+        dicePlayer = createEffectPlayer(R.raw.dice_roll)
+        piecePlayer = createEffectPlayer(R.raw.checker_place)
     }
 
-    private fun preload(url: String, fileName: String, dice: Boolean) {
-        Thread({
-            var connection: HttpURLConnection? = null
-            try {
-                val target = File(appContext.cacheDir, fileName)
-                if (!target.exists() || target.length() == 0L) {
-                    connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 12000
-                        readTimeout = 12000
-                        instanceFollowRedirects = true
-                    }
-                    connection.connect()
-                    if (connection.responseCode != HttpURLConnection.HTTP_OK) return@Thread
-                    val temporary = File(appContext.cacheDir, "$fileName.tmp")
-                    connection.inputStream.use { input ->
-                        FileOutputStream(temporary).use { output -> input.copyTo(output) }
-                    }
-                    if (!temporary.renameTo(target)) {
-                        temporary.copyTo(target, overwrite = true)
-                        temporary.delete()
-                    }
-                }
-                mainHandler.post {
-                    if (released) return@post
-                    val player = MediaPlayer()
-                    try {
-                        player.setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_GAME)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                .build()
-                        )
-                        player.setDataSource(target.absolutePath)
-                        player.setOnPreparedListener {
-                            if (dice) {
-                                dicePlayer = it
-                                diceReady = true
-                                if (pendingDice && enabled) playPrepared(it, 1800L)
-                                pendingDice = false
-                            } else {
-                                piecePlayer = it
-                                pieceReady = true
-                                if (pendingPiece && enabled) playPrepared(it, 2000L)
-                                pendingPiece = false
-                            }
-                        }
-                        player.setOnCompletionListener { completed ->
-                            try { completed.seekTo(0) } catch (_: Throwable) { }
-                        }
-                        player.setOnErrorListener { failed, _, _ ->
-                            if (dice) diceReady = false else pieceReady = false
-                            failed.release()
-                            true
-                        }
-                        player.prepareAsync()
-                    } catch (_: Throwable) {
-                        player.release()
-                    }
-                }
-            } catch (_: Throwable) {
-                // Если сеть временно недоступна, игра продолжит работать без эффекта.
-            } finally {
-                connection?.disconnect()
-            }
-        }, if (dice) "CosmosDicePreload" else "CosmosPiecePreload").apply {
-            isDaemon = true
-            start()
+    private fun createEffectPlayer(resourceId: Int): MediaPlayer? =
+        MediaPlayer.create(appContext, resourceId)?.apply {
+            setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            setOnCompletionListener { try { it.seekTo(0) } catch (_: Throwable) { } }
         }
-    }
 
-    private fun playPrepared(player: MediaPlayer, durationMs: Long) {
+    private fun playEffect(player: MediaPlayer?) {
+        if (player == null || !active || released) return
         try {
             if (player.isPlaying) player.pause()
             player.seekTo(0)
             player.start()
-            mainHandler.postDelayed({
-                try {
-                    if (player.isPlaying) player.pause()
-                    player.seekTo(0)
-                } catch (_: Throwable) { }
-            }, durationMs)
         } catch (_: Throwable) { }
     }
 
     @Synchronized
-    fun setEnabled(value: Boolean) {
-        enabled = value
-        if (value) {
-            start()
-        } else {
-            pendingDice = false
-            pendingPiece = false
-            stop()
+    fun setMusicEnabled(value: Boolean) {
+        musicEnabled = value
+        mainHandler.post {
+            if (!active || released) return@post
+            try {
+                if (value) musicPlayer?.let { if (!it.isPlaying) it.start() }
+                else if (musicPlayer?.isPlaying == true) musicPlayer?.pause()
+            } catch (_: Throwable) { }
         }
     }
 
     @Synchronized
     fun start() {
-        if (!enabled) return
-        try { musicPlayer?.let { if (!it.isPlaying) it.start() } } catch (_: Throwable) { }
+        if (released) return
+        active = true
+        if (musicEnabled) try { musicPlayer?.let { if (!it.isPlaying) it.start() } } catch (_: Throwable) { }
         if (running) return
         try {
             val minBytes = android.media.AudioTrack.getMinBufferSize(
-                22050, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
+                RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minBytes <= 0) return
-            val audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            val audioFormat = AudioFormat.Builder()
-                .setSampleRate(22050)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .build()
-            val created = android.media.AudioTrack.Builder()
-                .setAudioAttributes(audioAttributes)
-                .setAudioFormat(audioFormat)
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+            val format = AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
+            val created = android.media.AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
                 .setBufferSizeInBytes(maxOf(minBytes * 2, BLOCK * 4))
-                .setTransferMode(android.media.AudioTrack.MODE_STREAM)
-                .build()
-            if (created.state != android.media.AudioTrack.STATE_INITIALIZED) {
-                created.release()
-                return
-            }
+                .setTransferMode(android.media.AudioTrack.MODE_STREAM).build()
+            if (created.state != android.media.AudioTrack.STATE_INITIALIZED) { created.release(); return }
             winTrack = created
             running = true
             created.play()
@@ -211,10 +113,7 @@ class GameAudio(context: Context) {
                 samples[i] = (value.coerceIn(-0.92, 0.92) * 32767.0).toInt().toShort()
             }
             if (!running) break
-            try {
-                val written = output.write(samples, 0, samples.size)
-                if (written < 0) break
-            } catch (_: Throwable) { break }
+            try { if (output.write(samples, 0, samples.size) < 0) break } catch (_: Throwable) { break }
         }
     }
 
@@ -223,39 +122,19 @@ class GameAudio(context: Context) {
         val notes = doubleArrayOf(392.0, 493.88, 587.33)
         var result = 0.0
         for (i in notes.indices) {
-            val start = i * 0.16
-            val age = seconds - start
-            if (age >= 0.0) {
-                result += sin(TWO_PI * notes[i] * age) * exp(-age * 3.4) * 0.075
-            }
+            val age = seconds - i * 0.16
+            if (age >= 0.0) result += sin(TWO_PI * notes[i] * age) * exp(-age * 3.4) * 0.075
         }
         return result
     }
 
-    fun playDice() {
-        if (!enabled) return
-        mainHandler.post {
-            if (!enabled || released) return@post
-            val player = dicePlayer
-            if (diceReady && player != null) playPrepared(player, 1800L) else pendingDice = true
-        }
-    }
-
-    fun playMove() {
-        if (!enabled) return
-        mainHandler.post {
-            if (!enabled || released) return@post
-            val player = piecePlayer
-            if (pieceReady && player != null) playPrepared(player, 2000L) else pendingPiece = true
-        }
-    }
-
-    fun playWin() {
-        if (enabled) winAt = cursor
-    }
+    fun playDice() { mainHandler.post { playEffect(dicePlayer) } }
+    fun playMove() { mainHandler.post { playEffect(piecePlayer) } }
+    fun playWin() { if (active && !released) winAt = cursor }
 
     @Synchronized
     fun stop() {
+        active = false
         if (running || winTrack != null) {
             running = false
             worker?.interrupt()
@@ -263,11 +142,7 @@ class GameAudio(context: Context) {
             worker = null
             val old = winTrack
             winTrack = null
-            try {
-                old?.pause()
-                old?.flush()
-                old?.stop()
-            } catch (_: Throwable) { }
+            try { old?.pause(); old?.flush(); old?.stop() } catch (_: Throwable) { }
             old?.release()
         }
         mainHandler.post {
@@ -280,7 +155,6 @@ class GameAudio(context: Context) {
     fun release() {
         stop()
         released = true
-        enabled = false
         mainHandler.post {
             try { musicPlayer?.release() } catch (_: Throwable) { }
             try { dicePlayer?.release() } catch (_: Throwable) { }
@@ -288,8 +162,6 @@ class GameAudio(context: Context) {
             musicPlayer = null
             dicePlayer = null
             piecePlayer = null
-            diceReady = false
-            pieceReady = false
         }
     }
 }
