@@ -722,26 +722,13 @@ class MainActivity : Activity() {
         }
 
         private fun drawCheckerTexture(c: Canvas, cx: Float, cy: Float, radius: Float, light: Boolean) {
-            // Непрозрачная матовая фактура: тонкие прожилки и небольшие естественные точки.
+            // Вместо прожилок — один аккуратный круглый знак строго по центру фишки.
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
-            p.strokeWidth = max(0.8f, radius * 0.025f)
-            p.color = if (light) 0xFF9A7446.toInt() else 0xFF160D09.toInt()
-            for (i in 0..2) {
-                val offset = (i - 1) * radius * 0.28f
-                val grain = Path().apply {
-                    moveTo(cx - radius * 0.48f, cy + offset)
-                    quadTo(cx - radius * 0.06f, cy + offset - radius * 0.10f,
-                        cx + radius * 0.46f, cy + offset + radius * 0.035f)
-                }
-                c.drawPath(grain, p)
-            }
+            p.strokeWidth = max(1.2f, radius * 0.055f)
+            p.color = if (light) 0xFF9A7446.toInt() else 0xFFD8C5A8.toInt()
+            c.drawCircle(cx, cy, radius * 0.15f, p)
             p.style = Paint.Style.FILL
-            p.color = if (light) 0xFFE9D4A8.toInt() else 0xFF493027.toInt()
-            val dot = max(0.7f, radius * 0.025f)
-            c.drawCircle(cx - radius * 0.30f, cy + radius * 0.18f, dot, p)
-            c.drawCircle(cx + radius * 0.24f, cy - radius * 0.12f, dot * 0.8f, p)
-            c.drawCircle(cx + radius * 0.04f, cy + radius * 0.34f, dot * 0.65f, p)
         }
 
         private fun drawStack(c: Canvas, index: Int, cx: Float, edge: Float, upper: Boolean) {
