@@ -94,7 +94,7 @@ internal class NeuralPositionEvaluator(
             return result
         }
 
-        internal fun deserialize(snapshot: String): NeuralPositionEvaluator {
+        internal fun deserialize(snapshot: String, preserveLegacyBehavior: Boolean = false): NeuralPositionEvaluator {
             val lines = snapshot.trim().lines()
             val version = lines.firstOrNull() ?: error("Empty model")
             require(version == "COSMOS_NARDE_MLP_V1" || version == "COSMOS_NARDE_MLP_V2") {
@@ -103,7 +103,8 @@ internal class NeuralPositionEvaluator(
             val legacy = version.endsWith("V1")
             val oldWidth = lines.getOrNull(1)?.toIntOrNull() ?: error("Missing hidden layer width")
             require(oldWidth in 1..512)
-            val model = NeuralPositionEvaluator(hidden = if (legacy) DEFAULT_HIDDEN else oldWidth, seed = 0)
+            val model = NeuralPositionEvaluator(hidden = if (legacy && !preserveLegacyBehavior) DEFAULT_HIDDEN else oldWidth, seed = 0)
+            if (legacy && preserveLegacyBehavior) model.legacyMode = true
             var cursor = 2
             fun readVector(size: Int): FloatArray {
                 val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
@@ -150,6 +151,7 @@ internal class NeuralPositionEvaluator(
 
     internal fun hiddenSizeForTest(): Int = hidden
 
+    private var legacyMode = false
     private val w1 = Array(hidden) { FloatArray(INPUTS) }
     private val b1 = FloatArray(hidden)
     private val w2 = Array(hidden) { FloatArray(hidden) }
@@ -175,6 +177,7 @@ internal class NeuralPositionEvaluator(
 
     internal fun valueFeatures(input: FloatArray): Double {
         val pass = forward(input)
+        if (legacyMode) return pass.value.toDouble()
         return (baseValue(input) + RESIDUAL_SCALE * pass.value).coerceIn(-1f, 1f).toDouble()
     }
 
@@ -185,6 +188,7 @@ internal class NeuralPositionEvaluator(
         learningRate: Double,
         weightDecay: Double = 0.00001
     ): Double {
+        require(!legacyMode) { "Legacy control networks are inference-only" }
         require(input.size == INPUTS)
         require(target in -1.0..1.0)
         require(learningRate > 0.0)
@@ -235,6 +239,7 @@ internal class NeuralPositionEvaluator(
         learningRate: Double,
         weightDecay: Double = 0.00001
     ): Double {
+        require(!legacyMode) { "Legacy control networks are inference-only" }
         require(samples.isNotEmpty() && learningRate > 0.0)
         val gradW1 = Array(hidden) { FloatArray(INPUTS) }
         val gradB1 = FloatArray(hidden)
