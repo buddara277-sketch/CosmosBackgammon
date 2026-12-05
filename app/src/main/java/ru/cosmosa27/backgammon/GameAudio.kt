@@ -3,28 +3,21 @@ package ru.cosmosa27.backgammon
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.sin
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Фон и короткая мелодия победы синтезируются локально.
- * Бросок кубиков и постановка шашки — оригинальные файлы SFXMint CC0,
- * заранее загружаются в cacheDir, чтобы звук запускался без сетевой задержки.
+ * Встроенная фоновая музыка зациклена через MediaPlayer.
+ * Короткие эффекты кубиков и шашек остаются отдельными звуками SFXMint CC0.
+ * Мелодия победы по-прежнему синтезируется локально.
  */
 class GameAudio(context: Context) {
     companion object {
-        private const val RATE = 22050
-        private const val BLOCK = 1024
-        private const val TWO_PI = 2.0 * PI
         private const val DICE_URL = "https://sfxmint.com/dl/impact-dice-roll-15.mp3?trim=1"
         private const val PIECE_URL = "https://sfxmint.com/dl/wooden-game-piece-placement-01.mp3?trim=1"
     }
@@ -42,12 +35,23 @@ class GameAudio(context: Context) {
     @Volatile private var pendingPiece = false
     @Volatile private var released = false
 
-    private var track: AudioTrack? = null
     private var worker: Thread? = null
+    private var winTrack: android.media.AudioTrack? = null
+    private var musicPlayer: MediaPlayer? = null
     private var dicePlayer: MediaPlayer? = null
     private var piecePlayer: MediaPlayer? = null
 
     init {
+        musicPlayer = MediaPlayer.create(appContext, R.raw.inner_dialogue)?.apply {
+            isLooping = true
+            setVolume(0.38f, 0.38f)
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+        }
         preload(DICE_URL, "cosmos_dice_roll.mp3", true)
         preload(PIECE_URL, "cosmos_piece_place.mp3", false)
     }
@@ -150,10 +154,12 @@ class GameAudio(context: Context) {
 
     @Synchronized
     fun start() {
-        if (!enabled || running) return
+        if (!enabled) return
+        try { musicPlayer?.let { if (!it.isPlaying) it.start() } } catch (_: Throwable) { }
+        if (running) return
         try {
-            val minBytes = AudioTrack.getMinBufferSize(
-                RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+            val minBytes = android.media.AudioTrack.getMinBufferSize(
+                22050, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             if (minBytes <= 0) return
             val audioAttributes = AudioAttributes.Builder()
@@ -161,11 +167,11 @@ class GameAudio(context: Context) {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
             val audioFormat = AudioFormat.Builder()
-                .setSampleRate(RATE)
+                .setSampleRate(22050)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .build()
-            val created = AudioTrack.Builder()
+            val created = android.media.AudioTrack.Builder()
                 .setAudioAttributes(audioAttributes)
                 .setAudioFormat(audioFormat)
                 .setBufferSizeInBytes(maxOf(minBytes * 2, BLOCK * 4))
@@ -175,66 +181,35 @@ class GameAudio(context: Context) {
                 created.release()
                 return
             }
-            track = created
+            winTrack = created
             running = true
             created.play()
-            worker = Thread({ render(created) }, "CosmosGameAudio").apply {
+            worker = Thread({ renderWinSound(created) }, "CosmosWinSound").apply {
                 priority = Thread.NORM_PRIORITY
                 start()
             }
         } catch (_: Throwable) {
             running = false
-            track?.release()
-            track = null
+            winTrack?.release()
+            winTrack = null
         }
     }
 
-    private fun render(output: AudioTrack) {
-        val samples = ShortArray(BLOCK)
+    private fun renderWinSound(output: android.media.AudioTrack) {
+        val samples = ShortArray(1024)
         while (running) {
             for (i in samples.indices) {
                 val frame = cursor++
-                val time = frame.toDouble() / RATE
-                var value = ambient(time)
-                val winElapsed = frame - winAt
-                if (winElapsed in 0 until (RATE * 1.05).toLong()) {
-                    value += winSound(winElapsed)
-                }
+                val elapsed = frame - winAt
+                val value = if (elapsed in 0 until 23152L) winSound(elapsed) else 0.0
                 samples[i] = (value.coerceIn(-0.92, 0.92) * 32767.0).toInt().toShort()
             }
             if (!running) break
             try {
                 val written = output.write(samples, 0, samples.size)
                 if (written < 0) break
-            } catch (_: Throwable) {
-                break
-            }
+            } catch (_: Throwable) { break }
         }
-    }
-
-    // Тихий медленный аккордовый фон с редкими мягкими нотами.
-    private fun ambient(t: Double): Double {
-        val chords = arrayOf(
-            doubleArrayOf(146.83, 174.61, 220.00),
-            doubleArrayOf(116.54, 146.83, 174.61),
-            doubleArrayOf(87.31, 130.81, 174.61),
-            doubleArrayOf(130.81, 164.81, 196.00)
-        )
-        val section = (t / 12.0).toInt() % chords.size
-        val local = t % 12.0
-        val swell = 0.72 + 0.28 * sin(TWO_PI * t / 17.0)
-        var pad = 0.0
-        for ((index, frequency) in chords[section].withIndex()) {
-            val phase = TWO_PI * frequency * t + index * 0.7
-            pad += sin(phase) * 0.55 + sin(phase * 2.0) * 0.10
-        }
-        val noteIndex = ((t / 3.0).toInt() + section) % 3
-        val noteFrequency = chords[section][noteIndex] * 2.0
-        val noteTime = t % 3.0
-        val pluck = sin(TWO_PI * noteFrequency * noteTime) * exp(-noteTime * 2.1) * 0.10
-        val fade = (local / 1.2).coerceIn(0.0, 1.0) *
-            ((12.0 - local) / 1.2).coerceIn(0.0, 1.0)
-        return (pad * 0.018 + pluck) * swell * (0.72 + 0.28 * fade)
     }
 
     private fun winSound(elapsed: Long): Double {
@@ -280,8 +255,8 @@ class GameAudio(context: Context) {
             worker?.interrupt()
             try { worker?.join(250) } catch (_: InterruptedException) { }
             worker = null
-            val old = track
-            track = null
+            val old = winTrack
+            winTrack = null
             try {
                 old?.pause()
                 old?.flush()
@@ -290,6 +265,7 @@ class GameAudio(context: Context) {
             old?.release()
         }
         mainHandler.post {
+            try { if (musicPlayer?.isPlaying == true) musicPlayer?.pause() } catch (_: Throwable) { }
             try { if (dicePlayer?.isPlaying == true) dicePlayer?.pause() } catch (_: Throwable) { }
             try { if (piecePlayer?.isPlaying == true) piecePlayer?.pause() } catch (_: Throwable) { }
         }
@@ -300,8 +276,10 @@ class GameAudio(context: Context) {
         released = true
         enabled = false
         mainHandler.post {
+            try { musicPlayer?.release() } catch (_: Throwable) { }
             try { dicePlayer?.release() } catch (_: Throwable) { }
             try { piecePlayer?.release() } catch (_: Throwable) { }
+            musicPlayer = null
             dicePlayer = null
             piecePlayer = null
             diceReady = false
