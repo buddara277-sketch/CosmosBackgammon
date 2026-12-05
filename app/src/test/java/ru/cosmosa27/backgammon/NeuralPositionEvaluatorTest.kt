@@ -9,7 +9,7 @@ class NeuralPositionEvaluatorTest {
     @Test
     fun featureVectorHasNardeAi194ShapeAndBoundedValues() {
         val encoded = NeuralPositionEvaluator.encode(Position.initial(), Side.WHITE)
-        assertEquals(194, encoded.size)
+        assertEquals(202, encoded.size)
         assertTrue(encoded.all { it in 0f..1f })
         assertEquals(1f, encoded[23 * 8], 0f)
         assertEquals(1f, encoded[11 * 8 + 4], 0f)
@@ -21,6 +21,16 @@ class NeuralPositionEvaluatorTest {
         val white = NeuralPositionEvaluator.encode(initial, Side.WHITE)
         val black = NeuralPositionEvaluator.encode(initial, Side.BLACK)
         assertTrue(white.contentEquals(black))
+    }
+
+    @Test
+    fun globalFeaturesExposePipAndContactSignals() {
+        val encoded = NeuralPositionEvaluator.encode(Position.initial(), Side.WHITE)
+        assertTrue(encoded[195] in 0f..1f)
+        assertTrue(encoded[196] in 0f..1f)
+        assertEquals(1f, encoded[201], 0f)
+        assertEquals(1f, encoded[192], 0f)
+        assertEquals(1f, encoded[193], 0f)
     }
 
     @Test
@@ -51,6 +61,15 @@ class NeuralPositionEvaluatorTest {
         val before = original.value(position, Side.BLACK)
         val restored = NeuralPositionEvaluator.deserialize(original.serialize())
         assertEquals(before, restored.value(position, Side.BLACK), 0.0)
+    }
+
+    @Test
+    fun legacyV1CheckpointMigratesToExpandedNetwork() {
+        val legacy = NeuralPositionEvaluator(hidden = 64, seed = 321)
+        val snapshot = legacy.serialize().replace("COSMOS_NARDE_MLP_V2", "COSMOS_NARDE_MLP_V1")
+        val migrated = NeuralPositionEvaluator.deserialize(snapshot)
+        assertEquals(128, migrated.hiddenSizeForTest())
+        assertTrue(migrated.value(Position.initial(), Side.WHITE) in -1.0..1.0)
     }
 
     @Test
