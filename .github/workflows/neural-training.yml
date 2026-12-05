@@ -37,11 +37,11 @@ jobs:
           repository: ${{ github.repository }}
           run-id: 47562901990
           path: app/build/neural-training
-      - name: 100-game paired benchmark: level 1 vs upgraded level 5
+      - name: '100-game paired benchmark - level 1 vs upgraded level 5'
         run: gradle testDebugUnitTest -Dcosmos.bot.benchmark.levels=1,5 -Dcosmos.bot.benchmark.pairs=50
       - name: Train value network on 600 games against upgraded level 5
         run: gradle testDebugUnitTest -Dcosmos.neural.selfplay.games=600 -Dcosmos.neural.selfplay.seed=20261207 -Dcosmos.neural.selfplay.epochs=5 -Dcosmos.neural.selfplay.maxTurns=700
-      - name: 100-game paired tournaments: neural vs levels 1 and 5
+      - name: '100-game paired tournaments - neural vs levels 1 and 5'
         run: gradle testDebugUnitTest -Dcosmos.neural.tournament.games=100 -Dcosmos.neural.tournament.seed=20261208 -Dcosmos.neural.tournament.maxTurns=700
       - name: Upload tournament report
         uses: actions/upload-artifact@v4
