@@ -192,7 +192,6 @@ object Rules {
                 !createsForbiddenSixBlock(next, side, to)
             }
         }
-    }
 
     private fun canBearOff(board: List<Int>, side: Side, from: Int, die: Int): Boolean {
         val pointNumber = side.homePointNumber(from) ?: return false
