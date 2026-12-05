@@ -315,18 +315,17 @@ class RulesTest {
     }
 
 
-    @Test fun oversizedFiveAndOneBearOffFromPhysicalPointsFourAndOneForBothSides() {
+    @Test fun oversizedFiveAndOneMoveInsideHomeBeforeBearingOffForBothSides() {
         val white = Position(List(24) { i -> when (i) {
             20, 21, 23 -> 1
             12 -> -15
             else -> 0
         } })
         val whitePaths = Rules.legalMovePaths(white, Side.WHITE, listOf(5, 1), 0)
-        assertTrue("Белые должны снять с физического пункта 4 и пункта 1",
+        assertTrue("Белые сначала должны использовать единицу для хода внутри дома, затем пятёрку для выброса",
             whitePaths.any { path ->
-                path.size == 2 && path.all { it.to == -1 } &&
-                    path.map { it.from }.toSet() == setOf(20,  23) &&
-                    path.map { it.die }.toSet() == setOf(5, 1)
+                path.size == 2 && path[0].die == 1 && path[0].to != -1 &&
+                    path[1].die == 5 && path[1].to == -1
             })
 
         val black = Position(List(24) { i -> when (i) {
@@ -335,18 +334,15 @@ class RulesTest {
             else -> 0
         } })
         val blackPaths = Rules.legalMovePaths(black, Side.BLACK, listOf(5, 1), 0)
-        assertTrue("Чёрные должны снять с физического пункта 4 и пункта 1",
+        assertTrue("Чёрные сначала должны использовать единицу для хода внутри дома, затем пятёрку для выброса",
             blackPaths.any { path ->
-                path.size == 2 && path.all { it.to == -1 } &&
-                    path.map { it.from }.toSet() == setOf(8, 11) &&
-                    path.map { it.die }.toSet() == setOf(5, 1)
+                path.size == 2 && path[0].die == 1 && path[0].to != -1 &&
+                    path[1].die == 5 && path[1].to == -1
             })
     }
 
-    @Test fun oversizedFiveAndOneBearOffFromPointsFourAndOne() {
-        // Белый дом: пункт 1 = progress 23, пункт 3 = 21, пункт 4 = 20.
-        // При костях 5 и 1 переброс с пункта 4 разрешён:
-        // шашки на пунктах 3 и 1 ближе к желобу и не мешают.
+    @Test fun oversizedFiveAndOneMustUseAvailableHomeMoveBeforeBearingOff() {
+        // Пока единицей можно передвинуть шашку внутри дома, выброс пятёркой запрещён.
         val p = Position(List(24) { i -> when (i) {
             20, 21, 23 -> 1
             12 -> -15
@@ -354,12 +350,11 @@ class RulesTest {
         } })
         val paths = Rules.legalMovePaths(p, Side.WHITE, listOf(5, 1), 0)
 
-        assertTrue("Обе кости должны снять шашки с пунктов 4 и 1",
+        assertTrue("Сначала должна быть сыграна единица внутри дома, затем пятёрка на выброс",
             paths.any { path ->
                 path.size == 2 &&
-                    path.all { it.to == -1 } &&
-                    path.map { it.from }.toSet() == setOf(20, 23) &&
-                    path.map { it.die }.toSet() == setOf(5, 1)
+                    path[0].die == 1 && path[0].to != -1 &&
+                    path[1].die == 5 && path[1].to == -1
             })
     }
 
@@ -398,9 +393,9 @@ class RulesTest {
     }
 
 
-    @Test fun bearingOffWithFiveDoesNotSkipTheRemainingOneOnAnotherChecker() {
-        // Белые стоят на пунктах 4 и 1. Кость 5 снимает шашку с пункта 4,
-        // после чего кость 1 обязана оставаться доступной для второй шашки.
+    @Test fun homeMoveMustBePlayedBeforeBearingOffWithFiveAndOne() {
+        // Белые стоят на пунктах 4 и 1. Пока единицей можно сделать ход внутри дома,
+        // сначала выполняется этот ход, и только затем разрешается выброс.
         val position = Position(List(24) { i -> when (i) {
             20, 23 -> 1
             12 -> -15
@@ -408,25 +403,36 @@ class RulesTest {
         } })
 
         val firstMoves = Rules.legalMoves(position, Side.WHITE, listOf(5, 1), 0)
-        assertTrue(firstMoves.any { it == Move(from = 20, to = -1, die = 5) })
+        assertTrue("Сначала должен быть доступен ход единицей внутри дома",
+            firstMoves.any { it.die == 1 && it.to != -1 })
+        assertFalse("Пятёркой нельзя выбрасывать, пока доступен ход внутри дома",
+            firstMoves.any { it == Move(from = 20, to = -1, die = 5) })
 
-        val afterFive = Rules.apply(
-            position, Side.WHITE, Move(from = 20, to = -1, die = 5)
+        val afterHomeMove = Rules.apply(
+            position, Side.WHITE, Move(from = 20, to = 21, die = 1)
         )
-        val remaining = Rules.legalMoves(afterFive, Side.WHITE, listOf(1), 0)
+        val remaining = Rules.legalMoves(afterHomeMove, Side.WHITE, listOf(5), 0)
 
-        assertTrue("После выброса пятёркой должна оставаться возможность сыграть единицу",
-            remaining.any { it == Move(from = 23, to = -1, die = 1) })
+        assertTrue("После обязательного хода внутри дома пятёрка должна разрешать выброс",
+            remaining.any { it.to == -1 && it.die == 5 })
     }
 
-    @Test fun turnSearchChecksBothOrdersOfDifferentDice() {
-        // Если первым сыграть 1, то можно затем сыграть 5; обратный порядок
-        // тоже проверяется движком, чтобы не потерять доступную полную комбинацию.
+    @Test fun turnSearchPrioritizesHomeMoveBeforeBearingOffWithDifferentDice() {
         val position = Position(List(24) { i -> when (i) {
             20, 23 -> 1
             12 -> -15
             else -> 0
         } })
+        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 1), 0)
+
+        assertTrue("Полный ход должен сначала использовать единицу внутри дома, затем выбросить шашку пятёркой",
+            paths.any { path ->
+                path.size == 2 && path[0].die == 1 && path[0].to != -1 &&
+                    path[1].die == 5 && path[1].to == -1
+            })
+    }
+
+} })
         val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 1), 0)
 
         assertTrue(paths.any { path ->

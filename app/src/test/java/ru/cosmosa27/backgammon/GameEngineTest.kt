@@ -5,7 +5,7 @@ import org.junit.Test
 
 class GameEngineTest {
 
-    @Test fun bearingOffFiveKeepsTheOneAvailableForAnotherCheckerInTheSameTurn() {
+    @Test fun engineRequiresHomeMoveBeforeBearingOffWithFiveAndOne() {
         val position = Position(List(24) { i -> when (i) {
             20, 23 -> 1 // Белые: пункты 4 и 1
             12 -> -15
@@ -15,17 +15,19 @@ class GameEngineTest {
 
         engine.roll()
         assertTrue(engine.whiteTurn)
-        assertTrue(engine.legalMoves().contains(Move(from = 20, to = -1, die = 5)))
+        assertTrue("Сначала должен быть доступен ход единицей внутри дома",
+            engine.legalMoves().any { it.die == 1 && it.to != -1 })
+        assertFalse("Пока есть ход внутри дома, выброс пятёркой запрещён",
+            engine.legalMoves().any { it == Move(from = 20, to = -1, die = 5) })
 
-        assertTrue("Выброс пятёркой должен быть принят", engine.moveTo(20, -1))
-        assertTrue("После первого выброса ход ещё принадлежит белым", engine.whiteTurn)
-        assertEquals(listOf(1), engine.dice)
-        assertTrue("Единица должна остаться доступной для второй шашки",
-            engine.legalMoves().contains(Move(from = 23, to = -1, die = 1)))
+        assertTrue("Обязательный ход внутри дома должен быть принят", engine.moveTo(20, 21))
+        assertEquals(listOf(5), engine.dice)
+        assertTrue("После хода внутри дома пятёрка должна разрешать выброс",
+            engine.legalMoves().any { it.to == -1 && it.die == 5 })
 
-        assertTrue(engine.moveTo(23, -1))
+        assertTrue(engine.moveTo(21, -1))
         assertFalse("После использования обеих костей ход должен перейти чёрным", engine.whiteTurn)
-        assertEquals(2, engine.whiteBarredOff)
+        assertEquals(1, engine.whiteBarredOff)
     }
 
     @Test fun playerCanUndoOnlyTheFirstCheckerActionOfTheTurn() {
