@@ -114,6 +114,7 @@ internal class NeuralPositionEvaluator(
                 // hidden units to learn: old-to-new connections are zero, new output weights
                 // start at zero, but new units retain their random incoming weights.
                 for (i in 0 until copy) {
+                    model.w1[i].fill(0f)
                     oldW1[i].copyInto(model.w1[i], endIndex = LEGACY_INPUTS)
                     model.b1[i] = oldB1[i]
                     model.w2[i].fill(0f)
