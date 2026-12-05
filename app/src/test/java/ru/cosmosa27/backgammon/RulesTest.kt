@@ -308,6 +308,23 @@ class RulesTest {
             })
     }
 
+    @Test fun doubleFourCanBearOffSeveralCheckersInOrderAcrossSeparateSteps() {
+        val position = Position(List(24) { i -> when (i) {
+            20, 21, 22 -> 1
+            12 -> -15
+            else -> 0
+        } }, whiteOff = 12)
+
+        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(4, 4, 4, 4), 0)
+
+        assertTrue("The four must be used first on physical point 4, then 3 and 2",
+            paths.any { path ->
+                path.size == 3 &&
+                    path.map { it.from } == listOf(20, 21, 22) &&
+                    path.all { it.to == -1 && it.die == 4 }
+            })
+    }
+
     @Test fun oversizedDieCannotSkipCheckerOnFartherPointFiveOrSix() {
         // Пункт 5 (progress 19) нельзя снять перебросом 6,
         // если шашка остаётся на более дальнем пункте 6 (progress 18).

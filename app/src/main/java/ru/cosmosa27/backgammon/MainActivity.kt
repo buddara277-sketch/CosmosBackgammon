@@ -320,6 +320,11 @@ class MainActivity : Activity() {
         private var movingTo: PointF? = null
         private var movingSide = Side.WHITE
         private var movingToIndex = -1
+        private var movingFinalIndex = -1
+        private var animationMoves = emptyList<Move>()
+        private var animationPoints = IntArray(24)
+        private var animationSide = Side.WHITE
+        private var animationStep = 0
         private var movingProgress = 0f
         private var pointWidth = 0f
         private var leftStart = 0f
@@ -364,21 +369,55 @@ class MainActivity : Activity() {
             }
         }
 
-        fun animateMove(move: Move, side: Side) {
+        fun animateMove(move: Move, side: Side) = animateMovePath(listOf(move), side)
+
+        /**
+         * Показывает каждый шаг выбранного маршрута отдельно.
+         * Состояние игры уже обновлено движком, поэтому восстанавливаем исходную
+         * расстановку временного массива обратным проходом по маршруту.
+         */
+        fun animateMovePath(moves: List<Move>, side: Side) {
+            if (moves.isEmpty()) return
+            moveAnimator?.removeAllListeners()
             moveAnimator?.cancel()
-            movingFrom = pointCenter(move.from, kotlin.math.abs(game.points[move.from]) + 1)
-            // При снятии шашка выходит из домашнего сектора прямо в соседний боковой желоб.
-            // Сохраняем её высоту: диагональ к центру доски визуально отправляла шашку
-            // через всё поле и выглядела как зеркально перепутанный вынос.
-            movingTo = if (move.to == -1) {
+            animationMoves = moves
+            animationSide = side
+            animationStep = 0
+            animationPoints = game.points
+            for (step in moves.asReversed()) {
+                if (step.to in 0..23) animationPoints[step.to] -= side.sign
+                animationPoints[step.from] += side.sign
+            }
+            movingFinalIndex = moves.last().to
+            startNextMoveAnimation()
+        }
+
+        private fun startNextMoveAnimation() {
+            if (animationStep >= animationMoves.size) {
+                movingFrom = null
+                movingTo = null
+                movingToIndex = -1
+                movingFinalIndex = -1
+                movingProgress = 0f
+                invalidate()
+                return
+            }
+
+            val step = animationMoves[animationStep]
+            val side = animationSide
+            val sourceCount = kotlin.math.abs(animationPoints[step.from]).coerceAtLeast(1)
+            movingFrom = pointCenter(step.from, sourceCount)
+            movingTo = if (step.to == -1) {
                 val gutterX = if (side == Side.WHITE) rightGutter.centerX() else leftGutter.centerX()
                 PointF(gutterX, movingFrom!!.y)
-            } else pointCenter(move.to, kotlin.math.abs(game.points[move.to]))
+            } else {
+                pointCenter(step.to, kotlin.math.abs(animationPoints[step.to]) + 1)
+            }
             movingSide = side
-            movingToIndex = move.to
+            movingToIndex = step.to
             movingProgress = 0f
             moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 360L
+                duration = 220L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener {
                     movingProgress = it.animatedValue as Float
@@ -386,11 +425,10 @@ class MainActivity : Activity() {
                 }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: android.animation.Animator) {
-                        movingFrom = null
-                        movingTo = null
-                        movingToIndex = -1
-                        movingProgress = 0f
-                        invalidate()
+                        animationPoints[step.from] -= side.sign
+                        if (step.to in 0..23) animationPoints[step.to] += side.sign
+                        animationStep++
+                        startNextMoveAnimation()
                     }
                 })
                 start()
@@ -689,7 +727,7 @@ class MainActivity : Activity() {
 
         private fun drawStack(c: Canvas, index: Int, cx: Float, edge: Float, upper: Boolean) {
             val boardCount = kotlin.math.abs(game.points[index])
-            val count = (boardCount - if (movingFrom != null && movingToIndex == index) 1 else 0).coerceAtLeast(0)
+            val count = (boardCount - if (movingFrom != null && movingFinalIndex == index) 1 else 0).coerceAtLeast(0)
             if (count == 0) return
             val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
             val step = min(radius * 1.5f, (middle - topEdge - 22f) / 5.2f)
@@ -805,9 +843,8 @@ class MainActivity : Activity() {
             if (selected >= 0 && rightOffHitArea.contains(event.x, event.y)) {
                 val path = game.legalMovePath(selected, -1)
                 if (path.isNotEmpty()) {
-                    val move = Move(selected, -1, path.sumOf { step -> step.die })
                     if (game.moveTo(selected, -1)) {
-                        animateMove(move, Side.WHITE)
+                        animateMovePath(path, Side.WHITE)
                         selected = -1
                         legalTargets = emptySet()
                         playMove()
@@ -832,9 +869,8 @@ class MainActivity : Activity() {
                 }
             } else {
                 val path = game.legalMovePath(selected, index)
-                val move = path.takeIf { it.isNotEmpty() }?.let { Move(selected, index, it.sumOf { step -> step.die }) }
-                if (move != null && game.moveTo(selected, index)) {
-                    animateMove(move, Side.WHITE)
+                if (path.isNotEmpty() && game.moveTo(selected, index)) {
+                    animateMovePath(path, Side.WHITE)
                     selected = -1
                     legalTargets = emptySet()
                     playMove()
