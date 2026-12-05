@@ -64,6 +64,8 @@ jobs:
           -Dcosmos.four.tournament.pairs=200
           -Dcosmos.four.tournament.seed=20261209
           -Dcosmos.four.tournament.maxTurns=700
+          -Dcosmos.bot.benchmark.levels=1,5
+          -Dcosmos.bot.benchmark.pairs=1
 
       - name: Upload final four-contestant tournament report
         if: always()
