@@ -406,10 +406,15 @@ class MainActivity : Activity() {
             val step = animationMoves[animationStep]
             val side = animationSide
             val sourceCount = kotlin.math.abs(animationPoints[step.from]).coerceAtLeast(1)
-            movingFrom = pointCenter(step.from, sourceCount)
+            val sourceCenter = pointCenter(step.from, sourceCount)
+            movingFrom = sourceCenter
             movingTo = if (step.to == -1) {
-                val gutterX = if (side == Side.WHITE) rightGutter.centerX() else leftGutter.centerX()
-                PointF(gutterX, movingFrom!!.y)
+                // Выбрасываем в ближайший к исходному пункту желоб:
+                // это кратчайший путь до края, без перелёта через игровое поле.
+                val leftDistance = kotlin.math.abs(sourceCenter.x - leftGutter.centerX())
+                val rightDistance = kotlin.math.abs(sourceCenter.x - rightGutter.centerX())
+                val nearestGutter = if (leftDistance <= rightDistance) leftGutter else rightGutter
+                PointF(nearestGutter.centerX(), sourceCenter.y)
             } else {
                 pointCenter(step.to, kotlin.math.abs(animationPoints[step.to]) + 1)
             }

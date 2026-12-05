@@ -260,6 +260,49 @@ class RulesTest {
         assertNull(Side.BLACK.homePointNumber(12))
     }
 
+    @Test fun oversizedDieCanBearOffFromLowerNumberedPointWhenExactPointIsEmpty() {
+        // Пункт 1 можно снять костью 2, если пункт 2 пуст.
+        val position = Position(List(24) { i -> when (i) {
+            23 -> 1
+            12 -> -15
+            else -> 0
+        } })
+        val moves = Rules.legalMoves(position, Side.WHITE, listOf(2), 0)
+        assertTrue(moves.any { it.from == 23 && it.to == -1 && it.die == 2 })
+    }
+
+    @Test fun oversizedDieMustUseExactPointWhenItIsOccupied() {
+        // Если на пункте 2 есть шашка, кость 2 снимает именно её,
+        // но не позволяет снять шашку с пункта 1.
+        val position = Position(List(24) { i -> when (i) {
+            22, 23 -> 1
+            12 -> -15
+            else -> 0
+        } })
+        val moves = Rules.legalMoves(position, Side.WHITE, listOf(2), 0)
+        assertTrue(moves.any { it.from == 22 && it.to == -1 && it.die == 2 })
+        assertFalse(moves.any { it.from == 23 && it.to == -1 && it.die == 2 })
+    }
+
+    @Test fun rollTwoAndThreeCanUseBothDiceIncludingBearOffFromPointOne() {
+        // На пунктах 1 и 4 стоят шашки. Пункты 2 и 3 пусты.
+        // Кость 3 может снять шашку с пункта 1, а кость 2 — передвинуть
+        // шашку с пункта 4 на пункт 2: оба значения должны быть сыграны.
+        val position = Position(List(24) { i -> when (i) {
+            20, 23 -> 1
+            12 -> -15
+            else -> 0
+        } })
+        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(2, 3), 0)
+        assertTrue("Должен существовать полный ход с выбросом с пункта 1",
+            paths.any { path ->
+                path.size == 2 &&
+                    path.any { it.from == 23 && it.to == -1 } &&
+                    path.map { it.die }.toSet() == setOf(2, 3)
+            })
+    }
+
+
     @Test fun oversizedFiveAndOneBearOffFromPhysicalPointsFourAndOneForBothSides() {
         val white = Position(List(24) { i -> when (i) {
             20, 21, 23 -> 1

@@ -165,14 +165,15 @@ object Rules {
         if (die < pointNumber) return false
         if (die == pointNumber) return true
 
-        // Номер пункта растёт от желоба к центру: 1 ближе всего к желобу,
-        // 6 — дальше всего. Перебросом нельзя перепрыгнуть шашку на более
-        // дальнем пункте (с большим номером); пункты ближе к желобу не мешают.
-        val hasCheckerFartherFromOff = board.indices.any { point ->
-            board[point] * side.sign > 0 &&
-                (side.homePointNumber(point) ?: 0) > pointNumber
+        // По п. 5.4.36–5.4.37 правил длинных нард:
+        // точный бросок снимает шашку с одноимённого пункта.
+        // Если на пункте, соответствующем кости, шашек нет,
+        // разрешено снять шашку с любого пункта с меньшим номером.
+        // Пункты с большим номером не запрещают такой вынос.
+        val hasCheckerOnRolledPoint = board.indices.any { point ->
+            board[point] * side.sign > 0 && side.homePointNumber(point) == die
         }
-        return !hasCheckerFartherFromOff
+        return !hasCheckerOnRolledPoint
     }
 
     /**
