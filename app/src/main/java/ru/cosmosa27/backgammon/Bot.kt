@@ -86,12 +86,21 @@ object Bot {
             }
         }
 
-        // 3. Средний: строит полные последовательности текущего броска.
-        val ownWidth = when (level) {
-            3 -> 8
-            4 -> 10
-            else -> 6
+        // 5. Эксперт использует отдельный поиск полных последовательностей.
+        // Не запускаем перед ним прежний beam: это лишняя работа и раннее отсечение.
+        if (level == 5) {
+            return ExpertSearch.chooseMove(
+                position = position,
+                side = side,
+                dice = dice,
+                headMoves = headMoves,
+                allowTwoFromHead = allowTwoFromHead,
+                legalFirstMoves = moves
+            )
         }
+
+        // 3. Средний и 4. Продвинутый: поиск полного текущего броска.
+        val ownWidth = if (level == 3) 8 else 10
         val candidates = completeTurnBeam(
             position, side, dice, headMoves, allowTwoFromHead, ownWidth
         ).filter { it.path.firstOrNull() in moves }
@@ -110,15 +119,7 @@ object Bot {
             return best?.path?.firstOrNull() ?: moves.first()
         }
 
-        // 5. Эксперт: полные допустимые последовательности и вероятностный поиск.
-        return ExpertSearch.chooseMove(
-            position = position,
-            side = side,
-            dice = dice,
-            headMoves = headMoves,
-            allowTwoFromHead = allowTwoFromHead,
-            legalFirstMoves = moves
-        )
+        return best?.path?.firstOrNull() ?: moves.first()
     }
 
     private fun completeTurnBeam(
