@@ -163,7 +163,7 @@ object Bot {
             }
             if (expanded.isEmpty()) return beam.map { it.position }
             // Соперник выбирает минимальную для нас оценку.
-            beam = expanded.sortedBy { evaluate(it.position, opponent) }.take(width)
+            beam = expanded.sortedByDescending { evaluate(it.position, opponent) }.take(width)
         }
         return beam.map { it.position }
     }
