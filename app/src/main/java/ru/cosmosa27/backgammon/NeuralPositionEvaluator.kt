@@ -63,6 +63,9 @@ internal class NeuralPositionEvaluator(
                 if (mine > 0 && opponent > 0) contact = true
             }
 
+            result[192] = position.off(perspective) / 15f
+            result[193] = position.off(perspective.opponent()) / 15f
+
             // Global channels: normalized tempo, race/contact and home-field structure.
             result[194] = ((enemyPips - ownPips).toFloat() / 360f).coerceIn(-1f, 1f)
             result[195] = (ownPips / 360f).coerceIn(0f, 1f)
