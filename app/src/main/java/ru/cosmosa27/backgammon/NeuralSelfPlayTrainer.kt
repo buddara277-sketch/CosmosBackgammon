@@ -63,6 +63,17 @@ internal object NeuralSelfPlayTrainer {
             ?: NeuralPositionEvaluator(hidden = hidden, seed = seed)
         val replay = mutableListOf<PositionSample>()
         val teacherCandidates = mutableListOf<TeacherCandidate>()
+        var teacherCandidatesSeen = 0
+        val teacherRandom = Random(seed xor 0xC0FFEE)
+        fun retainTeacherCandidate(candidate: TeacherCandidate) {
+            teacherCandidatesSeen++
+            if (teacherCandidates.size < teacherLimit * 2) {
+                teacherCandidates += candidate
+            } else {
+                val slot = teacherRandom.nextInt(teacherCandidatesSeen)
+                if (slot < teacherLimit * 2) teacherCandidates[slot] = candidate
+            }
+        }
         var completed = 0
         var whiteWins = 0
         var blackWins = 0
@@ -79,10 +90,10 @@ internal object NeuralSelfPlayTrainer {
                 onTurn = { position, side, turn ->
                     // Train both evaluation perspectives for the same actual game state.
                     // sideToMove stays fixed; only the value perspective changes.
-                    if (turn % 2 == 0 && teacherCandidates.size < teacherLimit * 2) {
+                    if (turn % 2 == 0) {
                         val endgame = position.off(Side.WHITE) + position.off(Side.BLACK) >= 8
-                        teacherCandidates += TeacherCandidate(position, side, side, endgame)
-                        teacherCandidates += TeacherCandidate(position, side.opponent(), side, endgame)
+                        retainTeacherCandidate(TeacherCandidate(position, side, side, endgame))
+                        retainTeacherCandidate(TeacherCandidate(position, side.opponent(), side, endgame))
                     }
                     if (side == neuralSide) {
                         gameSamples += NeuralPositionEvaluator.encode(position, side) to side
