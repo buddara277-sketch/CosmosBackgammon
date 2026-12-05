@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         playerPoints = prefs.getInt("playerPoints", 0)
         botPoints = prefs.getInt("botPoints", 0)
         soundEnabled = getSharedPreferences("history", MODE_PRIVATE).getBoolean("soundEnabled", true)
-        gameAudio = GameAudio().apply { setEnabled(soundEnabled) }
+        gameAudio = GameAudio(this).apply { setEnabled(soundEnabled) }
         showMenu()
     }
 
@@ -194,12 +194,12 @@ class MainActivity : Activity() {
         if (!ready) {
             refreshBoard()
             if (session == gameSessionId && !game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
-                root.findViewWithTag<View>("board")?.postDelayed({ startPlayerTurn(session) }, 980)
+                root.findViewWithTag<View>("board")?.postDelayed({ startPlayerTurn(session) }, 1850)
             }
             return
         }
         refreshBoard()
-        root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 980)
+        root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 1850)
     }
 
     /** Бот делает по одной шашечной операции: ход виден, доска перерисовывается между ходами. */
@@ -214,9 +214,9 @@ class MainActivity : Activity() {
         finishIfNeeded()
         refreshBoard()
         if (!game.gameOver && !game.whiteTurn && game.dice.isNotEmpty()) {
-            root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 520)
+            root.findViewWithTag<View>("board")?.postDelayed({ runBotStep(session) }, 2050)
         } else if (session == gameSessionId && !game.gameOver && game.whiteTurn && game.dice.isEmpty()) {
-            root.findViewWithTag<View>("board")?.postDelayed({ startPlayerTurn(session) }, 420)
+            root.findViewWithTag<View>("board")?.postDelayed({ startPlayerTurn(session) }, 2050)
         }
     }
 
@@ -228,7 +228,7 @@ class MainActivity : Activity() {
         (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
         refreshBoard()
         if (!game.gameOver && !game.whiteTurn) {
-            root.findViewWithTag<View>("board")?.postDelayed({ runBotTurn(session) }, 980)
+            root.findViewWithTag<View>("board")?.postDelayed({ runBotTurn(session) }, 1850)
         }
     }
 
@@ -364,7 +364,7 @@ class MainActivity : Activity() {
             if (diceAnimationValues.isEmpty()) return
             isDiceAnimating = true
             diceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 920L
+                duration = 1800L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { animator ->
                     val t = animator.animatedValue as Float
@@ -433,7 +433,7 @@ class MainActivity : Activity() {
             movingToIndex = step.to
             movingProgress = 0f
             moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 220L
+                duration = (2000L / animationMoves.size.coerceAtLeast(1))
                 interpolator = DecelerateInterpolator()
                 addUpdateListener {
                     movingProgress = it.animatedValue as Float
