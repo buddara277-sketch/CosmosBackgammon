@@ -44,6 +44,33 @@ internal class NeuralPositionEvaluator(
             result[193] = position.off(perspective.opponent()) / 15f
             return result
         }
+        internal fun deserialize(snapshot: String): NeuralPositionEvaluator {
+            val lines = snapshot.trim().lines()
+            require(lines.firstOrNull() == "COSMOS_NARDE_MLP_V1") { "Unknown model format" }
+            val width = lines.getOrNull(1)?.toIntOrNull()
+                ?: error("Missing hidden layer width")
+            require(width in 1..512)
+            val model = NeuralPositionEvaluator(hidden = width, seed = 0)
+            var cursor = 2
+            fun readVector(size: Int): FloatArray {
+                val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
+                    ?: error("Missing model vector")
+                require(values.size == size)
+                return values.toFloatArray()
+            }
+            for (i in 0 until width) model.w1[i] = readVector(INPUTS)
+            val b1Values = readVector(width)
+            for (i in 0 until width) model.b1[i] = b1Values[i]
+            for (i in 0 until width) model.w2[i] = readVector(width)
+            val b2Values = readVector(width)
+            for (i in 0 until width) model.b2[i] = b2Values[i]
+            val w3Values = readVector(width)
+            for (i in 0 until width) model.w3[i] = w3Values[i]
+            model.b3 = lines.getOrNull(cursor)?.toFloatOrNull()
+                ?: error("Missing output bias")
+            return model
+        }
+
     }
 
     private val w1 = Array(hidden) { FloatArray(INPUTS) }
@@ -59,9 +86,9 @@ internal class NeuralPositionEvaluator(
         val limit2 = sqrt(6.0 / (hidden * 2.0)).toFloat()
         val limit3 = sqrt(6.0 / (hidden + 1.0)).toFloat()
         for (i in 0 until hidden) {
-            for (j in 0 until INPUTS) w1[i][j] = random.nextFloat(-limit1, limit1)
-            for (j in 0 until hidden) w2[i][j] = random.nextFloat(-limit2, limit2)
-            w3[i] = random.nextFloat(-limit3, limit3)
+            for (j in 0 until INPUTS) w1[i][j] = ((random.nextFloat() * 2f) - 1f) * limit1
+            for (j in 0 until hidden) w2[i][j] = ((random.nextFloat() * 2f) - 1f) * limit2
+            w3[i] = ((random.nextFloat() * 2f) - 1f) * limit3
         }
     }
 
@@ -155,32 +182,5 @@ internal class NeuralPositionEvaluator(
         return ForwardPass(first, second, kotlin.math.tanh(output))
     }
 
-    companion object {
-        internal fun deserialize(snapshot: String): NeuralPositionEvaluator {
-            val lines = snapshot.trim().lines()
-            require(lines.firstOrNull() == "COSMOS_NARDE_MLP_V1") { "Unknown model format" }
-            val width = lines.getOrNull(1)?.toIntOrNull()
-                ?: error("Missing hidden layer width")
-            require(width in 1..512)
-            val model = NeuralPositionEvaluator(hidden = width, seed = 0)
-            var cursor = 2
-            fun readVector(size: Int): FloatArray {
-                val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
-                    ?: error("Missing model vector")
-                require(values.size == size)
-                return values.toFloatArray()
-            }
-            for (i in 0 until width) model.w1[i] = readVector(INPUTS)
-            val b1Values = readVector(width)
-            for (i in 0 until width) model.b1[i] = b1Values[i]
-            for (i in 0 until width) model.w2[i] = readVector(width)
-            val b2Values = readVector(width)
-            for (i in 0 until width) model.b2[i] = b2Values[i]
-            val w3Values = readVector(width)
-            for (i in 0 until width) model.w3[i] = w3Values[i]
-            model.b3 = lines.getOrNull(cursor)?.toFloatOrNull()
-                ?: error("Missing output bias")
-            return model
-        }
-    }
+
 }
