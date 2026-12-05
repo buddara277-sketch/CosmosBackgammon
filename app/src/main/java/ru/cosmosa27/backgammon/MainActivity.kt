@@ -337,7 +337,6 @@ class MainActivity : Activity() {
         private var rightGutter = RectF()
         private var leftOffHitArea = RectF()
         private var rightOffHitArea = RectF()
-        private var undoRect = RectF()
         private var legalTargets = emptySet<Int>()
 
         init {
@@ -526,8 +525,6 @@ class MainActivity : Activity() {
             canvas.drawRect(inner.centerX() - barWidth / 2f, inner.top, inner.centerX() + barWidth / 2f, inner.bottom, p)
             p.style = Paint.Style.FILL
             drawDice(canvas, inner.centerX(), middle)
-            undoRect = RectF(inner.centerX() - dp(25).toFloat(), outer.bottom - dp(37).toFloat(), inner.centerX() + dp(25).toFloat(), outer.bottom - dp(5).toFloat())
-            drawUndoButton(canvas)
             drawMovingChecker(canvas)
 
         }
@@ -606,24 +603,6 @@ class MainActivity : Activity() {
             p.textSize = dp(10).toFloat()
             p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
             c.drawText(stored.toString(), area.centerX(), area.bottom - dp(5).toFloat(), p)
-            p.textAlign = Paint.Align.LEFT
-        }
-
-        private fun drawUndoButton(c: Canvas) {
-            if (!game.canUndoPlayerMove) return
-            p.color = 0xFF5A4632.toInt()
-            p.setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), 0x99000000.toInt())
-            c.drawRoundRect(undoRect, dp(5).toFloat(), dp(5).toFloat(), p)
-            p.clearShadowLayer()
-            p.color = 0xFFE9D9BD.toInt()
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1).toFloat()
-            c.drawRoundRect(undoRect, dp(5).toFloat(), dp(5).toFloat(), p)
-            p.style = Paint.Style.FILL
-            p.textAlign = Paint.Align.CENTER
-            p.textSize = dp(27).toFloat()
-            p.typeface = Typeface.create("serif", Typeface.BOLD)
-            c.drawText("↶", undoRect.centerX(), undoRect.centerY() + dp(9).toFloat(), p)
             p.textAlign = Paint.Align.LEFT
         }
 
@@ -835,19 +814,6 @@ class MainActivity : Activity() {
             if (isDiceAnimating || movingFrom != null) return true
             if (game.dice.isEmpty()) {
                 if (game.awaitingOpeningRoll) rollForPlayer()
-                return true
-            }
-            if (game.canUndoPlayerMove && undoRect.contains(event.x, event.y)) {
-                if (game.undoPlayerMove()) {
-                    moveAnimator?.cancel()
-                    movingFrom = null
-                    movingTo = null
-                    movingToIndex = -1
-                    movingProgress = 0f
-                    selected = -1
-                    legalTargets = emptySet()
-                    invalidate()
-                }
                 return true
             }
             val col = if (event.x >= leftStart && event.x < leftStart + pointWidth * 6f) {

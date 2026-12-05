@@ -37,44 +37,6 @@ class GameEngine(
         private set
     var difficulty = 3
     private var headMoves = 0
-    private var undoPosition: Position? = null
-    private var undoDice: List<Int> = emptyList()
-    private var undoUsedDice: List<Int> = emptyList()
-    private var undoHeadMoves = 0
-    private var undoLastMessage = ""
-    private var undoTurnPaths: List<List<Move>> = emptyList()
-    private var playerActionsThisTurn = 0
-    val canUndoPlayerMove: Boolean
-        get() = undoPosition != null && playerActionsThisTurn == 1 && whiteTurn && !gameOver
-
-    private fun beginPlayerAction() {
-        if (!whiteTurn) return
-        if (playerActionsThisTurn == 0) {
-            undoPosition = position
-            undoDice = dice.toList()
-            undoUsedDice = usedDice.toList()
-            undoHeadMoves = headMoves
-            undoLastMessage = lastMessage
-            undoTurnPaths = turnPaths
-        } else {
-            undoPosition = null
-        }
-        playerActionsThisTurn++
-    }
-
-    fun undoPlayerMove(): Boolean {
-        if (!canUndoPlayerMove) return false
-        position = undoPosition ?: return false
-        dice = undoDice.toMutableList()
-        usedDice = undoUsedDice.toMutableList()
-        headMoves = undoHeadMoves
-        lastMessage = undoLastMessage
-        turnPaths = undoTurnPaths
-        undoPosition = null
-        playerActionsThisTurn = 0
-        return true
-    }
-
     private var isDoubleRoll = false
     private var allowTwoFromHead = false
     private var secondPlayerFirstTurnPending = false
@@ -91,8 +53,6 @@ class GameEngine(
         gameOver = false
         result = null
         headMoves = 0
-        undoPosition = null
-        playerActionsThisTurn = 0
         isDoubleRoll = false
         allowTwoFromHead = false
         secondPlayerFirstTurnPending = false
@@ -130,8 +90,6 @@ class GameEngine(
         dice = if (isDoubleRoll) mutableListOf(a, a, a, a) else mutableListOf(a, b)
         lastRolledDice = dice.toList()
         usedDice.clear()
-        undoPosition = null
-        playerActionsThisTurn = 0
         lastMessage = "Кубики: $a и $b"
         refreshTurnPaths()
         if (legalMoves().isEmpty()) endTurn()
@@ -170,7 +128,6 @@ class GameEngine(
     fun move(from: Int, to: Int): Boolean {
         if (gameOver) return false
         val step = legalMoves().firstOrNull { it.from == from && it.to == to } ?: return false
-        beginPlayerAction()
         apply(step)
         return completeMoveIfNeeded()
     }
@@ -180,7 +137,6 @@ class GameEngine(
         if (gameOver) return false
         val path = legalMovePath(from, to)
         if (path.isEmpty()) return false
-        beginPlayerAction()
         for (step in path) apply(step)
         return completeMoveIfNeeded()
     }
