@@ -722,12 +722,12 @@ class MainActivity : Activity() {
         }
 
         private fun drawCheckerTexture(c: Canvas, cx: Float, cy: Float, radius: Float, light: Boolean) {
-            // Вместо прожилок — один аккуратный круглый знак строго по центру фишки.
+            // Один крупный круг по центру фишки, хорошо заметный на её поверхности.
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
-            p.strokeWidth = max(1.2f, radius * 0.055f)
+            p.strokeWidth = max(1.8f, radius * 0.075f)
             p.color = if (light) 0xFF9A7446.toInt() else 0xFFD8C5A8.toInt()
-            c.drawCircle(cx, cy, radius * 0.15f, p)
+            c.drawCircle(cx, cy, radius * 0.42f, p)
             p.style = Paint.Style.FILL
         }
 
