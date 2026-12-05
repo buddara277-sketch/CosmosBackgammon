@@ -409,12 +409,9 @@ class MainActivity : Activity() {
             val sourceCenter = pointCenter(step.from, sourceCount)
             movingFrom = sourceCenter
             movingTo = if (step.to == -1) {
-                // Выбрасываем в ближайший к исходному пункту желоб:
-                // это кратчайший путь до края, без перелёта через игровое поле.
-                val leftDistance = kotlin.math.abs(sourceCenter.x - leftGutter.centerX())
-                val rightDistance = kotlin.math.abs(sourceCenter.x - rightGutter.centerX())
-                val nearestGutter = if (leftDistance <= rightDistance) leftGutter else rightGutter
-                PointF(nearestGutter.centerX(), sourceCenter.y)
+                // Белые шашки всегда летят в левый желоб, чёрные — в правый.
+                val targetGutter = if (side == Side.WHITE) leftGutter else rightGutter
+                PointF(targetGutter.centerX(), sourceCenter.y)
             } else {
                 pointCenter(step.to, kotlin.math.abs(animationPoints[step.to]) + 1)
             }
@@ -507,9 +504,9 @@ class MainActivity : Activity() {
             val whiteInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.WHITE) 1 else 0
             val blackInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.BLACK) 1 else 0
             val canBearOffSelected = selected >= 0 && game.legalMovePath(selected, -1).isNotEmpty()
-            // Дом белых расположен справа, дом чёрных — слева.
-            drawOffTray(canvas, leftGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
-            drawOffTray(canvas, rightGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
+            // Желоба поменяны местами: белые — слева, чёрные — справа.
+            drawOffTray(canvas, leftGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
+            drawOffTray(canvas, rightGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
             for (col in 0..11) {
                 val x = if (col < 6) leftStart + col * pointWidth else rightStart + (col - 6) * pointWidth
                 val topIndex = 11 - col
@@ -560,9 +557,11 @@ class MainActivity : Activity() {
             // Шашки показаны с торца: каждая выглядит как тонкий диск,
             // а диски плотно лежат один над другим в одной вертикальной стопке.
             val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(dp(7).toFloat())
-            val chipLength = min(radius * 1.85f, area.width() * 0.82f).coerceAtLeast(dp(4).toFloat())
-            val chipThickness = max(dp(2).toFloat(), radius * 0.30f)
-            val stackStep = chipThickness * 0.78f
+            // Шашки лежат плотной вертикальной стопкой на ребре:
+            // увеличены ширина и толщина, чтобы ребро было отчётливо видно.
+            val chipLength = min(radius * 2.15f, area.width() * 0.92f).coerceAtLeast(dp(6).toFloat())
+            val chipThickness = max(dp(4).toFloat(), radius * 0.56f)
+            val stackStep = chipThickness * 0.82f
             val availableStep = if (visible > 1)
                 (area.height() - chipThickness) / (visible - 1) else stackStep
             val overlapStep = min(stackStep, availableStep.coerceAtLeast(chipThickness * 0.55f))
@@ -587,6 +586,11 @@ class MainActivity : Activity() {
                 p.strokeWidth = max(1f, dp(1).toFloat())
                 p.color = if (light) 0xFF8B5D35.toInt() else 0xFFC29A62.toInt()
                 c.drawRoundRect(chip, corner, corner, p)
+                // Светлая узкая кромка подчёркивает каждую шашку, стоящую на ребре.
+                p.strokeWidth = max(1f, dp(1).toFloat())
+                p.color = if (light) 0xFFFFE7B5.toInt() else 0xFFE0B77C.toInt()
+                c.drawLine(chip.left + corner, chip.top + dp(1).toFloat(),
+                    chip.right - corner, chip.top + dp(1).toFloat(), p)
                 p.style = Paint.Style.FILL
                 // Узкая светлая грань подчёркивает толщину каждой отдельной шашки.
                 p.color = if (light) 0xFFFFFDF4.toInt() else 0xFFB9B0A4.toInt()
@@ -852,10 +856,9 @@ class MainActivity : Activity() {
                 }
                 return true
             }
-            // Вынос белых: домашний сектор белых расположен справа,
-            // поэтому нажимать нужно на правый желоб.
+            // Белые шашки снимаются в левый желоб.
             // Сам движок повторно проверяет маршрут — интерфейс не зависит от устаревшей подсветки.
-            if (selected >= 0 && rightOffHitArea.contains(event.x, event.y)) {
+            if (selected >= 0 && leftOffHitArea.contains(event.x, event.y)) {
                 val path = game.legalMovePath(selected, -1)
                 if (path.isNotEmpty()) {
                     if (game.moveTo(selected, -1)) {
