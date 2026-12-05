@@ -763,6 +763,13 @@ class MainActivity : Activity() {
                     205f, 115f, false, p)
                 p.shader = null
                 drawCheckerTexture(c, cx, cy, radius, light)
+                if (index == selected) {
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = max(dp(3).toFloat(), radius * 0.13f)
+                    p.color = 0xFFFFD45C.toInt()
+                    c.drawCircle(cx, cy, radius + dp(2), p)
+                    p.style = Paint.Style.FILL
+                }
                 if (i == 4 && count > 5) {
                     p.color = if (game.points[index] > 0) Color.BLACK else Color.WHITE
                     p.textSize = 12f * resources.displayMetrics.density
@@ -843,43 +850,47 @@ class MainActivity : Activity() {
                 }
                 return true
             }
-            // Белые шашки снимаются в правый желоб.
-            // Сам движок повторно проверяет маршрут — интерфейс не зависит от устаревшей подсветки.
-            if (selected >= 0 && rightOffHitArea.contains(event.x, event.y)) {
-                val path = game.legalMovePath(selected, -1)
-                if (path.isNotEmpty()) {
-                    if (game.moveTo(selected, -1)) {
-                        animateMovePath(path, Side.WHITE)
-                        selected = -1
-                        legalTargets = emptySet()
-                        playMove()
-                        finishIfNeeded()
-                        if (!game.whiteTurn && !game.gameOver) runBotTurn()
-                        invalidate()
-                        refreshBoard()
-                    }
-                }
-                return true
-            }
             val col = if (event.x >= leftStart && event.x < leftStart + pointWidth * 6f) {
                 ((event.x - leftStart) / pointWidth).toInt().coerceIn(0, 5)
             } else if (event.x >= rightStart && event.x < rightStart + pointWidth * 6f) {
                 6 + ((event.x - rightStart) / pointWidth).toInt().coerceIn(0, 5)
-            } else return true
+            } else {
+                // Касание желоба обрабатывается отдельно ниже.
+                -1
+            }
             // Центр игрового поля — middle, а не половина высоты View:
             // так верх/низ определяются по той же геометрии, что и при отрисовке.
             val upperPoint = event.y < middle
-            val index = if (upperPoint) 11 - col else 12 + col
+            val index = if (col >= 0) {
+                if (upperPoint) 11 - col else 12 + col
+            } else -1
 
-            // Повторное нажатие на выбранный пункт всегда отменяет выбор.
-            // Эта проверка стоит первой и не зависит от подсветки целей или зоны вершины.
-            if (selected == index) {
+            // Сначала проверяем повторное касание выбранного пункта.
+            // Оно снимает выделение до обработки желоба и любых правил хода.
+            if (index >= 0 && selected == index) {
                 selected = -1
                 legalTargets = emptySet()
                 invalidate()
                 refreshBoard()
                 return true
             }
+
+            // Белые шашки снимаются в правый желоб.
+            if (selected >= 0 && rightOffHitArea.contains(event.x, event.y)) {
+                val path = game.legalMovePath(selected, -1)
+                if (path.isNotEmpty() && game.moveTo(selected, -1)) {
+                    animateMovePath(path, Side.WHITE)
+                    selected = -1
+                    legalTargets = emptySet()
+                    playMove()
+                    finishIfNeeded()
+                    if (!game.whiteTurn && !game.gameOver) runBotTurn()
+                    invalidate()
+                    refreshBoard()
+                }
+                return true
+            }
+            if (index < 0) return true
 
             // Нажатие на другую свою шашку переключает выбор.
             // Ход на занятую свою точку возможен только нажатием на вершину треугольника.

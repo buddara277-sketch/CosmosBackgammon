@@ -177,23 +177,23 @@ object Rules {
     private fun allInHome(board: List<Int>, side: Side): Boolean =
         board.indices.all { board[it] * side.sign <= 0 || side.progress(it) >= 18 }
 
+    /**
+     * Правило выноса в нумерации от выхода:
+     * 1 — ближайший к желобу пункт, 6 — самый дальний.
+     * p > die: только перемещение внутри дома (обрабатывается atomicMoves).
+     * p == die: точный выброс разрешён всегда.
+     * p < die: выброс разрешён, только если все пункты p+1..6 пусты.
+     */
     private fun canBearOff(board: List<Int>, side: Side, from: Int, die: Int): Boolean {
-        val pointNumber = side.homePointNumber(from) ?: return false
-        if (die < pointNumber) return false
-        // Точный бросок разрешает снять шашку с одноимённого пункта,
-        // даже если на других пунктах дома есть допустимые перемещения.
-        if (die == pointNumber) return true
+        val p = side.homePointNumber(from) ?: return false
+        if (p > die) return false
+        if (p == die) return true
 
-        // Завышенной костью снимают только с самой дальней занятой точки.
-        // При переборе: шашку можно снять только с самого дальнего
-        // занятого пункта. Если кубик больше номера пункта, все пункты
-        // с большим номером должны быть пустыми (как в эталонном движке
-        // LongBackgammon v1.8.0).
-        val hasCheckerOnHigherPoint = board.indices.any { point ->
-            val number = side.homePointNumber(point)
-            board[point] * side.sign > 0 && number != null && number > pointNumber
+        // Завышенная кость: ни одной шашки на более дальних пунктах.
+        return board.indices.none { point ->
+            val higher = side.homePointNumber(point)
+            higher != null && higher > p && board[point] * side.sign > 0
         }
-        return !hasCheckerOnHigherPoint
     }
 
     /**
