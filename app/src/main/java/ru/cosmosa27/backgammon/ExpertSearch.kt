@@ -111,10 +111,9 @@ internal object ExpertSearch {
                 search(position, side.opponent(), perspective, turnsLeft - 1)
             } else {
                 var best = if (side == perspective) Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
-                for (path in paths) {
+                for (candidate in paths) {
                     checkTime()
-                    val next = applyPath(position, side, path)
-                    val value = search(next, side.opponent(), perspective, turnsLeft - 1)
+                    val value = search(candidate.position, side.opponent(), perspective, turnsLeft - 1)
                     if (side == perspective) {
                         if (value > best) best = value
                     } else if (value < best) {
