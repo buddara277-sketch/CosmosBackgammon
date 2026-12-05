@@ -110,15 +110,15 @@ object Bot {
             return best?.path?.firstOrNull() ?: moves.first()
         }
 
-        // 5. Гроссмейстер: сравнивает стратегические планы и продолжение после ответа соперника.
-        // Сохраняем ограниченное число сильнейших планов, чтобы поиск оставался быстрым на телефоне.
-        val expertCandidates = candidates
-            .sortedByDescending { evaluate(it.position, side) }
-            .take(4)
-        val expertChoice = expertCandidates.maxByOrNull { node ->
-            expertLookahead(node.position, side)
-        }
-        return expertChoice?.path?.firstOrNull() ?: moves.first()
+        // 5. Эксперт: полные допустимые последовательности и вероятностный поиск.
+        return ExpertSearch.chooseMove(
+            position = position,
+            side = side,
+            dice = dice,
+            headMoves = headMoves,
+            allowTwoFromHead = allowTwoFromHead,
+            legalFirstMoves = moves
+        )
     }
 
     private fun completeTurnBeam(
