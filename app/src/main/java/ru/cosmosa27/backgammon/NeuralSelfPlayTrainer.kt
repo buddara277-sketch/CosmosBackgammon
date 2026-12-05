@@ -125,7 +125,7 @@ internal object NeuralSelfPlayTrainer {
 
         while (turns < maxTurns) {
             onTurn(position, side)
-            val isDouble = dice.size == 2 && dice[0] == dice[1]
+            val isDouble = dice.distinct().size == 1
             val isSecondPlayersFirstTurn = secondPlayerFirstTurnPending && side == openingSide.opponent()
             val allowTwoFromHead = isSecondPlayersFirstTurn &&
                 isDouble && dice[0] in setOf(3, 4, 6)
