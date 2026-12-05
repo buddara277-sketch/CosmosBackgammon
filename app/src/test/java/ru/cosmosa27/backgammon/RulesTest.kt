@@ -381,6 +381,29 @@ class RulesTest {
 
 
 
+
+    @Test fun bearingOffAlternativesAreNotDiscardedByMaximumMoveFiltering() {
+        // Проверяем, что при наличии длинных последовательностей движок
+        // сохраняет также все допустимые варианты, в которых есть выброс.
+        val position = Position(List(24) { i -> when (i) {
+            18 -> 2 // пункт 6
+            19 -> 2 // пункт 5
+            20 -> 2 // пункт 4
+            21 -> 3 // пункт 3
+            22 -> 3 // пункт 2
+            23 -> 3 // пункт 1
+            12 -> -15
+            else -> 0
+        } })
+        val paths = Rules.legalMovePaths(position, Side.WHITE, listOf(5, 3), 0)
+
+        assertTrue("Выброс с точного пункта 5 должен оставаться доступным",
+            paths.any { path -> path.firstOrNull() == Move(19, -1, 5) })
+        assertTrue("Выброс с точного пункта 3 должен оставаться доступным",
+            paths.any { path -> path.firstOrNull() == Move(21, -1, 3) })
+    }
+
+
     @Test fun exactBearingOffIsAllowedAlongsideHomeMovesAndOversizedDiceCannotSkipHigherCheckers() {
         val position = Position(List(24) { i -> when (i) {
             18, 19, 20, 21, 22, 23 -> 1

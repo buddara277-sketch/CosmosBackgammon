@@ -26,7 +26,12 @@ object Rules {
             val highPaths = best.filter { it.firstOrNull()?.die == high }
             if (highPaths.isNotEmpty()) best = highPaths
         }
-        return best
+
+        // Выброс — самостоятельный допустимый выбор игрока.
+        // Не теряем такие варианты при отборе наиболее длинных последовательностей:
+        // иначе внутреннее перемещение могло бы скрыть разрешённый выброс.
+        val bearingOffPaths = all.filter { path -> path.any { it.to == -1 } }
+        return (best + bearingOffPaths).distinct()
     }
 
     /** Первые элементарные шаги остаются доступны боту; интерфейс может показать конечные точки всего маршрута. */
