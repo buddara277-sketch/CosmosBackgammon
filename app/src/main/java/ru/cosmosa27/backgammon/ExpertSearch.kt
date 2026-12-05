@@ -3,10 +3,11 @@ package ru.cosmosa27.backgammon
 /**
  * Поиск для экспертного уровня.
  *
- * Все переходы и полные допустимые последовательности берутся из production Rules.
- * Узел поиска — полный ход стороны после одного из 21 равновероятных исходов костей.
- * Таблица хранит только точные значения; ключ включает всю позицию, сторону,
- * глубину и перспективу. Поэтому частичные/ограниченные оценки не выдаются за точные.
+ * Полные допустимые последовательности берутся из production Rules.
+ * Поиск учитывает вероятности всех 21 броска костей и использует
+ * итеративное углубление с ограничением ветвления по статической оценке.
+ * Ограничение ветвления позволяет тратить вычисления на несколько сильных
+ * продолжений, а не обрывать почти весь поиск из-за перебора слабых вариантов.
  */
 internal object ExpertSearch {
     private data class DiceRoll(val dice: List<Int>, val weight: Int)
@@ -18,6 +19,12 @@ internal object ExpertSearch {
         val perspective: Side,
         val turnsLeft: Int
     )
+    private data class PositionKey(
+        val points: List<Int>,
+        val whiteOff: Int,
+        val blackOff: Int
+    )
+    private data class RankedPath(val path: List<Move>, val position: Position, val score: Double)
     private data class Entry(val value: Double)
 
     private class SearchTimeout : RuntimeException()
@@ -28,9 +35,12 @@ internal object ExpertSearch {
         }
     }
 
-    private const val THINK_TIME_NANOS = 35_000_000L
+    // 120 ms is a bounded mobile budget; iterative deepening keeps a completed result.
+    private const val THINK_TIME_NANOS = 120_000_000L
     private const val MAX_TURNS = 3
-    private const val TABLE_LIMIT = 40_000
+    private const val ROOT_BRANCHES = 18
+    private const val SEARCH_BRANCHES = 8
+    private const val TABLE_LIMIT = 60_000
 
     private var deadline = 0L
     private var nodes = 0
@@ -44,23 +54,21 @@ internal object ExpertSearch {
         allowTwoFromHead: Boolean,
         legalFirstMoves: List<Move>
     ): Move {
-        val fullPaths = Rules.legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
-            .filter { it.isNotEmpty() }
-            .sortedByDescending { path -> evaluate(applyPath(position, side, path), side) }
+        if (legalFirstMoves.isEmpty()) return error("ExpertSearch requires a legal move")
+
+        val rootPaths = Rules.legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
+            .filter { it.isNotEmpty() && it.first() in legalFirstMoves }
+        val fullPaths = rankPaths(rootPaths, position, side, side, ROOT_BRANCHES)
+            .map { it.path }
         if (fullPaths.isEmpty()) return legalFirstMoves.first()
 
-        // Надёжный запасной выбор готов до запуска поиска: полные ходы оцениваются,
-        // а не отдельные промежуточные шаги.
-        var bestPath = fullPaths.maxByOrNull { path ->
-            evaluate(applyPath(position, side, path), side)
-        } ?: return legalFirstMoves.first()
-
+        // Fallback is ready before deeper search starts.
+        var bestPath = fullPaths.first()
         deadline = System.nanoTime() + THINK_TIME_NANOS
         nodes = 0
         table.clear()
 
-        // Итеративное углубление: используем только полностью завершённый слой.
-        // Если время истекло посреди слоя, остаётся лучший результат предыдущего.
+        // Only a fully completed iteration can replace the current best path.
         for (depth in 1..MAX_TURNS) {
             var iterationBest: List<Move>? = null
             var iterationValue = Double.NEGATIVE_INFINITY
@@ -96,7 +104,9 @@ internal object ExpertSearch {
         var totalWeight = 0
         for (roll in rolls) {
             checkTime()
-            val paths = Rules.legalMovePaths(position, side, roll.dice, 0, false)
+            val rawPaths = Rules.legalMovePaths(position, side, roll.dice, 0, false)
+                .filter { it.isNotEmpty() }
+            val paths = rankPaths(rawPaths, position, side, perspective, SEARCH_BRANCHES)
             val outcome = if (paths.isEmpty()) {
                 search(position, side.opponent(), perspective, turnsLeft - 1)
             } else {
@@ -107,10 +117,9 @@ internal object ExpertSearch {
                     val value = search(next, side.opponent(), perspective, turnsLeft - 1)
                     if (side == perspective) {
                         if (value > best) best = value
-                    } else {
-                        if (value < best) best = value
+                    } else if (value < best) {
+                        best = value
                     }
-                    // Терминальная позиция не может быть улучшена дальнейшими вариантами.
                     if ((side == perspective && best >= 1_000_000.0) ||
                         (side != perspective && best <= -1_000_000.0)) break
                 }
@@ -123,14 +132,40 @@ internal object ExpertSearch {
         val result = if (totalWeight == 0) evaluate(position, perspective)
             else expected / totalWeight
         if (table.size >= TABLE_LIMIT) {
-            val first = table.entries.iterator()
-            if (first.hasNext()) {
-                first.next()
-                first.remove()
+            val iterator = table.entries.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
             }
         }
         table[key] = Entry(result)
         return result
+    }
+
+    /**
+     * Removes move-order duplicates that reach the same board, then keeps the
+     * strongest candidates for the side to move. The opponent is ranked against
+     * our perspective, so its most damaging replies are searched first.
+     */
+    private fun rankPaths(
+        paths: List<List<Move>>,
+        start: Position,
+        side: Side,
+        perspective: Side,
+        limit: Int
+    ): List<RankedPath> {
+        val ranked = paths.map { path ->
+            val next = applyPath(start, side, path)
+            RankedPath(path, next, evaluate(next, perspective))
+        }.distinctBy { candidate ->
+            PositionKey(candidate.position.points, candidate.position.whiteOff, candidate.position.blackOff)
+        }
+        val ordered = if (side == perspective) {
+            ranked.sortedByDescending { it.score }
+        } else {
+            ranked.sortedBy { it.score }
+        }
+        return ordered.take(limit)
     }
 
     private fun applyPath(start: Position, side: Side, path: List<Move>): Position {
@@ -150,7 +185,7 @@ internal object ExpertSearch {
         return sideScore(position, perspective) - sideScore(position, perspective.opponent())
     }
 
-    /** Стратегическая оценка: темп, праймы, удержание опорных пунктов и качество выноса. */
+    /** Long-narde evaluation: race tempo, primes, advanced anchors and efficient bear-off. */
     private fun sideScore(position: Position, side: Side): Double {
         var pip = 0.0
         var made = 0
@@ -211,7 +246,6 @@ internal object ExpertSearch {
         val remaining = 15 - off
         val allHome = homeCheckers == remaining
         val homeDistribution = if (allHome) {
-            // Чем равномернее шашки распределены по домашним пунктам, тем больше вариантов выноса.
             var spread = 0.0
             for (p in 18..23) {
                 val n = maxOf(0, position.points[side.pointAt(p)] * side.sign)
@@ -221,7 +255,6 @@ internal object ExpertSearch {
         } else 0.0
 
         val bearOff = if (allHome) off * 13.0 + homePoints * 2.0 + homeDistribution else 0.0
-        val stage = if (allHome) 1.0 else 0.0
         val headPenalty = maxOf(0, position.points[side.head] * side.sign) * 2.0
 
         return -pip * (if (allHome) 0.82 else 1.08) +
@@ -235,7 +268,7 @@ internal object ExpertSearch {
             homeCheckers * 1.8 +
             homePoints * 2.6 +
             bearOff +
-            homeDistribution * stage -
+            homeDistribution -
             homeGaps * if (allHome) 2.6 else 0.65 -
             isolated * 0.35 -
             excessStack * 0.9 -
