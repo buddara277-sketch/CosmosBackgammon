@@ -134,6 +134,7 @@ internal class NeuralPositionEvaluator(
             } else {
                 for (i in 0 until model.hidden) {
                     val oldWeights = readVector(inputWidth)
+                    model.w1[i].fill(0f)
                     oldWeights.copyInto(model.w1[i], endIndex = inputWidth)
                 }
                 readVector(model.hidden).copyInto(model.b1)
