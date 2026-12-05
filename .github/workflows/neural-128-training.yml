@@ -5,7 +5,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: neural-128-training-\${{ github.ref }}
+  group: neural-128-training-${{ github.ref }}
   cancel-in-progress: false
 
 on:
@@ -48,19 +48,19 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: cosmos-neural-model-600-games
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           run-id: 47562901990
           path: app/build/neural-training-128/control
 
       - name: Restore previous 128x128 checkpoint when continuing
-        if: \${{ inputs.previous_run_id != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.previous_run_id != '' }}
         uses: actions/download-artifact@v4
         with:
           name: cosmos-neural-model-128-v2
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          repository: \${{ github.repository }}
-          run-id: \${{ inputs.previous_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.previous_run_id }}
           path: app/build/neural-training-128
 
       - name: Run unit tests and train 128x128 model
