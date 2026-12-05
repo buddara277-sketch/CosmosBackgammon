@@ -194,6 +194,7 @@ object Bot {
         var excessStack = 0
         var homeCheckers = 0
         var homePoints = 0
+        var madeHomePoints = 0
         var longestPrime = 0
         var currentPrime = 0
         var blockadePressure = 0.0
@@ -205,6 +206,7 @@ object Bot {
             if (count > 0) occupiedPoints++
             if (count >= 2) {
                 madePoints++
+                if (progress >= 18) madeHomePoints++
                 currentPrime++
                 longestPrime = maxOf(longestPrime, currentPrime)
 
@@ -240,7 +242,8 @@ object Bot {
             blockadePressure +
             occupiedPoints * 0.35 +
             homeCheckers * 1.15 +
-            homePoints * 1.4 -
+            homePoints * 1.4 +
+            madeHomePoints * 2.6 -
             excessStack * 0.55 -
             headCount * 1.7
     }
