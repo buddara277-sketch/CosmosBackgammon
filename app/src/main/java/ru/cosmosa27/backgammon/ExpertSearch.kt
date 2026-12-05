@@ -254,7 +254,7 @@ internal object ExpertSearch {
             spread
         } else 0.0
 
-        val bearOff = if (allHome) off * 13.0 + homePoints * 2.0 + homeDistribution else 0.0
+        val bearOff = if (allHome) off * 13.0 + homePoints * 2.0 else 0.0
         val headPenalty = maxOf(0, position.points[side.head] * side.sign) * 2.0
 
         return -pip * (if (allHome) 0.82 else 1.08) +
