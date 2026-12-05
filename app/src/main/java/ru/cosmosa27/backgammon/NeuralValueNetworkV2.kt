@@ -14,7 +14,8 @@ import kotlin.random.Random
 internal class NeuralValueNetworkV2 private constructor(
     private val hidden: Int,
     seed: Int,
-    private var optimizerStep: Long
+    private var optimizerStep: Long,
+    private var scheduleTotalSteps: Long
 ) {
     companion object {
         const val INPUTS = 194
@@ -22,15 +23,16 @@ internal class NeuralValueNetworkV2 private constructor(
         private const val MAGIC = "COSMOS_NARDE_MLP_V2"
 
         fun create(seed: Int = 20261207): NeuralValueNetworkV2 =
-            NeuralValueNetworkV2(HIDDEN, seed, 0L)
+            NeuralValueNetworkV2(HIDDEN, seed, 0L, 0L)
 
         fun deserialize(snapshot: String): NeuralValueNetworkV2 {
             val lines = snapshot.trim().lines()
             require(lines.firstOrNull() == MAGIC) { "Unsupported V2 model format" }
             require(lines.getOrNull(1) == "194,128,128,1") { "Unexpected V2 architecture" }
             val step = lines.getOrNull(2)?.toLongOrNull() ?: error("Missing Adam step")
-            val model = NeuralValueNetworkV2(HIDDEN, 0, step)
-            var cursor = 3
+            val scheduleTotal = lines.getOrNull(3)?.toLongOrNull() ?: error("Missing LR schedule length")
+            val model = NeuralValueNetworkV2(HIDDEN, 0, step, scheduleTotal)
+            var cursor = 4
             fun vector(size: Int): FloatArray {
                 val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
                     ?: error("Missing vector at line " + cursor)
@@ -99,6 +101,14 @@ internal class NeuralValueNetworkV2 private constructor(
             for (j in 0 until hidden) w2[i][j] = gaussian(random) * secondLimit
             w3[i] = gaussian(random) * outputLimit
         }
+    }
+
+    internal val optimizerUpdates: Long get() = optimizerStep
+    internal val scheduledUpdates: Long get() = scheduleTotalSteps
+
+    internal fun setScheduleTotalSteps(total: Long) {
+        require(total >= optimizerStep)
+        scheduleTotalSteps = total
     }
 
     internal data class TrainStats(
@@ -237,6 +247,7 @@ internal class NeuralValueNetworkV2 private constructor(
         appendLine(MAGIC)
         appendLine("194,128,128,1")
         appendLine(optimizerStep)
+        appendLine(scheduleTotalSteps)
         fun vector(values: FloatArray) { appendLine(values.joinToString(",")) }
         fun matrix(values: Array<FloatArray>) { for (row in values) vector(row) }
         matrix(w1); vector(b1); matrix(w2); vector(b2); vector(w3); vector(floatArrayOf(b3))
