@@ -34,7 +34,10 @@ internal class NeuralPositionEvaluator(
             var enemyMade = 0
             var ownOccupied = 0
             var enemyOccupied = 0
-            var contact = false
+            var ownMin = 24
+            var ownMax = -1
+            var enemyMin = 24
+            var enemyMax = -1
 
             for (point in 0 until 24) {
                 val progress = perspective.progress(point)
@@ -58,9 +61,16 @@ internal class NeuralPositionEvaluator(
                 if (perspective.opponent().progress(point) >= 18) enemyHome += opponent
                 if (mine >= 2) ownMade++
                 if (opponent >= 2) enemyMade++
-                if (mine > 0) ownOccupied++
-                if (opponent > 0) enemyOccupied++
-                if (mine > 0 && opponent > 0) contact = true
+                if (mine > 0) {
+                    ownOccupied++
+                    ownMin = min(ownMin, progress)
+                    ownMax = max(ownMax, progress)
+                }
+                if (opponent > 0) {
+                    enemyOccupied++
+                    enemyMin = min(enemyMin, progress)
+                    enemyMax = max(enemyMax, progress)
+                }
             }
 
             result[192] = position.off(perspective) / 15f
@@ -74,6 +84,7 @@ internal class NeuralPositionEvaluator(
             result[198] = enemyHome / 15f
             result[199] = ownMade / 12f
             result[200] = enemyMade / 12f
+            val contact = ownMax >= 0 && enemyMax >= 0 && ownMin <= enemyMax && enemyMin <= ownMax
             result[201] = if (contact) 1f else 0f
             // Off-counts are already represented in the board's remaining checker counts,
             // but explicit channels make the endgame signal easy to learn.
