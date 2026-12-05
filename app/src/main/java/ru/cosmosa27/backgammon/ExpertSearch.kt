@@ -94,12 +94,17 @@ internal object ExpertSearch {
 
 
     /** Bounded search-derived target for supervised value learning. */
-    fun teacherValue(position: Position, perspective: Side, budgetMillis: Long = 25L): Double {
+    fun teacherValue(
+        position: Position,
+        perspective: Side,
+        sideToMove: Side = perspective,
+        budgetMillis: Long = 25L
+    ): Double {
         require(budgetMillis > 0L)
         deadline = System.nanoTime() + budgetMillis * 1_000_000L
         nodes = 0
         return try {
-            kotlin.math.tanh(search(position, perspective, perspective, 1) / 500.0)
+            kotlin.math.tanh(search(position, sideToMove, perspective, 1) / 500.0)
         } catch (_: SearchTimeout) {
             kotlin.math.tanh(evaluate(position, perspective) / 500.0)
         }
