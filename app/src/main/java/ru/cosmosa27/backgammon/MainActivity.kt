@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private var gameSessionId = 0
     private lateinit var gameAudio: GameAudio
     private var musicEnabled = true
+    private var effectsEnabled = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,8 +40,13 @@ class MainActivity : Activity() {
         losses = prefs.getInt("losses", 0)
         playerPoints = prefs.getInt("playerPoints", 0)
         botPoints = prefs.getInt("botPoints", 0)
-        musicEnabled = getSharedPreferences("history", MODE_PRIVATE).getBoolean("musicEnabled", getSharedPreferences("history", MODE_PRIVATE).getBoolean("soundEnabled", true))
-        gameAudio = GameAudio(this).apply { setMusicEnabled(musicEnabled) }
+        val audioPrefs = getSharedPreferences("history", MODE_PRIVATE)
+        musicEnabled = audioPrefs.getBoolean("musicEnabled", audioPrefs.getBoolean("soundEnabled", true))
+        effectsEnabled = audioPrefs.getBoolean("effectsEnabled", true)
+        gameAudio = GameAudio(this).apply {
+            setMusicEnabled(musicEnabled)
+            setEffectsEnabled(effectsEnabled)
+        }
         showMenu()
     }
 
@@ -87,7 +93,6 @@ class MainActivity : Activity() {
         selected = -1
         root = makeRoot()
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(label("КЛАССИЧЕСКИЕ ДЛИННЫЕ НАРДЫ", 17f, 0xFFD4A66B.toInt()))
         root.addView(label("Сложность соперника", 16f))
         val levels = Spinner(this).apply {
             val options = listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер")
@@ -131,12 +136,23 @@ class MainActivity : Activity() {
         root.addView(levels, LinearLayout.LayoutParams(dp(300), dp(52)))
         root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(dp(300), dp(54)))
         root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
-        root.addView(actionButton(if (musicEnabled) "МУЗЫКА: ВКЛЮЧЕНА" else "МУЗЫКА: ВЫКЛЮЧЕНА") {
+        val audioButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        audioButtons.addView(actionButton(if (musicEnabled) "МУЗЫКА: ВКЛ" else "МУЗЫКА: ВЫКЛ") {
             musicEnabled = !musicEnabled
             gameAudio.setMusicEnabled(musicEnabled)
             getSharedPreferences("history", MODE_PRIVATE).edit().putBoolean("musicEnabled", musicEnabled).apply()
             showMenu()
-        }, LinearLayout.LayoutParams(dp(300), dp(48)))
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+        audioButtons.addView(actionButton(if (effectsEnabled) "ЗВУКИ: ВКЛ" else "ЗВУКИ: ВЫКЛ") {
+            effectsEnabled = !effectsEnabled
+            gameAudio.setEffectsEnabled(effectsEnabled)
+            getSharedPreferences("history", MODE_PRIVATE).edit().putBoolean("effectsEnabled", effectsEnabled).apply()
+            showMenu()
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
+        root.addView(audioButtons, LinearLayout.LayoutParams(dp(300), dp(48)))
         root.addView(label("Натуральное дерево • матовые фишки • офлайн", 13f, 0xFFC9AE8B.toInt()))
         setContentView(root)
     }
@@ -207,7 +223,6 @@ class MainActivity : Activity() {
         if (session != gameSessionId || game.gameOver || game.whiteTurn) return
         val move = game.botStep()
         if (move != null) {
-            playMove()
             (root.findViewWithTag<View>("board") as? BoardView)
                 ?.animateMove(move, Side.BLACK)
         }
@@ -335,7 +350,7 @@ class MainActivity : Activity() {
         private var movingTo: PointF? = null
         private var movingSide = Side.WHITE
         private var movingToIndex = -1
-        private var movingFinalIndex = -1
+        private var movingFromIndex = -1
         private var animationMoves = emptyList<Move>()
         private var animationPoints = IntArray(24)
         private var animationSide = Side.WHITE
@@ -402,7 +417,6 @@ class MainActivity : Activity() {
                 if (step.to in 0..23) animationPoints[step.to] -= side.sign
                 animationPoints[step.from] += side.sign
             }
-            movingFinalIndex = moves.last().to
             startNextMoveAnimation()
         }
 
@@ -411,7 +425,7 @@ class MainActivity : Activity() {
                 movingFrom = null
                 movingTo = null
                 movingToIndex = -1
-                movingFinalIndex = -1
+                movingFromIndex = -1
                 movingProgress = 0f
                 invalidate()
                 return
@@ -431,9 +445,11 @@ class MainActivity : Activity() {
             }
             movingSide = side
             movingToIndex = step.to
+            movingFromIndex = step.from
             movingProgress = 0f
+            playMove()
             moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 190L
+                duration = 240L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener {
                     movingProgress = it.animatedValue as Float
@@ -726,14 +742,15 @@ class MainActivity : Activity() {
         }
 
         private fun drawStack(c: Canvas, index: Int, cx: Float, edge: Float, upper: Boolean) {
-            val boardCount = kotlin.math.abs(game.points[index])
-            val count = (boardCount - if (movingFrom != null && movingFinalIndex == index) 1 else 0).coerceAtLeast(0)
+            val pointValue = if (movingFrom != null) animationPoints[index] else game.points[index]
+            val boardCount = kotlin.math.abs(pointValue)
+            val count = (boardCount - if (movingFrom != null && movingFromIndex == index) 1 else 0).coerceAtLeast(0)
             if (count == 0) return
             val radius = min(pointWidth * 0.39f, height * 0.075f).coerceAtLeast(7f)
             val step = min(radius * 1.5f, (middle - topEdge - 22f) / 5.2f)
             for (i in 0 until min(count, 5)) {
                 val cy = if (upper) edge + radius + i * step else edge - radius - i * step
-                val light = game.points[index] > 0
+                val light = pointValue > 0
                 // Выраженная боковая стенка, нижняя фаска и полированная верхняя поверхность.
                 p.setShadowLayer(dp(4).toFloat(), dp(1).toFloat(), dp(3).toFloat(), 0xAA000000.toInt())
                 p.shader = LinearGradient(cx - radius, cy - radius * 0.25f, cx + radius * 0.35f, cy + radius,
@@ -864,7 +881,6 @@ class MainActivity : Activity() {
                     animateMovePath(path, Side.WHITE)
                     selected = -1
                     legalTargets = emptySet()
-                    playMove()
                     finishIfNeeded()
                     if (!game.whiteTurn && !game.gameOver) runBotTurn()
                     invalidate()
@@ -884,7 +900,6 @@ class MainActivity : Activity() {
                     animateMovePath(path, Side.WHITE)
                     selected = -1
                     legalTargets = emptySet()
-                    playMove()
                     finishIfNeeded()
                     if (!game.whiteTurn && !game.gameOver) runBotTurn()
                 }

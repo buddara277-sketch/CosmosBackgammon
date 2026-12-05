@@ -21,6 +21,7 @@ class GameAudio(context: Context) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var musicEnabled = true
+    @Volatile private var effectsEnabled = true
     @Volatile private var active = false
     @Volatile private var running = false
     @Volatile private var cursor = 0L
@@ -40,7 +41,7 @@ class GameAudio(context: Context) {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         }
         dicePlayer = createEffectPlayer(R.raw.dice_roll)
-        piecePlayer = createEffectPlayer(R.raw.checker_place)
+        piecePlayer = createEffectPlayer(R.raw.wooden)
     }
 
     private fun createEffectPlayer(resourceId: Int): MediaPlayer? =
@@ -51,7 +52,7 @@ class GameAudio(context: Context) {
         }
 
     private fun playEffect(player: MediaPlayer?) {
-        if (player == null || !active || released) return
+        if (player == null || !active || released || !effectsEnabled) return
         try {
             if (player.isPlaying) player.pause()
             player.seekTo(0)
@@ -69,6 +70,11 @@ class GameAudio(context: Context) {
                 else if (musicPlayer?.isPlaying == true) musicPlayer?.pause()
             } catch (_: Throwable) { }
         }
+    }
+
+    @Synchronized
+    fun setEffectsEnabled(value: Boolean) {
+        effectsEnabled = value
     }
 
     @Synchronized
@@ -130,7 +136,7 @@ class GameAudio(context: Context) {
 
     fun playDice() { mainHandler.post { playEffect(dicePlayer) } }
     fun playMove() { mainHandler.post { playEffect(piecePlayer) } }
-    fun playWin() { if (active && !released) winAt = cursor }
+    fun playWin() { if (active && !released && effectsEnabled) winAt = cursor }
 
     @Synchronized
     fun stop() {
