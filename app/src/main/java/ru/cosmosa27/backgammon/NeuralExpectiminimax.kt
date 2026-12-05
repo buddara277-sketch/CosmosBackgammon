@@ -121,7 +121,7 @@ internal object NeuralExpectiminimax {
             totalWeight += outcome.weight
         }
 
-        val result = if (totalWeight == 0) evaluator.value(position, perspective)
+        val result = if (totalWeight == 0) evaluator.value(position, perspective, side)
             else weighted / totalWeight
         memo[key] = result
         return result
