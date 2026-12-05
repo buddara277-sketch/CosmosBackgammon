@@ -3,12 +3,14 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /**
- * Пять действительно разных уровней:
- * 1 — случайный ход;
- * 2 — простая оценка одного шага с заметной долей ошибок;
- * 3 — расчёт полного собственного броска;
- * 4 — полный свой ход и прогноз полного ответа соперника;
- * 5 — более широкий поиск и прогноз ответа для всех 21 бросков.
+ * Пять лёгких офлайн-уровней:
+ * 1 — случайный легальный ход;
+ * 2 — однократные эвристики безопасности и продвижения;
+ * 3 — поиск полного собственного броска;
+ * 4 — вероятностная оценка ответа соперника по всем 21 броскам;
+ * 5 — ограниченный двухходовый expectiminimax с отсечением слабых вариантов.
+ *
+ * Все переходы позиции выполняются только через Rules.
  */
 object Bot {
     private data class SearchNode(
@@ -17,6 +19,22 @@ object Bot {
         val headMoves: Int,
         val path: List<Move>
     )
+
+    private data class DiceRoll(val dice: List<Int>, val weight: Int)
+
+    private val possibleRolls: List<DiceRoll> = buildList {
+        for (first in 1..6) {
+            for (second in first..6) {
+                add(
+                    DiceRoll(
+                        if (first == second) listOf(first, first, first, first)
+                        else listOf(first, second),
+                        if (first == second) 1 else 2
+                    )
+                )
+            }
+        }
+    }
 
     fun chooseMove(
         position: Position,
@@ -30,42 +48,52 @@ object Bot {
         require(moves.isNotEmpty())
         val level = difficulty.coerceIn(1, 5)
 
-        // Новичок не строит стратегию: выбирает любой допустимый ход.
+        // 1. Новичок: любой ход из уже проверенного Rules списка.
         if (level == 1) return moves.random()
 
-        // Лёгкий бот смотрит только на результат одного шага и часто ошибается.
+        // 2. Любитель: простая оценка одного шага с небольшим количеством ошибок.
         if (level == 2) {
             return moves.maxBy { move ->
                 val next = Rules.apply(position, side, move)
-                evaluate(next, side) + Random.nextDouble(-17.0, 17.0)
+                evaluate(next, side) +
+                    safetyBonus(next, side) +
+                    Random.nextDouble(-5.0, 5.0)
             }
         }
 
-        // Средний и сильные уровни сначала строят варианты полного своего броска.
+        // 3. Средний: строит полные последовательности текущего броска.
         val ownWidth = when (level) {
-            3 -> 6
+            3 -> 8
             4 -> 10
-            else -> 18
+            else -> 6
         }
         val candidates = completeTurnBeam(
             position, side, dice, headMoves, allowTwoFromHead, ownWidth
-        )
+        ).filter { it.path.firstOrNull() in moves }
         if (candidates.isEmpty()) return moves.first()
 
-        // Средний уровень не предсказывает соперника, только старается
-        // завершить собственный бросок в наиболее выгодной позиции.
         if (level == 3) {
-            return candidates.maxBy { node ->
-                evaluate(node.position, side) + Random.nextDouble(-1.8, 1.8)
-            }.path.firstOrNull() ?: moves.first()
+            return candidates.maxBy { evaluate(it.position, side) }
+                .path.firstOrNull() ?: moves.first()
         }
 
-        // Сильный оценивает полный ответ соперника; мастер делает более широкий поиск.
-        val replyWidth = if (level == 4) 2 else 5
-        val best = candidates.maxByOrNull { node ->
-            expectedOpponentReply(node.position, side, replyWidth)
+        // 4. Продвинутый: ожидаемое качество позиции после ответа на все 21 бросок.
+        if (level == 4) {
+            val best = candidates.maxByOrNull { node ->
+                expectedOpponentReply(node.position, side, replyWidth = 3)
+            }
+            return best?.path?.firstOrNull() ?: moves.first()
         }
-        return best?.path?.firstOrNull() ?: moves.first()
+
+        // 5. Эксперт: дополнительно просматривает наш следующий бросок после ответа.
+        // Сначала оставляем только четыре лучших собственных продолжения.
+        val expertCandidates = candidates
+            .sortedByDescending { evaluate(it.position, side) }
+            .take(4)
+        val expertChoice = expertCandidates.maxByOrNull { node ->
+            expertLookahead(node.position, side)
+        }
+        return expertChoice?.path?.firstOrNull() ?: moves.first()
     }
 
     private fun completeTurnBeam(
@@ -104,6 +132,7 @@ object Bot {
                 }
             }
             if (expanded.isEmpty()) break
+            // Ограниченная ширина не даёт поиску разрастаться на телефоне.
             beam = expanded
                 .sortedByDescending { evaluate(it.position, side) }
                 .take(width)
@@ -111,10 +140,7 @@ object Bot {
         return beam.filter { it.path.isNotEmpty() }
     }
 
-    /**
-     * Средняя ожидаемая оценка после полного ответа соперника для всех 21
-     * различных бросков. Дубли разворачиваются в четыре отдельные кости.
-     */
+    /** Средняя оценка после наиболее неприятного для нас ответа на каждый бросок. */
     private fun expectedOpponentReply(
         position: Position,
         side: Side,
@@ -124,20 +150,62 @@ object Bot {
         var weightedScore = 0.0
         var totalWeight = 0
 
-        for (first in 1..6) {
-            for (second in first..6) {
-                val roll = if (first == second) {
-                    listOf(first, first, first, first)
-                } else {
-                    listOf(first, second)
-                }
-                val replies = opponentTurnBeam(position, opponent, roll, replyWidth)
-                val worstForUs = replies.minOfOrNull { evaluate(it, side) }
-                    ?: evaluate(position, side)
-                val weight = if (first == second) 1 else 2
-                weightedScore += worstForUs * weight
-                totalWeight += weight
-            }
+        for (roll in possibleRolls) {
+            val replies = opponentTurnBeam(position, opponent, roll.dice, replyWidth)
+            val worstForUs = replies.minOfOrNull { evaluate(it, side) }
+                ?: evaluate(position, side)
+            weightedScore += worstForUs * roll.weight
+            totalWeight += roll.weight
+        }
+        return if (totalWeight == 0) evaluate(position, side)
+            else weightedScore / totalWeight
+    }
+
+    /**
+     * Экспертный поиск на два будущих броска:
+     * случайный бросок соперника -> его сильный ответ -> наш лучший ответ.
+     * Ветвление ограничено: 4 корневых варианта, 2 ответа и ширина 2.
+     */
+    private fun expertLookahead(position: Position, side: Side): Double {
+        val opponent = side.opponent()
+        var weightedScore = 0.0
+        var totalWeight = 0
+
+        for (opponentRoll in possibleRolls) {
+            val replies = opponentTurnBeam(
+                position, opponent, opponentRoll.dice, width = 2
+            )
+            val worstContinuation = replies.minOfOrNull { replyPosition ->
+                expectedOwnContinuation(replyPosition, side)
+            } ?: expectedOwnContinuation(position, side)
+
+            weightedScore += worstContinuation * opponentRoll.weight
+            totalWeight += opponentRoll.weight
+        }
+        return if (totalWeight == 0) evaluate(position, side)
+            else weightedScore / totalWeight
+    }
+
+    /** Ожидаемая сила нашей лучшей позиции после следующего случайного броска. */
+    private fun expectedOwnContinuation(position: Position, side: Side): Double {
+        if (position.off(side) >= 15) return 100000.0
+        if (position.off(side.opponent()) >= 15) return -100000.0
+
+        var weightedScore = 0.0
+        var totalWeight = 0
+        for (roll in possibleRolls) {
+            val continuations = completeTurnBeam(
+                position = position,
+                side = side,
+                dice = roll.dice,
+                headMoves = 0,
+                allowTwoFromHead = false,
+                width = 2
+            )
+            val best = continuations.maxOfOrNull { evaluate(it.position, side) }
+                ?: evaluate(position, side)
+            weightedScore += best * roll.weight
+            totalWeight += roll.weight
         }
         return if (totalWeight == 0) evaluate(position, side)
             else weightedScore / totalWeight
@@ -175,12 +243,32 @@ object Bot {
                 }
             }
             if (expanded.isEmpty()) return beam.map { it.position }
-            // Оставляем лучшие для соперника продолжения, чтобы не раздувать поиск.
             beam = expanded
                 .sortedByDescending { evaluate(it.position, opponent) }
                 .take(width)
         }
         return beam.map { it.position }
+    }
+
+    /** Небольшая надбавка за связные шашки и штраф за одиночные у блоков соперника. */
+    private fun safetyBonus(position: Position, side: Side): Double {
+        var bonus = 0.0
+        for (progress in 0..23) {
+            val point = side.pointAt(progress)
+            val count = position.points[point] * side.sign
+            if (count != 1) continue
+
+            var nearestEnemyBlock = 7
+            for (distance in 1..6) {
+                val nextPoint = side.pointAt((progress + distance) % 24)
+                if (position.points[nextPoint] * side.opponent().sign >= 2) {
+                    nearestEnemyBlock = distance
+                    break
+                }
+            }
+            if (nearestEnemyBlock <= 6) bonus -= (7 - nearestEnemyBlock) * 0.7
+        }
+        return bonus
     }
 
     /** Позиционная оценка с точки зрения side; выше — лучше для этой стороны. */
@@ -210,7 +298,6 @@ object Bot {
                 currentPrime++
                 longestPrime = maxOf(longestPrime, currentPrime)
 
-                // Закрытый пункт задерживает шашки соперника, которые ещё не прошли его.
                 val enemyProgressAtPoint = side.opponent().progress(point)
                 val enemyBehind = position.points.indices.sumOf { enemyPoint ->
                     if (side.opponent().progress(enemyPoint) < enemyProgressAtPoint)
