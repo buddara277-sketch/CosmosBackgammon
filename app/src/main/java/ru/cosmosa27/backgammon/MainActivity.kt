@@ -409,8 +409,8 @@ class MainActivity : Activity() {
             val sourceCenter = pointCenter(step.from, sourceCount)
             movingFrom = sourceCenter
             movingTo = if (step.to == -1) {
-                // Белые шашки всегда летят в левый желоб, чёрные — в правый.
-                val targetGutter = if (side == Side.WHITE) leftGutter else rightGutter
+                // Белые шашки всегда летят в правый желоб, чёрные — в левый.
+                val targetGutter = if (side == Side.WHITE) rightGutter else leftGutter
                 PointF(targetGutter.centerX(), sourceCenter.y)
             } else {
                 pointCenter(step.to, kotlin.math.abs(animationPoints[step.to]) + 1)
@@ -504,9 +504,9 @@ class MainActivity : Activity() {
             val whiteInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.WHITE) 1 else 0
             val blackInFlight = if (movingFrom != null && movingToIndex == -1 && movingSide == Side.BLACK) 1 else 0
             val canBearOffSelected = selected >= 0 && game.legalMovePath(selected, -1).isNotEmpty()
-            // Желоба поменяны местами: белые — слева, чёрные — справа.
-            drawOffTray(canvas, leftGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
-            drawOffTray(canvas, rightGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
+            // Белые шашки — в правом желобе, чёрные — в левом.
+            drawOffTray(canvas, rightGutter, (game.whiteBarredOff - whiteInFlight).coerceAtLeast(0), true, canBearOffSelected)
+            drawOffTray(canvas, leftGutter, (game.blackBarredOff - blackInFlight).coerceAtLeast(0), false)
             for (col in 0..11) {
                 val x = if (col < 6) leftStart + col * pointWidth else rightStart + (col - 6) * pointWidth
                 val topIndex = 11 - col
@@ -856,9 +856,9 @@ class MainActivity : Activity() {
                 }
                 return true
             }
-            // Белые шашки снимаются в левый желоб.
+            // Белые шашки снимаются в правый желоб.
             // Сам движок повторно проверяет маршрут — интерфейс не зависит от устаревшей подсветки.
-            if (selected >= 0 && leftOffHitArea.contains(event.x, event.y)) {
+            if (selected >= 0 && rightOffHitArea.contains(event.x, event.y)) {
                 val path = game.legalMovePath(selected, -1)
                 if (path.isNotEmpty()) {
                     if (game.moveTo(selected, -1)) {
