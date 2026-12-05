@@ -47,6 +47,15 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "cosmos.neural.tournament.games",
         "cosmos.neural.tournament.seed",
         "cosmos.neural.tournament.maxTurns",
+        "cosmos.neural128.games",
+        "cosmos.neural128.teacher",
+        "cosmos.neural128.validation",
+        "cosmos.neural128.epochs",
+        "cosmos.neural128.seed",
+        "cosmos.neural128.maxTurns",
+        "cosmos.four.tournament.pairs",
+        "cosmos.four.tournament.seed",
+        "cosmos.four.tournament.maxTurns",
         "cosmos.bot.benchmark.pairs",
         "cosmos.bot.benchmark.levels"
     ).forEach { key ->
