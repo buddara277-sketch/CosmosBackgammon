@@ -25,11 +25,23 @@ internal object NeuralSelfPlayTrainer {
         val modelSnapshot: String,
         val initializedFromCheckpoint: Boolean,
         val teacherPositions: Int,
-        val replayBufferPositions: Int
+        val replayBufferPositions: Int,
+        val validationPositions: Int,
+        val validationMseBefore: Double,
+        val validationMseAfter: Double,
+        val bestMoveAgreementBefore: Double,
+        val bestMoveAgreementAfter: Double
     )
 
     private data class PositionSample(val features: FloatArray, val target: Double, val endgame: Boolean)
     private data class TeacherCandidate(val position: Position, val perspective: Side, val endgame: Boolean)
+    private data class ValidationSample(
+        val candidate: TeacherCandidate,
+        val features: FloatArray,
+        val target: Double,
+        val dice: List<Int>,
+        val teacherMove: Move
+    )
 
     fun train(
         games: Int,
@@ -88,20 +100,42 @@ internal object NeuralSelfPlayTrainer {
 
         // Endgame-first curriculum: prioritize positions with many checkers already borne off,
         // then mix in contact/race positions from earlier phases.
-        val selected = teacherCandidates
-            .sortedByDescending { it.endgame }
-            .take(teacherLimit)
-        for (candidate in selected) {
+        val selected = teacherCandidates.sortedByDescending { it.endgame }.take(teacherLimit)
+        val validationIndices = selected.indices.filter { it % 10 == 0 }.take(200).toSet()
+        val validationRandom = Random(seed xor 0x51A7)
+        val validation = mutableListOf<ValidationSample>()
+        for ((index, candidate) in selected.withIndex()) {
             val target = ExpertSearch.teacherValue(
                 candidate.position, candidate.perspective, teacherBudgetMillis
             ).coerceIn(-0.90, 0.90)
-            replay += PositionSample(
-                NeuralPositionEvaluator.encode(candidate.position, candidate.perspective),
-                target,
-                candidate.endgame
-            )
+            if (index in validationIndices) {
+                val a = validationRandom.nextInt(1, 7)
+                val b = validationRandom.nextInt(1, 7)
+                val dice = if (a == b) listOf(a, a, a, a) else listOf(a, b)
+                val legal = Rules.legalMoves(candidate.position, candidate.perspective, dice, 0)
+                if (legal.isNotEmpty()) {
+                    val teacherMove = ExpertSearch.chooseMove(
+                        candidate.position, candidate.perspective, dice, 0, false, legal
+                    )
+                    validation += ValidationSample(
+                        candidate,
+                        NeuralPositionEvaluator.encode(candidate.position, candidate.perspective),
+                        target,
+                        dice,
+                        teacherMove
+                    )
+                }
+            } else {
+                replay += PositionSample(
+                    NeuralPositionEvaluator.encode(candidate.position, candidate.perspective),
+                    target,
+                    candidate.endgame
+                )
+            }
         }
         require(replay.isNotEmpty()) { "No training positions were generated" }
+        val validationMseBefore = validationMse(evaluator, validation)
+        val agreementBefore = bestMoveAgreement(evaluator, validation)
 
         // Shuffle into a replay buffer; mini-batches prevent the network from seeing only
         // one consecutive phase of one game. Endgame targets enter first (curriculum),
@@ -126,6 +160,9 @@ internal object NeuralSelfPlayTrainer {
             }
         }
 
+        val validationMseAfter = validationMse(evaluator, validation)
+        val agreementAfter = bestMoveAgreement(evaluator, validation)
+
         return Report(
             requestedGames = games,
             completedGames = completed,
@@ -137,8 +174,43 @@ internal object NeuralSelfPlayTrainer {
             modelSnapshot = evaluator.serialize(),
             initializedFromCheckpoint = initialModelSnapshot != null,
             teacherPositions = selected.size,
-            replayBufferPositions = replay.size
+            replayBufferPositions = replay.size,
+            validationPositions = validation.size,
+            validationMseBefore = validationMseBefore,
+            validationMseAfter = validationMseAfter,
+            bestMoveAgreementBefore = agreementBefore,
+            bestMoveAgreementAfter = agreementAfter
         )
+    }
+
+
+    private fun validationMse(
+        evaluator: NeuralPositionEvaluator,
+        samples: List<ValidationSample>
+    ): Double = if (samples.isEmpty()) 0.0 else samples.map { sample ->
+        val error = evaluator.valueFeatures(sample.features) - sample.target
+        error * error
+    }.average()
+
+    private fun bestMoveAgreement(
+        evaluator: NeuralPositionEvaluator,
+        samples: List<ValidationSample>
+    ): Double {
+        if (samples.isEmpty()) return 0.0
+        var matches = 0
+        var compared = 0
+        for (sample in samples) {
+            val candidate = sample.candidate
+            val legal = Rules.legalMoves(candidate.position, candidate.perspective, sample.dice, 0)
+            if (legal.isEmpty()) continue
+            val predicted = NeuralExpectiminimax.chooseMove(
+                candidate.position, candidate.perspective, sample.dice, 0, false,
+                legal, evaluator, depth = 1
+            )
+            if (predicted == sample.teacherMove) matches++
+            compared++
+        }
+        return if (compared == 0) 0.0 else matches.toDouble() / compared
     }
 
     private data class GameResult(val winner: Side, val turns: Int)
