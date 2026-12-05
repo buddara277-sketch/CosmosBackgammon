@@ -21,6 +21,8 @@ on:
     paths:
       - "app/src/main/java/ru/cosmosa27/backgammon/FourContestantTournament.kt"
       - "app/src/test/java/ru/cosmosa27/backgammon/FourContestantTournamentTest.kt"
+      - "app/src/main/java/ru/cosmosa27/backgammon/Neural128BaselineEvaluation.kt"
+      - "app/src/test/java/ru/cosmosa27/backgammon/Neural128BaselineEvaluationTest.kt"
 
 jobs:
   tournament:
@@ -58,14 +60,20 @@ jobs:
           run-id: ${{ inputs.training_run_id || '47583170537' }}
           path: app/build/neural-training-128
 
+      - name: Compare both neural networks on independent held-out positions
+        env:
+          COSMOS_NEURAL128_EVAL_POSITIONS: 400
+          COSMOS_NEURAL128_EVAL_SEED: 20261209
+          COSMOS_NEURAL128_EVAL_MAX_TURNS: 700
+        run: gradle testDebugUnitTest --tests ru.cosmosa27.backgammon.Neural128BaselineEvaluationTest
+
       - name: Run 200 paired games per matchup (400 actual games)
         run: >
           gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.FourContestantTournamentTest
           -Dcosmos.four.tournament.pairs=200
           -Dcosmos.four.tournament.seed=20261209
           -Dcosmos.four.tournament.maxTurns=700
-          -Dcosmos.bot.benchmark.levels=1,5
-          -Dcosmos.bot.benchmark.pairs=1
 
       - name: Upload final four-contestant tournament report
         if: always()
