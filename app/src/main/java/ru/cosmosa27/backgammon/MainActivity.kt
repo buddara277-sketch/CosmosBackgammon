@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var gameAudio: GameAudio
     private var musicEnabled = true
     private var effectsEnabled = true
+    private var hasActiveGame = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +90,9 @@ class MainActivity : Activity() {
 
     private fun showMenu() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        if (::root.isInitialized) {
+            (root.findViewWithTag<View>("board") as? BoardView)?.cancelAnimations()
+        }
         gameSessionId++
         selected = -1
         root = makeRoot()
@@ -134,7 +138,9 @@ class MainActivity : Activity() {
             }
         }
         root.addView(levels, LinearLayout.LayoutParams(dp(300), dp(52)))
-        root.addView(actionButton("ИГРАТЬ") { startGame() }, LinearLayout.LayoutParams(dp(300), dp(54)))
+        root.addView(actionButton(if (hasActiveGame && !game.gameOver) "ПРОДОЛЖИТЬ ИГРУ" else "ИГРАТЬ") {
+            startGame()
+        }, LinearLayout.LayoutParams(dp(300), dp(54)))
         root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
         val audioButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -159,12 +165,24 @@ class MainActivity : Activity() {
 
     private fun startGame() {
         gameSessionId++
-        game.reset()
         selected = -1
-        matchRecorded = false
         showGame()
-        // Розыгрыш первого хода начинается автоматически: оба игрока равноправно
-        // получают по кости, а первым ходит тот, у кого выпало больше.
+
+        // Возвращаемся к сохранённому состоянию текущей партии.
+        if (hasActiveGame && !game.gameOver) {
+            when {
+                game.awaitingOpeningRoll -> rollForPlayer()
+                !game.whiteTurn -> runBotTurn()
+                game.dice.isEmpty() -> startPlayerTurn()
+                else -> refreshBoard()
+            }
+            return
+        }
+
+        game.reset()
+        hasActiveGame = true
+        matchRecorded = false
+        // Первый бросок автоматически определяет, кто начинает партию.
         rollForPlayer()
     }
 
@@ -250,6 +268,7 @@ class MainActivity : Activity() {
     private fun finishIfNeeded() {
         if (!game.gameOver || matchRecorded) return
         matchRecorded = true
+        hasActiveGame = false
         val result = game.result
         if (result?.winner == Side.WHITE) {
             wins++
@@ -304,7 +323,12 @@ class MainActivity : Activity() {
         }
         addAction("Продолжить игру") { dialog.dismiss() }
         addAction("В меню") { dialog.dismiss(); showMenu() }
-        addAction("Сдаться и выйти") { dialog.dismiss(); recordLoss(); showMenu() }
+        addAction("Сдаться и выйти") {
+            dialog.dismiss()
+            recordLoss()
+            hasActiveGame = false
+            showMenu()
+        }
         dialog.setView(actions)
         dialog.setCancelable(true)
         dialog.show()
@@ -371,6 +395,19 @@ class MainActivity : Activity() {
 
         init {
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        }
+
+        fun cancelAnimations() {
+            diceAnimator?.cancel()
+            moveAnimator?.removeAllListeners()
+            moveAnimator?.cancel()
+            isDiceAnimating = false
+            movingFrom = null
+            movingTo = null
+            movingFromIndex = -1
+            movingToIndex = -1
+            movingProgress = 0f
+            invalidate()
         }
 
         fun startDiceRoll() {
