@@ -25,6 +25,15 @@ jobs:
           gradle-version: 8.9
       - name: Train value network on 600 games
         run: gradle testDebugUnitTest -Dcosmos.neural.selfplay.games=600 -Dcosmos.neural.selfplay.seed=20261205 -Dcosmos.neural.selfplay.epochs=3 -Dcosmos.neural.selfplay.maxTurns=700
+      - name: Run 100-game tournaments against levels 1-5 and neural self-play
+        run: gradle testDebugUnitTest -Dcosmos.neural.tournament.games=100 -Dcosmos.neural.tournament.seed=20261206 -Dcosmos.neural.tournament.maxTurns=700
+      - name: Upload tournament report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-neural-tournament-report
+          path: app/build/neural-training/neural-tournament-report.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload trained model
         uses: actions/upload-artifact@v4
         with:
