@@ -27,11 +27,7 @@ object Rules {
             if (highPaths.isNotEmpty()) best = highPaths
         }
 
-        // Выброс — самостоятельный допустимый выбор игрока.
-        // Не теряем такие варианты при отборе наиболее длинных последовательностей:
-        // иначе внутреннее перемещение могло бы скрыть разрешённый выброс.
-        val bearingOffPaths = all.filter { path -> path.any { it.to == -1 } }
-        return (best + bearingOffPaths).distinct()
+        return best
     }
 
     /** Первые элементарные шаги остаются доступны боту; интерфейс может показать конечные точки всего маршрута. */
@@ -146,11 +142,26 @@ object Rules {
         val headLimit = if (allowTwoFromHead) 2 else 1
         val result = mutableListOf<Move>()
 
+        // Если все шашки в доме и этой костью можно выбросить хотя бы одну,
+        // кость обязательно используется для выброса. Внутренние ходы этой
+        // же костью в таком случае не предлагаются.
+        if (allowBearOff && allInHome(board, side)) {
+            for (from in 0..23) {
+                if (board[from] * side.sign <= 0) continue
+                if (from == side.head && headMoves >= headLimit) continue
+                if (canBearOff(board, side, from, die)) {
+                    result += Move(from, -1, die)
+                }
+            }
+            if (result.isNotEmpty()) return result
+        }
+
+        // Если выброс этой костью невозможен, остаются обычные перемещения
+        // шашек внутри дома (или по доске, если не все шашки ещё в доме).
         for (from in 0..23) {
             if (board[from] * side.sign <= 0) continue
             if (from == side.head && headMoves >= headLimit) continue
 
-            // У обеих сторон движение идёт вперёд по одному и тому же круговому маршруту.
             val targetProgress = side.progress(from) + die
             if (targetProgress < 24) {
                 val to = side.pointAt(targetProgress)
@@ -159,8 +170,6 @@ object Rules {
                     val next = apply(position, side, move)
                     if (!createsForbiddenSixBlock(next, side, to)) result += move
                 }
-            } else if (allowBearOff && allInHome(board, side) && canBearOff(board, side, from, die)) {
-                result += Move(from, -1, die)
             }
         }
         return result

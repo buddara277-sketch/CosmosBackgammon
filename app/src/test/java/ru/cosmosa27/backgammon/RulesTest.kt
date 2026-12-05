@@ -404,7 +404,7 @@ class RulesTest {
     }
 
 
-    @Test fun exactBearingOffIsAllowedAlongsideHomeMovesAndOversizedDiceCannotSkipHigherCheckers() {
+    @Test fun bearingOffHasPriorityOverHomeMovesForTheSameDie() {
         val position = Position(List(24) { i -> when (i) {
             18, 19, 20, 21, 22, 23 -> 1
             0 -> -15
@@ -415,12 +415,28 @@ class RulesTest {
 
         assertTrue(firstMoves.contains(Move(19, -1, 5)))
         assertTrue(firstMoves.contains(Move(21, -1, 3)))
-        assertTrue(firstMoves.contains(Move(18, 23, 5)))
-        assertTrue(firstMoves.contains(Move(18, 21, 3)))
-        assertTrue(firstMoves.contains(Move(19, 22, 3)))
-        assertTrue(firstMoves.contains(Move(20, 23, 3)))
+        assertFalse("Если костью 5 можно выбросить, ею нельзя ходить внутри дома",
+            firstMoves.any { it.die == 5 && it.to != -1 })
+        assertFalse("Если костью 3 можно выбросить, ею нельзя ходить внутри дома",
+            firstMoves.any { it.die == 3 && it.to != -1 })
         assertFalse(firstMoves.contains(Move(22, -1, 5)))
         assertFalse(firstMoves.contains(Move(23, -1, 5)))
+    }
+
+    @Test fun whenBearingOffIsImpossibleTheDieCanMoveACheckerInsideHome() {
+        // На пункте 5 есть шашка, поэтому костью 3 нельзя выбросить с пункта 1;
+        // костью 3 разрешено передвинуть шашку с пункта 5 на пункт 2.
+        val position = Position(List(24) { i -> when (i) {
+            19 -> 1
+            23 -> 1
+            0 -> -15
+            else -> 0
+        } })
+        val moves = Rules.legalMoves(position, Side.WHITE, listOf(3), 0)
+
+        assertTrue("При невозможности выброса должен оставаться ход внутри дома",
+            moves.any { it == Move(19, 22, 3) })
+        assertFalse(moves.any { it.to == -1 })
     }
 
 }
