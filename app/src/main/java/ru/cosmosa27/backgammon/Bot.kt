@@ -40,16 +40,15 @@ object Bot {
             }
         }
 
-        // Уровень 4: полный поиск своего хода + средний лучший ответ соперника.
-        // Уровень 5: более широкий поиск и ответ соперника на две кости.
+        // Уровень 4: полный свой ход + лучший найденный полный ответ соперника.
+        // Уровень 5: более широкий поиск вариантов полного ответа соперника.
         val ownWidth = if (level == 4) 12 else 18
-        val replyDepth = if (level == 4) 1 else 2
         val replyWidth = if (level == 4) 1 else 5
         val candidates = completeTurnBeam(
             position, side, dice, headMoves, allowTwoFromHead, ownWidth
         )
         val best = candidates.maxByOrNull { node ->
-            expectedOpponentReply(node.position, side, replyDepth, replyWidth)
+            expectedOpponentReply(node.position, side, replyWidth)
         }
         return best?.path?.firstOrNull() ?: moves.first()
     }
@@ -104,7 +103,6 @@ object Bot {
     private fun expectedOpponentReply(
         position: Position,
         side: Side,
-        replyDepth: Int,
         replyWidth: Int
     ): Double {
         val opponent = side.opponent()
@@ -118,7 +116,7 @@ object Bot {
                 } else {
                     listOf(first, second)
                 }
-                val paths = opponentTurnBeam(position, opponent, roll, replyDepth, replyWidth)
+                val paths = opponentTurnBeam(position, opponent, roll, replyWidth)
                 val worstForUs = paths.minOfOrNull { evaluate(it, side) }
                     ?: evaluate(position, side)
                 val weight = if (first == second) 1 else 2
@@ -134,11 +132,13 @@ object Bot {
         position: Position,
         opponent: Side,
         dice: List<Int>,
-        depth: Int,
         width: Int
     ): List<Position> {
         var beam = listOf(SearchNode(position, dice, 0, emptyList()))
-        repeat(depth) {
+        // Ответ просчитывается до исчерпания всех костей броска:
+        // 2 шага для обычного броска и до 4 для дубля.
+        var remainingSteps = dice.size
+        while (remainingSteps-- > 0) {
             val expanded = mutableListOf<SearchNode>()
             for (node in beam) {
                 if (node.dice.isEmpty()) {
