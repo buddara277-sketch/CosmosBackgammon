@@ -45,7 +45,8 @@ internal object NeuralExpectiminimax {
         allowTwoFromHead: Boolean,
         legalFirstMoves: List<Move>,
         evaluator: NeuralPositionEvaluator,
-        depth: Int = 2
+        depth: Int = 2,
+        evaluationPerspective: Side = side
     ): Move {
         require(legalFirstMoves.isNotEmpty())
         require(depth >= 1)
@@ -57,13 +58,15 @@ internal object NeuralExpectiminimax {
 
         val memo = HashMap<Key, Double>()
         var bestPath = paths.first()
-        var bestValue = Double.NEGATIVE_INFINITY
+        var bestValue = if (side == evaluationPerspective) Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
 
         for (path in paths) {
             val next = applyPath(position, side, path)
-            val value = if (next.off(side) >= 15) 1.0 else
-                expect(next, side.opponent(), side, depth - 1, evaluator, memo)
-            if (value > bestValue) {
+            val value = if (next.off(side) >= 15) {
+                if (side == evaluationPerspective) 1.0 else -1.0
+            } else expect(next, side.opponent(), evaluationPerspective, depth - 1, evaluator, memo)
+            val better = if (side == evaluationPerspective) value > bestValue else value < bestValue
+            if (better) {
                 bestValue = value
                 bestPath = path
             }
