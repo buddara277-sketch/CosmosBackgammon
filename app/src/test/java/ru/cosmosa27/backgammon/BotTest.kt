@@ -72,4 +72,18 @@ class BotTest {
             }
         }
     }
+
+    @Test
+    fun observedHumanStyleIsTrackedAndResetForANewGame() {
+        Bot.resetOpponentStyle()
+        assertEquals(0, Bot.opponentStyleSamples())
+
+        val position = Position.initial()
+        Bot.observeOpponentMove(position, Side.WHITE, Move(from = 0, to = 2, die = 2))
+        Bot.observeOpponentMove(position, Side.WHITE, Move(from = 0, to = 3, die = 3))
+
+        assertEquals(2, Bot.opponentStyleSamples())
+        Bot.resetOpponentStyle()
+        assertEquals(0, Bot.opponentStyleSamples())
+    }
 }

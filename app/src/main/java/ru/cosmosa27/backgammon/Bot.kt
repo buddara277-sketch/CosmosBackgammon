@@ -22,6 +22,31 @@ object Bot {
 
     private data class DiceRoll(val dice: List<Int>, val weight: Int)
 
+    private data class OpponentStyle(
+        var observedMoves: Int = 0,
+        var pointBuildingMoves: Int = 0,
+        var homeAdvances: Int = 0
+    )
+
+    private var opponentStyle = OpponentStyle()
+
+    /** Вызывается движком после каждого пользовательского шага. */
+    fun observeOpponentMove(positionBefore: Position, side: Side, move: Move) {
+        opponentStyle.observedMoves++
+        if (move.to >= 0 && positionBefore.points[move.to] * side.sign > 0) {
+            opponentStyle.pointBuildingMoves++
+        }
+        if (move.to == -1 || (move.to >= 0 && side.progress(move.to) >= 18)) {
+            opponentStyle.homeAdvances++
+        }
+    }
+
+    fun resetOpponentStyle() {
+        opponentStyle = OpponentStyle()
+    }
+
+    internal fun opponentStyleSamples(): Int = opponentStyle.observedMoves
+
     private val possibleRolls: List<DiceRoll> = buildList {
         for (first in 1..6) {
             for (second in first..6) {
@@ -173,7 +198,8 @@ object Bot {
 
         for (opponentRoll in possibleRolls) {
             val replies = opponentTurnBeam(
-                position, opponent, opponentRoll.dice, width = 1
+                position, opponent, opponentRoll.dice, width = 1,
+                adaptToObservedStyle = true
             )
             val worstContinuation = replies.minOfOrNull { replyPosition ->
                 expectedOwnContinuation(replyPosition, side)
@@ -215,7 +241,8 @@ object Bot {
         position: Position,
         opponent: Side,
         dice: List<Int>,
-        width: Int
+        width: Int,
+        adaptToObservedStyle: Boolean = false
     ): List<Position> {
         var beam = listOf(SearchNode(position, dice, 0, emptyList()))
         var remainingSteps = dice.size
@@ -244,10 +271,33 @@ object Bot {
             }
             if (expanded.isEmpty()) return beam.map { it.position }
             beam = expanded
-                .sortedByDescending { evaluate(it.position, opponent) }
+                .sortedByDescending { node ->
+                    evaluate(node.position, opponent) +
+                        if (adaptToObservedStyle) observedStyleBonus(node.position, opponent) else 0.0
+                }
                 .take(width)
         }
         return beam.map { it.position }
+    }
+
+    /**
+     * Слабая поправка к прогнозу соперника по его привычкам в текущей партии.
+     * Профиль влияет только на ранжирование ответов эксперта, а не на правила.
+     */
+    private fun observedStyleBonus(position: Position, side: Side): Double {
+        val samples = opponentStyle.observedMoves
+        if (samples < 4) return 0.0
+
+        val buildRate = opponentStyle.pointBuildingMoves.toDouble() / samples
+        val homeRate = opponentStyle.homeAdvances.toDouble() / samples
+        var madePoints = 0
+        var homeCheckers = 0
+        for (progress in 0..23) {
+            val count = maxOf(0, position.points[side.pointAt(progress)] * side.sign)
+            if (count >= 2) madePoints++
+            if (progress >= 18) homeCheckers += count
+        }
+        return madePoints * buildRate * 0.8 + homeCheckers * homeRate * 0.12
     }
 
     /** Небольшая надбавка за связные шашки и штраф за одиночные у блоков соперника. */

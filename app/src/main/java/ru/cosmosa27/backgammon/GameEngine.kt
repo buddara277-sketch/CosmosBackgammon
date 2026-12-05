@@ -14,6 +14,10 @@ class GameEngine(
         awaitingOpeningRoll = false
     }
 
+    init {
+        Bot.resetOpponentStyle()
+    }
+
     private var position = Position.initial()
     // Полный допустимый план текущего броска. После каждого шага оставляем
     // только продолжения, в которых этот шаг был первым (модель эталонного движка).
@@ -44,6 +48,7 @@ class GameEngine(
         private set
 
     fun reset() {
+        Bot.resetOpponentStyle()
         position = Position.initial()
         turnPaths = emptyList()
         dice.clear()
@@ -148,6 +153,7 @@ class GameEngine(
     fun move(from: Int, to: Int): Boolean {
         if (gameOver) return false
         val step = legalMoves().firstOrNull { it.from == from && it.to == to } ?: return false
+        if (whiteTurn) Bot.observeOpponentMove(position, Side.WHITE, step)
         apply(step)
         return completeMoveIfNeeded()
     }
@@ -157,7 +163,10 @@ class GameEngine(
         if (gameOver) return false
         val path = legalMovePath(from, to)
         if (path.isEmpty()) return false
-        for (step in path) apply(step)
+        for (step in path) {
+            if (whiteTurn) Bot.observeOpponentMove(position, Side.WHITE, step)
+            apply(step)
+        }
         return completeMoveIfNeeded()
     }
 
