@@ -33,10 +33,11 @@ internal object PairedTournament {
         seed: Int = 20261206,
         maxTurnsPerGame: Int = 700,
         opponentDifficulty: Int = 5,
-        selfPlay: Boolean = false
+        selfPlay: Boolean = false,
+        legacyControl: Boolean = false
     ): Report {
         require(games >= 2 && games % 2 == 0) { "Games must be an even number for paired color swaps" }
-        val evaluator = NeuralPositionEvaluator.deserialize(modelSnapshot)
+        val evaluator = NeuralPositionEvaluator.deserialize(modelSnapshot, preserveLegacyBehavior = legacyControl)
         var completed = 0
         var neuralWins = 0
         var baselineWins = 0
