@@ -55,7 +55,7 @@ jobs:
           name: cosmos-neural-model-128-v2
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.training_run_id || '47582687907' }}
+          run-id: ${{ inputs.training_run_id || '47583170537' }}
           path: app/build/neural-training-128
 
       - name: Run 200 paired games per matchup (400 actual games)
