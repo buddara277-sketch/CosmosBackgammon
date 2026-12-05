@@ -1,5 +1,9 @@
 name: Neural 128x128 training and validation
 
+permissions:
+  actions: read
+  contents: read
+
 concurrency:
   group: neural-128-training-\${{ github.ref }}
   cancel-in-progress: false
