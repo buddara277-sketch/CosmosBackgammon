@@ -37,6 +37,20 @@ class NeuralSelfPlayTrainingTest {
 
         output.parentFile?.mkdirs()
         output.writeText(report.modelSnapshot)
+        val metrics = buildString {
+            appendLine("completedGames=${report.completedGames}/${report.requestedGames}")
+            appendLine("positions=${report.positions}")
+            appendLine("teacherPositions=${report.teacherPositions}")
+            appendLine("replayBufferPositions=${report.replayBufferPositions}")
+            appendLine("validationPositions=${report.validationPositions}")
+            appendLine("huberTrainingLoss=${report.meanHuberTrainingLoss}")
+            appendLine("validationMseBefore=${report.validationMseBefore}")
+            appendLine("validationMseAfter=${report.validationMseAfter}")
+            appendLine("bestMoveAgreementBefore=${report.bestMoveAgreementBefore}")
+            appendLine("bestMoveAgreementAfter=${report.bestMoveAgreementAfter}")
+            appendLine("continuedFromCheckpoint=${report.initializedFromCheckpoint}")
+        }
+        File("build/neural-training/neural-training-report.txt").writeText(metrics)
 
         println(
             "NEURAL_SELFPLAY completed=${report.completedGames}/${report.requestedGames}, " +
