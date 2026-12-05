@@ -6,6 +6,7 @@ on:
     paths:
       - 'app/src/main/java/ru/cosmosa27/backgammon/Neural*.kt'
       - 'app/src/test/java/ru/cosmosa27/backgammon/NeuralSelfPlayTrainingTest.kt'
+      - 'app/build.gradle.kts'
       - '.github/workflows/neural-training.yml'
 jobs:
   train:
@@ -20,7 +21,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Train value network on 400 completed self-play games
+      - name: Train value network on 400 self-play games
         run: gradle testDebugUnitTest -Dcosmos.neural.selfplay.games=400 -Dcosmos.neural.selfplay.seed=20261205 -Dcosmos.neural.selfplay.epochs=3 -Dcosmos.neural.selfplay.maxTurns=700
       - name: Upload trained model
         uses: actions/upload-artifact@v4
