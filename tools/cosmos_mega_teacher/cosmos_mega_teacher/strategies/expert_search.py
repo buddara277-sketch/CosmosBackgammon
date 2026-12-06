@@ -42,9 +42,11 @@ class ExpertSearchStrategy:
 
     def analyze(self, request: AnalysisRequest) -> StrategyResult:
         candidate_ids = {candidate.candidate_id for candidate in request.candidates}
+        bridge_ids = {f"c{index}": candidate.candidate_id
+                      for index, candidate in enumerate(request.candidates)}
         candidate_field = "|".join(
-            f"{candidate.candidate_id}={self._encode_path(candidate.moves)}"
-            for candidate in request.candidates
+            f"c{index}={self._encode_path(candidate.moves)}"
+            for index, candidate in enumerate(request.candidates)
         )
         payload = "\t".join((
             request.side_to_move,
@@ -89,9 +91,10 @@ class ExpertSearchStrategy:
         scores: dict[str, float] = {}
         if scores_text:
             for item in scores_text.split("|"):
-                candidate_id, score_text = item.split("=", 1)
-                if candidate_id not in candidate_ids:
-                    raise ExpertSearchBridgeError(f"Unknown candidate ID: {candidate_id}")
+                bridge_id, score_text = item.split("=", 1)
+                if bridge_id not in bridge_ids:
+                    raise ExpertSearchBridgeError(f"Unknown bridge candidate ID: {bridge_id}")
+                candidate_id = bridge_ids[bridge_id]
                 score = float(score_text)
                 if not math.isfinite(score) or not -1.0 <= score <= 1.0:
                     raise ExpertSearchBridgeError(f"Invalid score for candidate {candidate_id}")
