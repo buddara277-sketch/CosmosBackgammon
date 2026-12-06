@@ -80,3 +80,5 @@ The JSONL export includes completed-game provenance (source reference, engine ve
 The function returns a JsonlReport; it does not write a file unless the caller explicitly passes that report to writeJsonl(file, report). It is not called by application startup. sourceReference, engineVersion, and sourceCommit are mandatory caller-supplied provenance; they must describe the actual run and exact engine revision. The legacy CSV exporter remains unchanged in output format.
 
 No export was executed during implementation. No game simulation, training, tournament, APK build, or production deployment was started.
+
+The isolated bridge validation also compiles TeacherDatasetExporter against compile-only fixtures and runs MegaTeacherExporterContractTest; this does not execute the game generator.
