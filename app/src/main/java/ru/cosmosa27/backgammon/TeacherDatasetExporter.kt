@@ -93,7 +93,8 @@ internal object TeacherDatasetExporter {
                 sampleEveryTurns = sampleEveryTurns,
                 maxSamplesPerPhase = maxSamplesPerPhasePerGame,
                 whiteLevel = whiteLevel,
-                blackLevel = blackLevel
+                blackLevel = blackLevel,
+                captureFromTurn = 0
             )
 
             if (result == null) {
@@ -151,8 +152,8 @@ internal object TeacherDatasetExporter {
         sourceCommit: String,
         maxGames: Int = 1000,
         maxTurnsPerGame: Int = 700,
-        sampleEveryTurns: Int = 2,
-        maxSamplesPerPhasePerGame: Int = 8,
+        sampleEveryTurns: Int = 1,
+        maxSamplesPerPhasePerGame: Int = 700,
         mixedDifficulty: Boolean = false
     ): JsonlReport {
         require(requestedPositions > 0 && seed >= 0)
@@ -245,7 +246,8 @@ internal object TeacherDatasetExporter {
         sampleEveryTurns: Int,
         maxSamplesPerPhase: Int,
         whiteLevel: Int,
-        blackLevel: Int
+        blackLevel: Int,
+        captureFromTurn: Int = 2
     ): GameResult? {
         Bot.resetOpponentStyle()
         val random = Random(seed + gameId * 7919)
@@ -282,7 +284,7 @@ internal object TeacherDatasetExporter {
                 isDouble && dice[0] in setOf(3, 4, 6)
             if (isSecondPlayersFirstTurn) secondPlayerFirstTurnPending = false
 
-            if (turns >= 2 &&
+            if (turns >= captureFromTurn &&
                 turns % sampleEveryTurns == 0 &&
                 (phaseCounts[phase] ?: 0) < maxSamplesPerPhase
             ) {
