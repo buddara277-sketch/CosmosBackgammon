@@ -147,7 +147,6 @@ internal object FourContestantTournament {
     ): GameResult {
         Bot.resetOpponentStyle()
         val diceRandom = Random(seed)
-        val moveRandom = Random(seed xor 0x5EED5EEDL)
         var position = Position.initial()
         var openingA = diceRandom.nextInt(1, 7)
         var openingB = diceRandom.nextInt(1, 7)
