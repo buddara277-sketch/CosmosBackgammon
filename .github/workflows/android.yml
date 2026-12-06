@@ -9,6 +9,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Download trained neural models from the completed tournament
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          run_id: 47595079711
+          name: cosmos-four-contestant-models
+          path: downloaded-models
+          if_no_artifact_found: fail
+      - name: Package neural models into the APK
+        run: |
+          mkdir -p app/src/main/assets
+          cp downloaded-models/control/cosmos-narde-mlp.txt app/src/main/assets/cosmos-neural64.txt
+          cp downloaded-models/cosmos-narde-mlp-v2.txt app/src/main/assets/cosmos-neural128.txt
+          test -s app/src/main/assets/cosmos-neural64.txt
+          test -s app/src/main/assets/cosmos-neural128.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

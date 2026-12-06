@@ -243,9 +243,18 @@ class GameEngine(
             endTurn()
             return null
         }
-        val chosen = Bot.chooseMove(
-            position, Side.BLACK, moves, dice, headMoves, difficulty, allowTwoFromHead
-        )
+        val chosen = when (difficulty.coerceIn(1, 5)) {
+            1 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 5, allowTwoFromHead)
+            2 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 2, allowTwoFromHead)
+            3 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 1, allowTwoFromHead)
+            4 -> NeuralExpectiminimax.chooseMove(
+                position, Side.BLACK, dice, headMoves, allowTwoFromHead,
+                moves, neural64Model ?: error("Neural 64 model is not loaded"), depth = 1
+            )
+            else -> chooseNeural128Move(
+                moves, neural128Model ?: error("Neural 128 model is not loaded")
+            )
+        }
         apply(chosen)
         if (position.blackOff >= 15) {
             finishGame(Side.BLACK)
@@ -255,6 +264,29 @@ class GameEngine(
             lastMessage = "Бот делает ход"
         }
         return chosen
+    }
+
+    private var neural64Model: NeuralPositionEvaluator? = null
+    private var neural128Model: NeuralValueNetworkV2? = null
+
+    internal fun setNeuralModels(neural64: NeuralPositionEvaluator, neural128: NeuralValueNetworkV2) {
+        neural64Model = neural64
+        neural128Model = neural128
+    }
+
+    private fun chooseNeural128Move(legalFirstMoves: List<Move>, evaluator: NeuralValueNetworkV2): Move {
+        val candidates = turnPaths.filter { it.isNotEmpty() && it.first() in legalFirstMoves }
+            .distinctBy { path ->
+                var next = position
+                for (move in path) next = Rules.apply(next, Side.BLACK, move)
+                listOf(next.points, next.whiteOff, next.blackOff)
+            }
+        val best = candidates.maxByOrNull { path ->
+            var next = position
+            for (move in path) next = Rules.apply(next, Side.BLACK, move)
+            if (next.off(Side.BLACK) >= 15) 1.0 else evaluator.probability(next, Side.BLACK)
+        }
+        return best?.firstOrNull()?.takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
     }
 
     /** Синхронный вариант оставлен для тестов и неинтерактивных сценариев. */

@@ -48,6 +48,16 @@ class MainActivity : Activity() {
             setMusicEnabled(musicEnabled)
             setEffectsEnabled(effectsEnabled)
         }
+        try {
+            val neural64 = assets.open("cosmos-neural64.txt").bufferedReader().use { it.readText() }
+            val neural128 = assets.open("cosmos-neural128.txt").bufferedReader().use { it.readText() }
+            game.setNeuralModels(
+                NeuralPositionEvaluator.deserialize(neural64),
+                NeuralValueNetworkV2.deserialize(neural128)
+            )
+        } catch (error: Exception) {
+            Toast.makeText(this, "Не удалось загрузить игровые нейросети: ${error.message}", Toast.LENGTH_LONG).show()
+        }
         showMenu()
     }
 
@@ -99,7 +109,13 @@ class MainActivity : Activity() {
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("Сложность соперника", 16f))
         val levels = Spinner(this).apply {
-            val options = listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер")
+            val options = listOf(
+                "1 — Новичок (бот 5)",
+                "2 — Лёгкий (бот 2)",
+                "3 — Средний (бот 1)",
+                "4 — Нейросеть 64×64",
+                "5 — Нейросеть 128×128"
+            )
             adapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, options
             ) {
