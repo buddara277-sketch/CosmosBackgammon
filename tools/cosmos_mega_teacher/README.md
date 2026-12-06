@@ -117,3 +117,24 @@ immutability guarantee. Filesystem administrators can still alter files; the
 verifier detects content changes when the registered archive is checked.
 
 No dataset was registered and no source game archive was generated during this work.
+
+
+## Teacher Council: independent opinions and disagreement
+
+`StrategyCouncil` evaluates each configured strategy against the same immutable
+`AnalysisRequest`. It validates strategy identity and candidate IDs, preserves
+per-strategy rankings, scores and diagnostics, and represents outcomes explicitly:
+`scored`, `abstained`, or `error`. An abstention is never converted to a
+zero score. A failing strategy is recorded without discarding healthy strategies'
+opinions.
+
+The report also contains top-choice vote counts, number of participating,
+abstaining and failed strategies, a transparent plurality agreement ratio, and a
+consensus candidate only when there is a unique plurality leader. A tied plurality
+has no consensus. This summary is a vote over top-ranked candidates, not an
+average of raw scores. It is not a calibrated probability or equity estimate.
+
+Strategies with incomparable score scales remain independent. Calibration,
+teacher weighting, automatic label acceptance and training-data promotion are
+deliberately out of scope until there is a held-out calibration dataset and
+evaluation protocol. No production bot or model is changed by the Council.
