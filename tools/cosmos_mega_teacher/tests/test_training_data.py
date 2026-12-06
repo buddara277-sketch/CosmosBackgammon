@@ -101,7 +101,7 @@ class TrainingDataPreparationTests(unittest.TestCase):
         self.assertEqual(bundle.report.pairwise_examples, 6)
 
     def test_incomplete_candidate_coverage_is_excluded_not_negative(self):
-        entries = list(make_dataset(1))
+        entries = list(make_dataset(2))
         entry = entries[0]
         partial = TeacherLabel("ExpertSearch", "v1", (("a", 0.8),), "depth=3")
         position = PositionRecord(
@@ -111,7 +111,7 @@ class TrainingDataPreparationTests(unittest.TestCase):
         entries[0] = DatasetEntry(entry.game, position)
         bundle = prepare(entries)
         self.assertEqual(bundle.report.excluded_incomplete_candidate_coverage, 1)
-        self.assertEqual(bundle.report.eligible_positions, 2)
+        self.assertEqual(bundle.report.eligible_positions, 5)
 
     def test_abstentions_errors_missing_labels_and_wrong_config_are_excluded(self):
         entries = [
