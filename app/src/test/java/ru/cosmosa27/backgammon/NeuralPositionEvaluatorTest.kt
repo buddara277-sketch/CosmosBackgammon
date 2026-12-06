@@ -33,6 +33,38 @@ class NeuralPositionEvaluatorTest {
         assertTrue(first in -1.0..1.0)
     }
 
+
+    @Test
+    fun nardeAiEncoderUsesScaledOverflowInsteadOfLegacyBinaryFlag() {
+        val position = Position.initial()
+        val legacy = NeuralPositionEvaluator.encode(position, Side.WHITE)
+        val compatible = NeuralPositionEvaluator.encodeNardeAiCompatible(position, Side.WHITE)
+        val overflowIndex = 23 * 8 + 3
+        assertEquals(1f, legacy[overflowIndex], 0f)
+        assertEquals(6f, compatible[overflowIndex], 0f)
+    }
+
+    @Test
+    fun nardeAiSnapshotRoundTripsWithItsFeatureEncoding() {
+        val original = NeuralPositionEvaluator(
+            hidden = 16, seed = 321, nardeAiCompatibleEncoding = true
+        )
+        val position = Position.initial()
+        val expected = original.value(position, Side.WHITE)
+        val snapshot = original.serialize()
+        assertTrue(snapshot.startsWith("COSMOS_NARDE_MLP_NARDEAI_V1\\n"))
+
+        val restored = NeuralPositionEvaluator.deserialize(snapshot)
+        assertEquals(expected, restored.value(position, Side.WHITE), 0.0)
+        assertEquals(
+            restored.valueFeatures(
+                NeuralPositionEvaluator.encodeNardeAiCompatible(position, Side.WHITE)
+            ),
+            restored.value(position, Side.WHITE),
+            0.0
+        )
+    }
+
     @Test
     fun trainingStepReducesErrorOnTheSameSample() {
         val evaluator = NeuralPositionEvaluator(seed = 19)
