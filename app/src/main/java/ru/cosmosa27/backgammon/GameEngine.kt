@@ -251,8 +251,9 @@ class GameEngine(
                 position, Side.BLACK, dice, headMoves, allowTwoFromHead,
                 moves, neural64Model ?: error("Neural 64 model is not loaded"), depth = 2
             )
-            else -> chooseNeural128Move(
-                moves, neural128Model ?: error("Neural 128 model is not loaded")
+            else -> NeuralExpectiminimax.chooseMoveV2(
+                position, Side.BLACK, dice, headMoves, allowTwoFromHead,
+                moves, neural128Model ?: error("Neural 128 model is not loaded"), depth = 2
             )
         }
         apply(chosen)
