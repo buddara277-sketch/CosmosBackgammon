@@ -52,6 +52,8 @@ def args_parser() -> argparse.Namespace:
     p.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     p.add_argument("--allow-static-teacher", action="store_true",
                     help="Explicitly allow 1-ply static labels instead of the preferred 2-ply search teacher")
+    p.add_argument("--no-mirror-augmentation", action="store_true",
+                    help="Disable zero-sum side-symmetry augmentation (enabled by default)")
     return p.parse_args()
 
 
@@ -111,6 +113,26 @@ def load_rows(path: Path, allow_static_teacher: bool) -> tuple[np.ndarray, np.nd
         raise SystemExit(f"Dataset mixes teacher checkpoints; expected exactly one, found: {sorted(teacher_sources)}")
     metadata = {"teacher_mode": next(iter(teacher_modes)), "teacher_source": next(iter(teacher_sources))}
     return np.asarray(xs, np.float32), np.asarray(ys, np.float32), np.asarray(groups, dtype=str), metadata
+
+
+def mirror_features(xs: np.ndarray) -> np.ndarray:
+    """Return the same board from the other side's canonical perspective.
+
+    NardeAI's game is symmetric: rotate the 24 points by 12, swap own/opponent
+    unary channels, swap borne-off counts, and negate side-to-move equity.
+    This augmentation teaches the student the zero-sum colour symmetry.
+    """
+    if xs.ndim != 2 or xs.shape[1] != INPUTS:
+        raise ValueError("mirror_features expects an (N, 194) feature matrix")
+    source = xs.reshape(-1, 24, 8)
+    mirrored = np.empty_like(source)
+    indices = (np.arange(24) + 12) % 24
+    mirrored[:, :, :4] = source[:, indices, 4:8]
+    mirrored[:, :, 4:8] = source[:, indices, :4]
+    tail = np.empty((len(xs), 2), dtype=xs.dtype)
+    tail[:, 0] = xs[:, 193]
+    tail[:, 1] = xs[:, 192]
+    return np.concatenate((mirrored.reshape(-1, INPUTS), tail), axis=1)
 
 
 def split_by_game(groups: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
@@ -177,7 +199,16 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
         y = torch.from_numpy(ys[indices])
         return DataLoader(TensorDataset(x, y), batch_size=args.batch_size, shuffle=shuffle)
 
-    train_loader = loader(train_idx, True)
+    train_x = xs[train_idx]
+    train_y = ys[train_idx]
+    original_train_rows = len(train_x)
+    if not args.no_mirror_augmentation:
+        train_x = np.concatenate((train_x, mirror_features(train_x)), axis=0)
+        train_y = np.concatenate((train_y, -train_y), axis=0)
+    train_loader = DataLoader(
+        TensorDataset(torch.from_numpy(train_x), torch.from_numpy(train_y)),
+        batch_size=args.batch_size, shuffle=True
+    )
     val_loader = loader(val_idx, False)
     test_loader = loader(test_idx, False)
 
@@ -224,6 +255,12 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
     model.load_state_dict(best_state)
     validation_metrics = evaluate(val_loader)
     test_metrics = evaluate(test_loader)
+    test_mirror = mirror_features(xs[test_idx])
+    model.eval()
+    with torch.no_grad():
+        test_tensor = torch.from_numpy(xs[test_idx]).to(device)
+        mirror_tensor = torch.from_numpy(test_mirror).to(device)
+        symmetry_error = float(torch.mean(torch.abs(model(test_tensor) + model(mirror_tensor))).item())
     train_mean = float(np.mean(ys[train_idx]))
     test_baseline_mse = float(np.mean((ys[test_idx] - train_mean) ** 2))
     output = args.output_dir / f"cosmos-narde-mlp-{hidden}.txt"
@@ -232,6 +269,10 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
         "hidden": hidden,
         "architecture": f"194-{hidden}-{hidden}-1",
         "best_epoch": best_epoch,
+        "original_train_rows": original_train_rows,
+        "effective_train_rows": len(train_x),
+        "mirror_augmentation": not args.no_mirror_augmentation,
+        "held_out_test_mirror_symmetry_mae": symmetry_error,
         "best_validation_mse": best_loss,
         "validation_mae": validation_metrics["mae"],
         "held_out_test_mse": test_metrics["mse"],
@@ -268,6 +309,7 @@ def main() -> int:
         "target": "NardeAI side-to-move equity in [-1, 1]",
         "teacher": teacher_metadata,
         "features": "NardeAI-compatible raw 194",
+        "training_augmentation": "half-board rotate + own/opponent swap + negated equity" if not args.no_mirror_augmentation else "disabled",
         "split": split_manifest,
         "models": results,
     }
