@@ -3,3 +3,4 @@ Retry after removing obsolete Android SDK tools package.
 Mirror transform fixed: 194 = 192 board features + 2 borne-off counters. Retry isolated 64/128 training.
 Authorized launch: train independent Neural64 and Neural128 students from NardeAI gen2 teacher; keep Alice64 untouched. Triggered 2026-12-06.
 Retry after correcting mirror_features reshape to 192 board values plus 2 counters. Alice64 remains excluded from training.
+Retry training workflow with isolated dataset-exporter test; skip unrelated tournament preflight tests.
