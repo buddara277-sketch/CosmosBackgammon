@@ -132,3 +132,38 @@ Each batch records:
 \`assess_label_quality\` reports scored, abstained and error counts, coverage and configurable review thresholds. Passing these thresholds only means the batch is ready for human review; it does not approve labels, calibrate incomparable teacher scores, promote a dataset or start training.
 
 No teacher batch was run, no dataset was labeled or merged, and no model training, tournament, game generation, APK build or production deployment was started.
+
+
+## Training Data Preparation: deterministic pairwise preference artifact
+
+\`training_data.py\` converts reviewed, merged teacher labels into a deterministic pairwise preference dataset. It does not train a model or execute a teacher.
+
+Preparation requires an explicit dataset name/version, one exact teacher name/version, its exact search configuration, and a fixed split seed. Teacher scores are never averaged across experts. The selected teacher's scores are compared only between candidates from the same position, producing a preferred-candidate / other-candidate pair with a positive score margin. Ties within the configured tolerance are omitted rather than assigned an arbitrary winner.
+
+Only positions with a \`scored\` label from the selected teacher/configuration and complete coverage of every legal candidate are eligible. Missing labels, abstentions, errors, mismatched search configurations and incomplete candidate coverage are counted and excluded. Positions where all candidate scores tie produce no pairwise example.
+
+Train/validation/test assignment is deterministic from the split seed and game ID. A whole game belongs to exactly one split; position-level random splitting is not supported. At least three distinct source games are required, and all three output splits must contain pairwise examples. By default, no more than 128 positions per game are selected using deterministic even spacing, preventing a small number of long games from dominating the artifact.
+
+The output JSONL begins with a manifest containing source SHA-256, dataset and teacher provenance, search configuration, split seed/ratios, per-game split assignments, preparation counts and settings. Each following record contains the complete move sequences for a same-position pairwise preference. The artifact SHA-256 is available on the returned bundle. \`write_training_bundle(bundle, path)\` writes it once and refuses to overwrite an existing file.
+
+Example:
+
+\`\`\`python
+from cosmos_mega_teacher.game_log import read_game_log
+from cosmos_mega_teacher.training_data import prepare_training_data, write_training_bundle
+
+entries, _ = read_game_log("research/datasets/selfplay-baseline/v1/dataset.jsonl")
+bundle = prepare_training_data(
+    entries,
+    dataset_name="selfplay-baseline",
+    dataset_version="v1",
+    teacher_name="ExpertSearch",
+    teacher_version="kotlin-v1",
+    search_config="depth=3;budget_ms=120",
+    split_seed="experiment-2026-01",
+)
+print(bundle.report, bundle.artifact_sha256)
+write_training_bundle(bundle, "research/training/selfplay-baseline-v1.jsonl")
+\`\`\`
+
+This stage only prepares a candidate-ranking artifact. It does not accept or promote labels, calibrate teachers, choose a production model, train weights, run validation inference, start tournaments, generate games, build an APK or deploy anything.
