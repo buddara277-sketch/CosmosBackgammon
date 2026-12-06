@@ -52,7 +52,7 @@ class NeuralPositionEvaluatorTest {
         val position = Position.initial()
         val expected = original.value(position, Side.WHITE)
         val snapshot = original.serialize()
-        assertTrue(snapshot.startsWith("COSMOS_NARDE_MLP_NARDEAI_V1\\n"))
+        assertTrue(snapshot.startsWith("COSMOS_NARDE_MLP_NARDEAI_V1\n"))
 
         val restored = NeuralPositionEvaluator.deserialize(snapshot)
         assertEquals(expected, restored.value(position, Side.WHITE), 0.0)
