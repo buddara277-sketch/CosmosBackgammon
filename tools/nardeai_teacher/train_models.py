@@ -58,7 +58,9 @@ def load_rows(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         if not reader.fieldnames:
             raise SystemExit("Dataset has no CSV header")
         feature_names = [f"feature_{i}" for i in range(INPUTS)]
-        required = feature_names + ["teacher_equity", "game_id"]
+        required = feature_names + [
+            "teacher_equity", "game_id", "teacher_encoding", "teacher_target_kind"
+        ]
         missing = [name for name in required if name not in reader.fieldnames]
         if missing:
             raise SystemExit(f"Dataset is missing required columns: {missing[:8]}")
@@ -72,6 +74,10 @@ def load_rows(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
                 raise SystemExit(f"Invalid dataset value at CSV line {line}: {exc}") from exc
             if not game_id:
                 raise SystemExit(f"Empty game_id at CSV line {line}")
+            if row["teacher_encoding"] != "nardeai_raw_194_v1":
+                raise SystemExit(f"Unexpected feature encoding at CSV line {line}")
+            if row["teacher_target_kind"] != "normalized_equity":
+                raise SystemExit(f"Unexpected target semantics at CSV line {line}")
             if not np.isfinite(x).all() or not np.isfinite(y) or not -1.00001 <= y <= 1.00001:
                 raise SystemExit(f"Non-finite feature or invalid teacher_equity at CSV line {line}")
             xs.append(x)
