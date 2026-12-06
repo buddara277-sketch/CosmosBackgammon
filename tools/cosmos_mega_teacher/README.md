@@ -82,3 +82,38 @@ The function returns a JsonlReport; it does not write a file unless the caller e
 No export was executed during implementation. No game simulation, training, tournament, APK build, or production deployment was started.
 
 The isolated bridge validation also compiles TeacherDatasetExporter against compile-only fixtures and runs MegaTeacherExporterContractTest; this does not execute the game generator. A CI interoperability test passes the exact JSON line emitted by the Kotlin production encoder into the Python reader and checks that Python's canonical re-serialization is byte-identical.
+
+## Dataset registration and version control
+
+Registration is a separate, explicit filesystem operation. It does not run during
+application startup or CI and does not discover or import data automatically.
+
+Example:
+
+    from cosmos_mega_teacher.registry import register_dataset, verify_registered_dataset
+
+    registration = register_dataset(
+        "archive/approved-game-log.jsonl",
+        "research/datasets",
+        dataset_name="selfplay-baseline",
+        dataset_version="v1",
+    )
+    manifest = verify_registered_dataset(registration.directory)
+    print(manifest.source_sha256, manifest.games, manifest.entries)
+
+Before registration, the archive is fully parsed and checked for completed games,
+consistent per-game provenance, unique position IDs and strictly increasing ply
+indexes. Registration copies the exact source bytes and writes a canonical manifest
+with schema version, dataset identity, SHA-256 digest, record count, game count and
+per-game position counts. The manifest is written last as the registration marker.
+
+A dataset name/version pair is reserved using exclusive directory creation.
+Existing versions are never overwritten; changed data requires a new version.
+The catalogue reader verifies every registered version and fails closed if any
+entry is damaged.
+
+The registry is append-only by API policy, not a cryptographic or OS-level
+immutability guarantee. Filesystem administrators can still alter files; the
+verifier detects content changes when the registered archive is checked.
+
+No dataset was registered and no source game archive was generated during this work.
