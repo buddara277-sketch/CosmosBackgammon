@@ -100,7 +100,7 @@ internal object FiveContestantTournament {
                     )
                     val secondAsWhite = playGame(
                         first, second, firstAsWhite = false,
-                        seed = pairSeed, model64 = model64, model128 = model128, alice = alice,
+                        seed = pairSeed, nova64 = nova64, orion128 = orion128, alice = alice,
                         maxTurns = maxTurnsPerGame
                     )
 
@@ -239,27 +239,4 @@ internal object FiveContestantTournament {
         return if (side == firstSide) first else second
     }
 
-    private fun choose128(
-        position: Position,
-        side: Side,
-        dice: List<Int>,
-        headMoves: Int,
-        allowTwoFromHead: Boolean,
-        legalFirstMoves: List<Move>,
-        paths: List<List<Move>>,
-        evaluator: NeuralValueNetworkV2
-    ): Move {
-        val candidates = paths.filter { it.isNotEmpty() && it.first() in legalFirstMoves }
-            .distinctBy { path ->
-                var next = position
-                for (move in path) next = Rules.apply(next, side, move)
-                listOf(next.points, next.whiteOff, next.blackOff)
-            }
-        val best = candidates.maxByOrNull { path ->
-            var next = position
-            for (move in path) next = Rules.apply(next, side, move)
-            if (next.off(side) >= 15) 1.0 else evaluator.probability(next, side)
-        }
-        return best?.firstOrNull()?.takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
-    }
 }
