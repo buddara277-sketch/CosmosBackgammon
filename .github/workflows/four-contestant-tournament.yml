@@ -12,8 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       training_run_id:
-        description: "Completed Actions run ID containing cosmos-neural-model-128-v2"
-        required: true
+        description: "Actions run containing the trained Neural128 model"
+        required: false
+        default: "47657357849"
         type: string
       run_tournament:
         description: "Start the three-player tournament after preflight validation"
