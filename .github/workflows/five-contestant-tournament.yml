@@ -21,7 +21,7 @@ on:
       model_artifact_run_id:
         description: "Actions run containing the frozen Neural64 and Neural128 model snapshots"
         required: false
-        default: "47657357849"
+        default: "47669751173"
         type: string
       pairs:
         description: "Paired samples per matchup; each pair is two games with colors swapped"
@@ -47,14 +47,14 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Restore frozen Neural64 and Neural128 snapshots
+      - name: Restore Nova64 and Orion128 student snapshots
         uses: actions/download-artifact@v4
         with:
-          name: cosmos-four-contestant-models
+          name: cosmos-nardeai-students-64-128
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.model_artifact_run_id || '47657357849' }}
-          path: app/build/neural-training-128
+          run-id: ${{ inputs.model_artifact_run_id || '47669751173' }}
+          path: app/build/nardeai-student-models
 
       - name: Preflight all three neural models and both bot levels
         run: >
@@ -92,8 +92,8 @@ jobs:
         with:
           name: cosmos-five-contestant-models
           path: |
-            app/build/neural-training-128/control/cosmos-narde-mlp.txt
-            app/build/neural-training-128/cosmos-narde-mlp-v2.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-64.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
             models/alice/cosmos-narde-mlp-v2-logit.txt
           if-no-files-found: warn
           retention-days: 90
