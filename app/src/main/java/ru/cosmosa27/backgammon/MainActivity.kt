@@ -110,11 +110,11 @@ class MainActivity : Activity() {
         root.addView(label("Сложность соперника", 16f))
         val levels = Spinner(this).apply {
             val options = listOf(
-                "1 — Новичок (бот 5)",
-                "2 — Лёгкий (бот 2)",
-                "3 — Средний (бот 1)",
-                "4 — Нейросеть 64×64",
-                "5 — Нейросеть 128×128"
+                "1 — Новичок (бот 1)",
+                "2 — Лёгкий (бот 2 + безопасность)",
+                "3 — Средний (бот 5 + стратегия)",
+                "4 — Сложный (нейросеть 64×64 + поиск)",
+                "5 — Эксперт (нейросеть 128×128 + поиск)"
             )
             adapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, options
