@@ -6,7 +6,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Final paired round-robin: Bot 1, Bot 5, frozen 64x64, trained 128x128 and Alice 64x64 ensemble. */
+/** Paired round-robin for frozen Neural64, trained Neural128, and Alice64. */
 class FourContestantTournamentTest {
     @Test
     fun existingNeuralModelsLoadBeforeTournament() {
@@ -26,7 +26,7 @@ class FourContestantTournamentTest {
 
     @Test
     fun runThreeNeuralNetworkTournamentWhenRequested() {
-        val pairs = System.getProperty("cosmos.four.tournament.pairs")?.toIntOrNull() ?: 0
+        val pairs = System.getProperty("cosmos.neural.tournament.pairs")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.four.tournament.pairs=200 to run the final tournament", pairs > 0)
 
         val directory = File("build/neural-training-128")
@@ -37,8 +37,8 @@ class FourContestantTournamentTest {
         assertTrue("Neural128 model is missing", model128File.isFile)
         assertTrue("Alice64 model is missing", aliceFile.isFile)
 
-        val seed = System.getProperty("cosmos.four.tournament.seed")?.toIntOrNull() ?: 20261209
-        val maxTurns = System.getProperty("cosmos.four.tournament.maxTurns")?.toIntOrNull() ?: 700
+        val seed = System.getProperty("cosmos.neural.tournament.seed")?.toIntOrNull() ?: 20261209
+        val maxTurns = System.getProperty("cosmos.neural.tournament.maxTurns")?.toIntOrNull() ?: 700
         val report = FourContestantTournament.run(
             neural64Snapshot = controlFile.readText(),
             neural128Snapshot = model128File.readText(),
