@@ -30,7 +30,8 @@ class NardeAiStudentDatasetExporterTest {
             maxTurnsPerGame = maxTurns,
             sampleEveryTurns = sampleEvery,
             teacherPlies = 2,
-            mixedDifficulty = true
+            mixedDifficulty = true,
+            includeTemporaryTeacherLabels = false
         )
 
         val directory = File("build/nardeai-student-dataset")
