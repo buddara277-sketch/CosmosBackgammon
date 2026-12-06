@@ -91,8 +91,10 @@ This trains two separate MLPs:
 - 64: `194 -> 64 -> 64 -> tanh(1)`
 - 128: `194 -> 128 -> 128 -> tanh(1)`
 
-Both use the exact legacy-compatible `COSMOS_NARDE_MLP_V1` text snapshot layout
-so they can be loaded by `NeuralPositionEvaluator.deserialize()`. The old
+Both use the `COSMOS_NARDE_MLP_NARDEAI_V1` text snapshot format, which records
+that inference must use the NardeAI-compatible overflow encoding. The loader
+keeps the original `COSMOS_NARDE_MLP_V1` format on the legacy binary-overflow
+encoder, so existing Cosmos snapshots retain their original semantics. The old
 snapshots are not overwritten. The script creates:
 
 - `cosmos-narde-mlp-64.txt`
