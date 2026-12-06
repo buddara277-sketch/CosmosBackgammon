@@ -24,18 +24,22 @@ class FourContestantTournamentTest {
         val neural128 = NeuralValueNetworkV2.deserialize(model128File.readText())
         val alice64 = AliceEnsembleEvaluator.deserialize(aliceFile.readText())
 
+        // All three frozen networks expose one shared [-1, 1] evaluator contract.
+        val evaluators: List<Pair<String, PositionValueEvaluator>> = listOf(
+            "Neural64" to neural64,
+            "Neural128" to neural128,
+            "Alice64" to alice64
+        )
         val initial = Position.initial()
         for (side in Side.values()) {
-            val value64 = neural64.value(initial, side)
+            for ((name, evaluator) in evaluators) {
+                val value = evaluator.value(initial, side)
+                assertTrue("$name returned a non-finite value for $side", value.isFinite())
+                assertTrue("$name output is outside [-1, 1] for $side", value in -1.0..1.0)
+            }
             val probability128 = neural128.probability(initial, side)
-            val valueAlice = alice64.value(initial, side)
-
-            assertTrue("Neural64 returned a non-finite value for $side", value64.isFinite())
-            assertTrue("Neural64 output is outside [-1, 1] for $side", value64 in -1.0..1.0)
-            assertTrue("Neural128 returned a non-finite probability for $side", probability128.isFinite())
-            assertTrue("Neural128 probability is outside [0, 1] for $side", probability128 in 0.0..1.0)
-            assertTrue("Alice64 returned a non-finite value for $side", valueAlice.isFinite())
-            assertTrue("Alice64 output is outside [-1, 1] for $side", valueAlice in -1.0..1.0)
+            assertTrue("Neural128 probability is outside [0, 1] for $side",
+                probability128.isFinite() && probability128 in 0.0..1.0)
         }
     }
 
