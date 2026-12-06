@@ -1,0 +1,57 @@
+name: Cosmos Mega Teacher bridge validation
+
+on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - 'tools/cosmos_mega_teacher/**'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/ExpertSearch.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/Game.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/Rules.kt'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/cosmos-mega-teacher-bridge.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cosmos-mega-teacher-bridge-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compile isolated Kotlin bridge
+        run: gradle :megaTeacherBridge:compileKotlin --no-daemon --stacktrace
+
+      - name: Run Mega Teacher Python unit tests
+        run: |
+          python -m unittest discover -s tools/cosmos_mega_teacher/tests -v
