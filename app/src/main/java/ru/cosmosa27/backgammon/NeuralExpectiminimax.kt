@@ -104,7 +104,9 @@ internal object NeuralExpectiminimax {
     ): Double {
         if (position.off(perspective) >= 15) return 1.0
         if (position.off(perspective.opponent()) >= 15) return -1.0
-        if (turnsLeft <= 0 || nodes[0]++ >= NODE_LIMIT_PER_ROOT) return scorer(position, perspective)
+        if (nodes[0]++ >= NODE_LIMIT_PER_ROOT || turnsLeft <= 0) {
+            return scorer(position, perspective)
+        }
 
         val key = Key(position.points, position.whiteOff, position.blackOff, side, perspective, turnsLeft)
         memo[key]?.let { return it }
