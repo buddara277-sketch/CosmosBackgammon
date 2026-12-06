@@ -10,7 +10,7 @@ import java.io.File
 class FiveContestantTournamentTest {
     @Test
     fun allFiveContestantsLoadAndEvaluate() {
-        val directory = File("build/nardeai-student-models")
+        val directory = File("app/build/nardeai-student-models")
         val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
         val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
         val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
@@ -47,7 +47,7 @@ class FiveContestantTournamentTest {
         val pairs = System.getProperty("cosmos.four.tournament.pairs")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.four.tournament.pairs to run the five-contestant tournament", pairs > 0)
 
-        val directory = File("build/nardeai-student-models")
+        val directory = File("app/build/nardeai-student-models")
         val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
         val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
         val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
