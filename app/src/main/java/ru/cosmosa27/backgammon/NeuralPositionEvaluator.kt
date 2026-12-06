@@ -17,7 +17,7 @@ internal class NeuralPositionEvaluator(
     private val hidden: Int = 128,
     seed: Int = 20261205,
     private val nardeAiCompatibleEncoding: Boolean = false
-) {
+) : PositionValueEvaluator {
     companion object {
         const val INPUTS = 194
         const val DEFAULT_HIDDEN = 128
@@ -131,7 +131,7 @@ internal class NeuralPositionEvaluator(
     }
 
     /** Value in [-1, 1], from the perspective of the side to move. */
-    fun value(position: Position, sideToMove: Side): Double {
+    override fun value(position: Position, sideToMove: Side): Double {
         val features = if (nardeAiCompatibleEncoding) {
             encodeNardeAiCompatible(position, sideToMove)
         } else {
