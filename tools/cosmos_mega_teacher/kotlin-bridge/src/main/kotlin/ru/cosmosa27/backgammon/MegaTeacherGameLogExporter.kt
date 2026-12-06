@@ -118,9 +118,9 @@ object MegaTeacherGameLogExporter {
             }
         }.joinToString("") + "\""
         is Boolean, is Int, is Long -> value.toString()
-        is List<*> -> value.joinToString(prefix = "[", postfix = "]") { json(it) }
+        is List<*> -> value.joinToString(separator = ",", prefix = "[", postfix = "]") { json(it) }
         is Map<*, *> -> value.entries.sortedBy { it.key as String }
-            .joinToString(prefix = "{", postfix = "}") { (key, item) ->
+            .joinToString(separator = ",", prefix = "{", postfix = "}") { (key, item) ->
                 json(key as String) + ":" + json(item)
             }
         else -> error("unsupported JSON value type: ${value::class.java.name}")
