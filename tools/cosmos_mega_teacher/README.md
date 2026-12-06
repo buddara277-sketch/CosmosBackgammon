@@ -55,7 +55,7 @@ No APK build, model training, or tournament is part of this milestone.
 
 `cosmos_mega_teacher.game_log.read_game_log(path)` reads UTF-8 JSONL archives using the versioned interchange schema from `dataset_io.py`. It never writes to the source file.
 
-The adapter requires complete game metadata, a full position snapshot, dice, and recorded complete legal candidate paths. It rejects incomplete games, conflicting metadata for the same game, duplicate position IDs, non-increasing ply indexes, malformed records, and unsupported schema versions. The import report includes the SHA-256 hash of the exact source bytes and counts by game.
+The adapter requires complete game metadata, a full position snapshot, dice, and recorded complete legal candidate paths. It rejects incomplete games, conflicting metadata for the same game, duplicate position IDs, non-increasing ply indexes, malformed records, duplicate JSON object keys, non-finite numeric constants, and unsupported schema versions. The JSONL parser is strict: ambiguous duplicate keys are not silently resolved by keeping the last value. The import report includes the SHA-256 hash of the exact source bytes and counts by game. Dataset split validation is game-level, so positions from one game cannot leak across train/validation/test partitions.
 
 Important: the legacy `TeacherDatasetExporter.kt` CSV currently stores neural features, labels, phase, game ID, turn, and side, but not raw board snapshots, dice, or legal candidate paths. That CSV is therefore not a valid input to this adapter. No reconstruction or guessed moves are attempted. A future exporter change must explicitly emit the complete JSONL interchange contract before those games can be imported.
 
@@ -81,4 +81,4 @@ The function returns a JsonlReport; it does not write a file unless the caller e
 
 No export was executed during implementation. No game simulation, training, tournament, APK build, or production deployment was started.
 
-The isolated bridge validation also compiles TeacherDatasetExporter against compile-only fixtures and runs MegaTeacherExporterContractTest; this does not execute the game generator.
+The isolated bridge validation also compiles TeacherDatasetExporter against compile-only fixtures and runs MegaTeacherExporterContractTest; this does not execute the game generator. A CI interoperability test passes the exact JSON line emitted by the Kotlin production encoder into the Python reader and checks that Python's canonical re-serialization is byte-identical.
