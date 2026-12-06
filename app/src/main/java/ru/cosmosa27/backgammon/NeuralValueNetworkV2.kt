@@ -16,7 +16,7 @@ internal class NeuralValueNetworkV2 private constructor(
     seed: Int,
     private var optimizerStep: Long,
     private var scheduleTotalSteps: Long
-) {
+) : PositionValueEvaluator {
     companion object {
         const val INPUTS = 194
         const val HIDDEN = 128
@@ -31,12 +31,15 @@ internal class NeuralValueNetworkV2 private constructor(
             require(lines.getOrNull(1) == "194,128,128,1") { "Unexpected V2 architecture" }
             val step = lines.getOrNull(2)?.toLongOrNull() ?: error("Missing Adam step")
             val scheduleTotal = lines.getOrNull(3)?.toLongOrNull() ?: error("Missing LR schedule length")
+            require(step >= 0L && scheduleTotal >= 0L) { "Invalid optimizer metadata" }
             val model = NeuralValueNetworkV2(HIDDEN, 0, step, scheduleTotal)
             var cursor = 4
             fun vector(size: Int): FloatArray {
-                val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
-                    ?: error("Missing vector at line " + cursor)
+                val values = lines.getOrNull(cursor++)?.split(",")?.map { token ->
+                    token.toFloatOrNull() ?: error("Invalid model number at line " + cursor)
+                } ?: error("Missing vector at line " + cursor)
                 require(values.size == size) { "Invalid vector size at line " + cursor }
+                require(values.all { it.isFinite() }) { "Non-finite model value at line " + cursor }
                 return values.toFloatArray()
             }
             fun matrix(rows: Array<FloatArray>) {
@@ -127,6 +130,10 @@ internal class NeuralValueNetworkV2 private constructor(
 
     fun probability(position: Position, perspective: Side): Double =
         probabilityFeatures(NeuralPositionEvaluator.encode(position, perspective))
+
+    /** Shared evaluator contract: converts win probability [0, 1] to value [-1, 1]. */
+    override fun value(position: Position, sideToMove: Side): Double =
+        2.0 * probability(position, sideToMove) - 1.0
 
     fun probabilityFeatures(input: FloatArray): Double = sigmoid(forward(input).logit.toDouble())
 
