@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Train independent Cosmos 64- and 128-wide MLPs from one NardeAI-labelled CSV.
 
-The exported text snapshots use NeuralPositionEvaluator's existing
-COSMOS_NARDE_MLP_V1 format and can be loaded by its deserialize() method.
+The exported text snapshots use the explicit
+COSMOS_NARDE_MLP_NARDEAI_V1 format and can be loaded by
+NeuralPositionEvaluator.deserialize() with NardeAI-compatible inference encoding.
 No Android build or training run is performed by adding this script.
 """
 
