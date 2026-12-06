@@ -1,7 +1,7 @@
 package ru.cosmosa27.backgammon
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NardeAiFeatureCompatibilityTest {
@@ -44,6 +44,6 @@ class NardeAiFeatureCompatibilityTest {
 
         assertEquals(1f, legacy[23 * 8 + 3], 0f)
         assertEquals(2f, compatible[23 * 8 + 3], 0f)
-        assertNotEquals(legacy[23 * 8 + 3], compatible[23 * 8 + 3])
+        assertTrue(legacy[23 * 8 + 3] != compatible[23 * 8 + 3])
     }
 }
