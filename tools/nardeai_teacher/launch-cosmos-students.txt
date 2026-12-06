@@ -1,2 +1,3 @@
 One-time, path-filtered launch marker for the isolated Cosmos 64/128 NardeAI student training workflow.
 Retry after removing obsolete Android SDK tools package.
+Mirror transform fixed: 194 = 192 board features + 2 borne-off counters. Retry isolated 64/128 training.
