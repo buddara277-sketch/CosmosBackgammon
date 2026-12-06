@@ -6,7 +6,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Paired round-robin: Bot 1, Bot 5, Neural64, Neural128 and Alice64. */
+/** Paired round-robin: Bot1, Bot5, Nova64, Orion128 and Alice64. */
 class FiveContestantTournamentTest {
     @Test
     fun allFiveContestantsLoadAndEvaluate() {
