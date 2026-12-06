@@ -1,4 +1,5 @@
 import io
+import os
 import unittest
 
 from cosmos_mega_teacher.contracts import (
@@ -111,6 +112,26 @@ class DatasetIOTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             DatasetEntry(other_game, entry.position)
+
+    def test_kotlin_exporter_fixture_round_trips_through_python(self):
+        fixture_path = os.environ.get("COSMOS_KOTLIN_JSONL_FIXTURE")
+        if not fixture_path:
+            self.skipTest("Kotlin exporter fixture is supplied by the CI bridge job")
+        with open(fixture_path, encoding="utf-8") as fixture:
+            raw_line = fixture.read().rstrip("\n")
+        entries = list(iter_jsonl(io.StringIO(raw_line + "\n")))
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry.game.game_id, "export-contract-test")
+        self.assertEqual(entry.game.source, "generated_test")
+        self.assertEqual(entry.position.analysis.side_to_move, "WHITE")
+        self.assertTrue(
+            any(move.to_point == 24
+                for candidate in entry.position.analysis.candidates
+                for move in candidate.moves),
+            "Kotlin borne-off destination 24 must survive Python import",
+        )
+        self.assertEqual(canonical_json(entry), raw_line)
 
 
 if __name__ == "__main__":
