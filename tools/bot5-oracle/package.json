@@ -1,0 +1,8 @@
+{
+  "name": "cosmos-bot5-long-nardy-oracle",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "long-nardy-engine": "1.1.0"
+  }
+}
