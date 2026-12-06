@@ -21,7 +21,7 @@ internal class NeuralPositionEvaluator(
         const val INPUTS = 194
         const val DEFAULT_HIDDEN = 128
 
-        /** NardeAI-style unary encoding, adapted to the local board orientation. */
+        /** Legacy Cosmos encoding. Its overflow flags are binary; keep it unchanged for old weights. */
         fun encode(position: Position, perspective: Side): FloatArray {
             val result = FloatArray(INPUTS)
             for (point in 0 until 24) {
@@ -44,6 +44,35 @@ internal class NeuralPositionEvaluator(
             result[193] = position.off(perspective.opponent()) / 15f
             return result
         }
+
+        /**
+         * Exact 194-feature encoder used by NardeAI's raw MLP/transformer checkpoints.
+         * Kept separate from encode() because existing Cosmos snapshots were trained
+         * with binary overflow flags and must retain their original input semantics.
+         */
+        internal fun encodeNardeAiCompatible(position: Position, perspective: Side): FloatArray {
+            val result = FloatArray(INPUTS)
+            for (point in 0 until 24) {
+                val progress = perspective.progress(point)
+                val canonical = (23 - progress + 24) % 24
+                val signed = position.points[point] * perspective.sign
+                val mine = max(0, signed)
+                val opponent = max(0, -signed)
+                val base = canonical * 8
+                result[base] = if (mine >= 1) 1f else 0f
+                result[base + 1] = if (mine >= 2) 1f else 0f
+                result[base + 2] = if (mine >= 3) 1f else 0f
+                result[base + 3] = if (mine > 3) (mine - 3) / 2f else 0f
+                result[base + 4] = if (opponent >= 1) 1f else 0f
+                result[base + 5] = if (opponent >= 2) 1f else 0f
+                result[base + 6] = if (opponent >= 3) 1f else 0f
+                result[base + 7] = if (opponent > 3) (opponent - 3) / 2f else 0f
+            }
+            result[192] = position.off(perspective) / 15f
+            result[193] = position.off(perspective.opponent()) / 15f
+            return result
+        }
+
         internal fun deserialize(snapshot: String): NeuralPositionEvaluator {
             val lines = snapshot.trim().lines()
             require(lines.firstOrNull() == "COSMOS_NARDE_MLP_V1") { "Unknown model format" }
