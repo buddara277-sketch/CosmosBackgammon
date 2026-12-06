@@ -29,7 +29,8 @@ class NardeAiStudentDatasetExporterTest {
             maxGames = maxGames,
             maxTurnsPerGame = maxTurns,
             sampleEveryTurns = sampleEvery,
-            teacherPlies = 2
+            teacherPlies = 2,
+            mixedDifficulty = true
         )
 
         val directory = File("build/nardeai-student-dataset")
@@ -47,7 +48,8 @@ class NardeAiStudentDatasetExporterTest {
             appendLine("middleRows=" + report.middleRows)
             appendLine("endgameRows=" + report.endgameRows)
             appendLine("seed=$seed")
-            appendLine("positionSource=Cosmos Bot 5 vs Bot 5")
+            appendLine("positionSource=balanced Cosmos Bot 3-5 mix")
+            appendLine("difficultyMix=" + report.difficultyMix)
             appendLine("labels=temporary Cosmos search values; replace with NardeAI search teacher")
             appendLine("splitKey=game_id")
             appendLine("csvBytes=" + csvFile.length())
