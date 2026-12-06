@@ -19,8 +19,7 @@ code, weights, or derived artifacts.
    pass independent strength testing.
 
 The dedicated export has its own Gradle properties and output directory. It
-does not read or overwrite `alice-teacher-dataset`. It currently samples
-Cosmos Bot 5 vs Bot 5 games and uses `game_id` for leakage-safe splits.
+does not read or overwrite `alice-teacher-dataset`. It samples a balanced, deterministic mix of Cosmos Bot 3/4/5 matchups (with both colour assignments) and uses `game_id` for leakage-safe splits. The separate Alice exporter keeps its original default Bot 5 vs Bot 5 behaviour.
 The CSV's original `target` is only a temporary Cosmos search value; the
 NardeAI labeller overwrites it before student training.
 
@@ -112,8 +111,15 @@ test set is not used for early stopping.
 
 The trainer checks that the file contains finite 194-feature rows, the expected
 NardeAI encoding marker, normalized-equity labels, one consistent teacher
-checkpoint, and one consistent teacher search mode. Mixed teacher modes or
-checkpoints are rejected.
+checkpoint, and one consistent teacher search mode. The search labeller records
+the checkpoint SHA-256 in `teacher_source`, so two different checkpoint files
+cannot silently be mixed. Mixed teacher modes or checkpoints are rejected.
+
+Training applies a zero-sum symmetry augmentation by rotating the board 12
+points, swapping own/opponent feature channels and borne-off counts, and
+negating the equity. Augmentation is applied only after the game-level split
+and only to the training partition; validation and test remain unaugmented.
+The manifest reports effective row counts and held-out mirror-symmetry error.
 
 Outputs:
 
