@@ -28,7 +28,10 @@ internal object TeacherDatasetExporter {
         val position: Position,
         val side: Side,
         val turn: Int,
-        val phase: String
+        val phase: String,
+        val dice: List<Int>,
+        val headMoves: Int,
+        val allowTwoFromHead: Boolean
     )
 
     private data class GameResult(
