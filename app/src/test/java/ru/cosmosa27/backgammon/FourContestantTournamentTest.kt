@@ -19,9 +19,24 @@ class FourContestantTournamentTest {
         assertTrue("Neural128 model is missing", model128File.isFile)
         assertTrue("Alice64 model is missing", aliceFile.isFile)
 
-        NeuralPositionEvaluator.deserialize(controlFile.readText())
-        NeuralValueNetworkV2.deserialize(model128File.readText())
-        AliceEnsembleEvaluator.deserialize(aliceFile.readText())
+        // Deserialize each frozen snapshot and verify real inference, not just file parsing.
+        val neural64 = NeuralPositionEvaluator.deserialize(controlFile.readText())
+        val neural128 = NeuralValueNetworkV2.deserialize(model128File.readText())
+        val alice64 = AliceEnsembleEvaluator.deserialize(aliceFile.readText())
+
+        val initial = Position.initial()
+        for (side in Side.values()) {
+            val value64 = neural64.value(initial, side)
+            val probability128 = neural128.probability(initial, side)
+            val valueAlice = alice64.value(initial, side)
+
+            assertTrue("Neural64 returned a non-finite value for $side", value64.isFinite())
+            assertTrue("Neural64 output is outside [-1, 1] for $side", value64 in -1.0..1.0)
+            assertTrue("Neural128 returned a non-finite probability for $side", probability128.isFinite())
+            assertTrue("Neural128 probability is outside [0, 1] for $side", probability128 in 0.0..1.0)
+            assertTrue("Alice64 returned a non-finite value for $side", valueAlice.isFinite())
+            assertTrue("Alice64 output is outside [-1, 1] for $side", valueAlice in -1.0..1.0)
+        }
     }
 
     @Test
