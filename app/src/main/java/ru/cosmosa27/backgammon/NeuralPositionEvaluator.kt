@@ -15,7 +15,8 @@ import kotlin.random.Random
  */
 internal class NeuralPositionEvaluator(
     private val hidden: Int = 128,
-    seed: Int = 20261205
+    seed: Int = 20261205,
+    private val nardeAiCompatibleEncoding: Boolean = false
 ) {
     companion object {
         const val INPUTS = 194
@@ -75,11 +76,19 @@ internal class NeuralPositionEvaluator(
 
         internal fun deserialize(snapshot: String): NeuralPositionEvaluator {
             val lines = snapshot.trim().lines()
-            require(lines.firstOrNull() == "COSMOS_NARDE_MLP_V1") { "Unknown model format" }
+            val format = lines.firstOrNull()
+            val useNardeAiEncoding = when (format) {
+                "COSMOS_NARDE_MLP_V1" -> false
+                "COSMOS_NARDE_MLP_NARDEAI_V1" -> true
+                else -> error("Unknown model format")
+            }
             val width = lines.getOrNull(1)?.toIntOrNull()
                 ?: error("Missing hidden layer width")
             require(width in 1..512)
-            val model = NeuralPositionEvaluator(hidden = width, seed = 0)
+            val model = NeuralPositionEvaluator(
+                hidden = width, seed = 0,
+                nardeAiCompatibleEncoding = useNardeAiEncoding
+            )
             var cursor = 2
             fun readVector(size: Int): FloatArray {
                 val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
@@ -122,8 +131,14 @@ internal class NeuralPositionEvaluator(
     }
 
     /** Value in [-1, 1], from the perspective of the side to move. */
-    fun value(position: Position, sideToMove: Side): Double =
-        valueFeatures(encode(position, sideToMove))
+    fun value(position: Position, sideToMove: Side): Double {
+        val features = if (nardeAiCompatibleEncoding) {
+            encodeNardeAiCompatible(position, sideToMove)
+        } else {
+            encode(position, sideToMove)
+        }
+        return valueFeatures(features)
+    }
 
     internal fun valueFeatures(input: FloatArray): Double =
         forward(input).value.toDouble()
@@ -174,7 +189,7 @@ internal class NeuralPositionEvaluator(
 
     /** Text snapshot for later export as an Android asset. */
     internal fun serialize(): String = buildString {
-        appendLine("COSMOS_NARDE_MLP_V1")
+        appendLine(if (nardeAiCompatibleEncoding) "COSMOS_NARDE_MLP_NARDEAI_V1" else "COSMOS_NARDE_MLP_V1")
         appendLine(hidden)
         for (row in w1) appendLine(row.joinToString(","))
         appendLine(b1.joinToString(","))
