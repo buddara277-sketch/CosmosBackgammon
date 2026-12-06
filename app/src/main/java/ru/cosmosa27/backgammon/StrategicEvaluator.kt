@@ -111,7 +111,7 @@ internal object StrategicEvaluator {
             else -> 0.0
         }
 
-        return -pipCount * if (allHome) 0.82 else 1.02 +
+        return -pipCount * (if (allHome) 0.82 else 1.02) +
             off * 38.0 +
             madePoints * 7.4 +
             occupiedPoints * 1.1 +
@@ -121,7 +121,7 @@ internal object StrategicEvaluator {
             primeBonus +
             primePressure +
             homeSpread -
-            homeGaps * if (allHome) 3.2 else 0.75 -
+            homeGaps * (if (allHome) 3.2 else 0.75) -
             singletons * 0.28 -
             excessStack * 1.25 -
             headCheckers * 2.2
