@@ -9,6 +9,14 @@ package ru.cosmosa27.backgammon
  * Ограничение ветвления позволяет тратить вычисления на несколько сильных
  * продолжений, а не обрывать почти весь поиск из-за перебора слабых вариантов.
  */
+internal data class ExpertCandidateScore(
+    val path: List<Move>,
+    val rawScore: Double,
+    val searchedDepth: Int,
+    val nodes: Int,
+    val rootCandidatesConsidered: Int
+)
+
 internal object ExpertSearch {
     private data class DiceRoll(val dice: List<Int>, val weight: Int)
     private data class Key(
@@ -90,6 +98,55 @@ internal object ExpertSearch {
 
         return bestPath.firstOrNull()?.takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
     }
+
+
+    /**
+     * Research API: scores the strongest distinct full-turn root candidates.
+     * Uses the same evaluator, search, pruning and 120 ms budget as chooseMove().
+     */
+    fun analyzeCandidates(
+        position: Position,
+        side: Side,
+        dice: List<Int>,
+        headMoves: Int,
+        allowTwoFromHead: Boolean
+    ): List<ExpertCandidateScore> {
+        val rootPaths = Rules.legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
+            .filter { it.isNotEmpty() }
+        val ranked = rankPaths(rootPaths, position, side, side, ROOT_BRANCHES)
+        if (ranked.isEmpty()) return emptyList()
+
+        deadline = System.nanoTime() + THINK_TIME_NANOS
+        nodes = 0
+        table.clear()
+
+        var completedScores = ranked.associate { pathKey(it.path) to it.score }
+        var completedDepth = 0
+        for (depth in 1..MAX_TURNS) {
+            val iterationScores = LinkedHashMap<String, Double>()
+            try {
+                for (candidate in ranked) {
+                    checkTime()
+                    iterationScores[pathKey(candidate.path)] =
+                        search(candidate.position, side.opponent(), side, depth)
+                }
+                completedScores = iterationScores
+                completedDepth = depth
+            } catch (_: SearchTimeout) {
+                break
+            }
+        }
+
+        val nodeCount = nodes
+        return ranked.mapNotNull { candidate ->
+            completedScores[pathKey(candidate.path)]?.let { score ->
+                ExpertCandidateScore(candidate.path, score, completedDepth, nodeCount, ranked.size)
+            }
+        }
+    }
+
+    private fun pathKey(path: List<Move>): String =
+        path.joinToString(";") { "${it.from},${it.to},${it.die}" }
 
     private fun search(position: Position, side: Side, perspective: Side, turnsLeft: Int): Double {
         checkTime()
