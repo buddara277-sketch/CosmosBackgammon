@@ -15,15 +15,6 @@ on:
         description: "Completed Actions run ID containing cosmos-neural-model-128-v2"
         required: true
         type: string
-  push:
-    branches:
-      - experimental/nardeai-128-training
-    paths:
-      - "app/src/main/java/ru/cosmosa27/backgammon/FourContestantTournament.kt"
-      - "app/src/test/java/ru/cosmosa27/backgammon/FourContestantTournamentTest.kt"
-      - "app/src/main/java/ru/cosmosa27/backgammon/Neural128BaselineEvaluation.kt"
-      - "app/src/test/java/ru/cosmosa27/backgammon/Neural128BaselineEvaluationTest.kt"
-
 jobs:
   tournament:
     runs-on: ubuntu-latest
