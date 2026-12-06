@@ -32,9 +32,14 @@ class FiveContestantTournamentTest {
                 assertTrue("$name output is outside [-1, 1] for $side", value in -1.0..1.0)
             }
         }
-        // Verify both non-neural contestants expose the requested production bot levels.
-        assertTrue("Bot level 1 must be supported", Bot.javaClass != null)
-        assertTrue("Bot level 5 must be supported", Bot.javaClass != null)
+        // Verify both non-neural contestants return legal moves on the production rules.
+        val dice = listOf(1, 2)
+        val legalMoves = Rules.legalMoves(initial, Side.WHITE, dice, 0)
+        assertTrue("Initial position must have legal moves", legalMoves.isNotEmpty())
+        val bot1Move = Bot.chooseMove(initial, Side.WHITE, legalMoves, dice, 0, 1, random = kotlin.random.Random(1))
+        val bot5Move = Bot.chooseMove(initial, Side.WHITE, legalMoves, dice, 0, 5)
+        assertTrue("Bot 1 selected an illegal move", bot1Move in legalMoves)
+        assertTrue("Bot 5 selected an illegal move", bot5Move in legalMoves)
     }
 
     @Test
