@@ -244,12 +244,12 @@ class GameEngine(
             return null
         }
         val chosen = when (difficulty.coerceIn(1, 5)) {
-            1 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 5, allowTwoFromHead)
+            1 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 1, allowTwoFromHead)
             2 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 2, allowTwoFromHead)
-            3 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 1, allowTwoFromHead)
+            3 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 5, allowTwoFromHead)
             4 -> NeuralExpectiminimax.chooseMove(
                 position, Side.BLACK, dice, headMoves, allowTwoFromHead,
-                moves, neural64Model ?: error("Neural 64 model is not loaded"), depth = 1
+                moves, neural64Model ?: error("Neural 64 model is not loaded"), depth = 2
             )
             else -> chooseNeural128Move(
                 moves, neural128Model ?: error("Neural 128 model is not loaded")
