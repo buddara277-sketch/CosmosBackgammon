@@ -31,7 +31,7 @@ object MegaTeacherGameLogExporter {
 
         val ordered = turns.sortedBy { it.plyIndex }
         require(ordered.map { it.plyIndex }.distinct().size == ordered.size) {
-            "duplicate ply_index in game \${game.gameId}"
+            "duplicate ply_index in game ${game.gameId}"
         }
         require(ordered.all { it.plyIndex >= 0 }) { "ply_index cannot be negative" }
 
@@ -50,11 +50,11 @@ object MegaTeacherGameLogExporter {
             ).filter { it.isNotEmpty() }.distinct()
             if (paths.isEmpty()) return@mapNotNull null
 
-            val positionId = "\${game.gameId}-ply-\${turn.plyIndex}"
+            val positionId = "${game.gameId}-ply-${turn.plyIndex}"
             val candidates = paths.mapIndexed { index, path ->
                 mapOf(
-                    "candidate_id" to "path-\${index}-" + path.joinToString("_") {
-                        "\${it.from}-\${if (it.to == -1) 24 else it.to}-\${it.die}"
+                    "candidate_id" to "path-${index}-" + path.joinToString("_") {
+                        "${it.from}-${if (it.to == -1) 24 else it.to}-${it.die}"
                     },
                     "moves" to path.map { move ->
                         mapOf(
@@ -123,6 +123,6 @@ object MegaTeacherGameLogExporter {
             .joinToString(prefix = "{", postfix = "}") { (key, item) ->
                 json(key as String) + ":" + json(item)
             }
-        else -> error("unsupported JSON value type: \${value::class.java.name}")
+        else -> error("unsupported JSON value type: ${value::class.java.name}")
     }
 }
