@@ -134,4 +134,5 @@ experimental until a separate paired tournament against frozen Bot 5 and other
 baselines demonstrates strength without regressions.
 
 No model is automatically installed into the app or connected to the production
-bot by this pipeline.
+bot by this pipeline. The separate Kotlin 128 V2 training workflow is manual-only
+so ordinary code pushes do not unexpectedly start expensive training.
