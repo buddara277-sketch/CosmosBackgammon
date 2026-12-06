@@ -1,7 +1,7 @@
 package ru.cosmosa27.backgammon
 
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -12,14 +12,14 @@ import java.io.File
 class Bot5LongNardyOracleTest {
     @Test
     fun bot5AndProductionLegalMovesMatchIndependentEngineOnInitialRolls() {
-        val script = File("tools/bot5-oracle/compare.mjs")
-        assumeTrue("Node oracle script is available in CI", script.isFile)
+        // Gradle may run this test with either the repository root or :app as user.dir.
+        val script = findRepositoryFile("tools/bot5-oracle/compare.mjs")
         val nodeAvailable = try {
             ProcessBuilder("node", "--version").start().waitFor() == 0
         } catch (_: Exception) {
             false
         }
-        assumeTrue("Node.js is required for the independent npm oracle", nodeAvailable)
+        assertTrue("Node.js is required; the oracle test must not silently skip", nodeAvailable)
 
         val process = ProcessBuilder("node", script.absolutePath)
             .directory(File(System.getProperty("user.dir")))
@@ -27,6 +27,7 @@ class Bot5LongNardyOracleTest {
             .start()
         val writer = process.outputStream.bufferedWriter()
         val reader = process.inputStream.bufferedReader()
+        var comparedPositions = 0
 
         try {
             for (side in Side.values()) {
@@ -66,14 +67,27 @@ class Bot5LongNardyOracleTest {
                             "OK",
                             response
                         )
+                        comparedPositions++
                     }
                 }
             }
             writer.close()
             assertEquals("Oracle process must exit cleanly", 0, process.waitFor())
+            assertTrue("No positions were compared against the independent oracle", comparedPositions > 0)
+            println("BOT5_ORACLE_PASS: compared $comparedPositions initial-roll positions against long-nardy-engine 1.1.0")
         } finally {
             if (process.isAlive) process.destroyForcibly()
             reader.close()
         }
+    }
+
+    private fun findRepositoryFile(relativePath: String): File {
+        var current: File? = File(System.getProperty("user.dir")).canonicalFile
+        while (current != null) {
+            val candidate = File(current, relativePath)
+            if (candidate.isFile) return candidate
+            current = current.parentFile
+        }
+        error("Required oracle file not found from working directory: $relativePath")
     }
 }
