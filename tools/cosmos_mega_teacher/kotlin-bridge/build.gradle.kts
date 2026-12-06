@@ -2,3 +2,24 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
     application
 }
+
+kotlin {
+    jvmToolchain(17)
+    sourceSets.named("main") {
+        kotlin.srcDir("../../../app/src/main/java")
+        kotlin.include(
+            "ru/cosmosa27/backgammon/Game.kt",
+            "ru/cosmosa27/backgammon/Rules.kt",
+            "ru/cosmosa27/backgammon/ExpertSearch.kt",
+            "ru/cosmosa27/backgammon/ExpertSearchBridge.kt"
+        )
+    }
+}
+
+application {
+    mainClass.set("ru.cosmosa27.backgammon.ExpertSearchBridgeKt")
+}
+
+tasks.withType<JavaExec>().configureEach {
+    standardInput = System.`in`
+}
