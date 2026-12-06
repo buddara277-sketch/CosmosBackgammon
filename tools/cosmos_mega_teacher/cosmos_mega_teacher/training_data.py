@@ -29,8 +29,13 @@ class PairwisePreference:
     ply_index: int
     split: str
     side_to_move: str
+    board: tuple[int, ...]
+    white_off: int
+    black_off: int
     dice: tuple[int, ...]
-    preferred_candidate_id: str
+    head_moves: int
+    allow_two_from_head: bool
+    preferred_candidate_id
     preferred_moves: tuple[tuple[int, int, int], ...]
     other_candidate_id: str
     other_moves: tuple[tuple[int, int, int], ...]
@@ -158,7 +163,12 @@ class TrainingDataBundle:
                 "ply_index": item.ply_index,
                 "split": item.split,
                 "side_to_move": item.side_to_move,
+                "board": list(item.board),
+                "white_off": item.white_off,
+                "black_off": item.black_off,
                 "dice": list(item.dice),
+                "head_moves": item.head_moves,
+                "allow_two_from_head": item.allow_two_from_head,
                 "preferred_candidate_id": item.preferred_candidate_id,
                 "preferred_moves": [list(move) for move in item.preferred_moves],
                 "other_candidate_id": item.other_candidate_id,
@@ -361,7 +371,12 @@ def prepare_training_data(
                     ply_index=entry.position.ply_index,
                     split=split_by_game[entry.game.game_id],
                     side_to_move=entry.position.analysis.side_to_move,
+                    board=entry.position.analysis.position.board,
+                    white_off=entry.position.analysis.position.white_off,
+                    black_off=entry.position.analysis.position.black_off,
                     dice=entry.position.analysis.dice,
+                    head_moves=entry.position.analysis.head_moves,
+                    allow_two_from_head=entry.position.analysis.allow_two_from_head,
                     preferred_candidate_id=preferred_id,
                     preferred_moves=tuple((move.from_point, move.to_point, move.die) for move in preferred.moves),
                     other_candidate_id=other_id,

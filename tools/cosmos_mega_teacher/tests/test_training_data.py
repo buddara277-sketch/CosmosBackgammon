@@ -78,6 +78,11 @@ class TrainingDataPreparationTests(unittest.TestCase):
         self.assertEqual(set(splits.values()), {"train", "validation", "test"})
         for example in first.examples:
             self.assertEqual(example.split, splits[example.game_id])
+            self.assertEqual(len(example.board), 24)
+            self.assertEqual(example.white_off, 0)
+            self.assertEqual(example.black_off, 0)
+            self.assertEqual(example.head_moves, 0)
+            self.assertFalse(example.allow_two_from_head)
             self.assertGreater(example.score_margin, 0)
             self.assertEqual(example.preferred_candidate_id, "a")
             self.assertEqual(example.other_candidate_id, "b")

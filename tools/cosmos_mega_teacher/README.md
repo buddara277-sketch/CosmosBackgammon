@@ -190,3 +190,19 @@ Example:
     print(plan.plan_id, plan.to_json())
 
 This is a planning-only boundary. It has no model implementation, tensor dependency, optimizer, training loop, checkpoint writer, subprocess, or automatic scheduler. Creating a plan does not train, evaluate, save weights, or launch any job. Validation/test counts are recorded for a future separately approved evaluation stage; this planner does not inspect those examples during optimization.
+
+
+## State-action Feature Encoding: versioned, fixed-width input
+
+The pairwise-preference artifact must retain the complete source position, not just the candidate paths. Each preference record therefore stores the 24-point board, borne-off counts, side to move, dice, head-move count and the two-from-head exception flag alongside both complete candidate sequences. This preserves the exact state needed to encode each alternative and prevents reconstructing missing state from labels.
+
+\`feature_encoding.py\` maps each candidate into a fixed-width 282-value vector (schema \`cosmos-mega-teacher-state-action/v1\`):
+- 24 own-checker point counts and 24 opponent-checker point counts, normalized by 15;
+- own/opponent borne-off counts, normalized by 15;
+- six dice-count features, normalized by four;
+- head-move count and the opening exception flag;
+- four ordered move slots, each with one-hot source point (24), destination (25, including a dedicated borne-off slot), die (6), and active mask (1).
+
+Board points are rotated into the side-to-move's route coordinates using the exact convention from \`Game.kt\`: White's head is point 0, Black's is point 12, and both sides advance in increasing progress order. The encoder does not implement movement, bearing-off legality, maximal-dice rules or candidate generation. Candidate legality remains the responsibility of the Kotlin \`Rules.kt\` engine and the existing validated dataset pipeline.
+
+\`encode_training_bundle(bundle)\` returns deterministic preferred/other feature-vector pairs with the original split, position/game IDs and teacher score margin. It performs no tensor allocation, model inference, training, file writing or device selection. No training artifact or model weights are produced by this stage.
