@@ -5,7 +5,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: four-contestant-tournament-${{ github.ref }}
+  group: three-neural-tournament-${{ github.ref }}
   cancel-in-progress: false
 
 on:
@@ -61,7 +61,8 @@ jobs:
           gradle testDebugUnitTest
           --tests ru.cosmosa27.backgammon.FourContestantTournamentTest
 
-      - name: Compare both neural networks on independent held-out positions
+      - name: Compare Neural64 and Neural128 on independent held-out positions
+        if: ${{ inputs.run_tournament == true }}
         env:
           COSMOS_NEURAL128_EVAL_POSITIONS: 400
           COSMOS_NEURAL128_EVAL_SEED: 20261209
@@ -73,11 +74,11 @@ jobs:
         run: >
           gradle testDebugUnitTest
           --tests ru.cosmosa27.backgammon.FourContestantTournamentTest
-          -Dcosmos.four.tournament.pairs=200
-          -Dcosmos.four.tournament.seed=20261209
-          -Dcosmos.four.tournament.maxTurns=700
+          -Dcosmos.neural.tournament.pairs=200
+          -Dcosmos.neural.tournament.seed=20261209
+          -Dcosmos.neural.tournament.maxTurns=700
 
-      - name: Upload final four-contestant tournament report
+      - name: Upload three-neural-network tournament report
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -95,11 +96,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
-      - name: Preserve both neural models for final app integration
+      - name: Preserve all three neural models for final app integration
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cosmos-four-contestant-models
+          name: cosmos-three-neural-models
           path: |
             app/build/neural-training-128/control/cosmos-narde-mlp.txt
             app/build/neural-training-128/cosmos-narde-mlp-v2.txt
