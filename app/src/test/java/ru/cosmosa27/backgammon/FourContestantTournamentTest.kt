@@ -27,7 +27,7 @@ class FourContestantTournamentTest {
     @Test
     fun runThreeNeuralNetworkTournamentWhenRequested() {
         val pairs = System.getProperty("cosmos.neural.tournament.pairs")?.toIntOrNull() ?: 0
-        assumeTrue("Set -Dcosmos.four.tournament.pairs=200 to run the final tournament", pairs > 0)
+        assumeTrue("Set -Dcosmos.neural.tournament.pairs=200 to run the three-neural tournament", pairs > 0)
 
         val directory = File("build/neural-training-128")
         val controlFile = File(directory, "control/cosmos-narde-mlp.txt")
