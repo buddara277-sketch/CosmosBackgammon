@@ -68,8 +68,11 @@ jobs:
         run: python -m unittest tools/nardeai_teacher/test_train_models.py
 
       - name: Export a separate balanced Cosmos dataset
+        # Run only the dataset exporter test. The full test suite also runs
+        # unrelated tournament preflight tests that require separate frozen-model artifacts.
         run: >
           gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.NardeAiStudentDatasetExporterTest
           "-Dcosmos.nardeai.student.dataset.positions=1200"
           "-Dcosmos.nardeai.student.dataset.seed=20261209"
           "-Dcosmos.nardeai.student.dataset.maxGames=2000"
