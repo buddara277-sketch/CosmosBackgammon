@@ -7,7 +7,7 @@ import kotlin.random.Random
  * Exports positions from completed production-rules games for external teacher distillation.
  *
  * Every row is labelled from the perspective of the side to move:
- * target  = LongNardeSearchTeacher probability in [0, 1]
+ * target  = placeholder LongNardeSearchTeacher probability in [0, 1]; replace with the external NardeAI teacher using tools/nardeai_teacher/label_dataset.py
  * outcome = actual game result from that same perspective (1 = win, 0 = loss)
  *
  * game_id is included so downstream train/validation splits can be made by whole games.
@@ -73,7 +73,7 @@ internal object TeacherDatasetExporter {
             completedGames++
             for (sample in result.positions) {
                 if (rows.size >= requestedPositions) break
-                val features = NeuralPositionEvaluator.encode(sample.position, sample.side)
+                val features = NeuralPositionEvaluator.encodeNardeAiCompatible(sample.position, sample.side)
                 check(features.size == NeuralPositionEvaluator.INPUTS)
 
                 val target = LongNardeSearchTeacher.probability(
