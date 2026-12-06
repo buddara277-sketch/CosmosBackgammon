@@ -37,10 +37,10 @@ fun main() {
             require(pathKey(path) in legalKeys) { "candidate $id is not a legal full-turn path" }
         }
 
-        val idsByPath = supplied.associate { pathKey(it.second) to it.first }
+        val idsByPath = supplied.groupBy({ pathKey(it.second) }, { it.first })
         val analyses = ExpertSearch.analyzeCandidates(position, side, dice, headMoves, allowTwoFromHead)
-        val scores = analyses.mapNotNull { analysis ->
-            idsByPath[pathKey(analysis.path)]?.let { id ->
+        val scores = analyses.flatMap { analysis ->
+            idsByPath[pathKey(analysis.path)].orEmpty().map { id ->
                 "$id=${"%.8f".format(java.util.Locale.ROOT, tanh(analysis.rawScore / 500.0))}"
             }
         }
