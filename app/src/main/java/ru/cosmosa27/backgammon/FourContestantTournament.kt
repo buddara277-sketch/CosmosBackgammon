@@ -3,11 +3,11 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /**
- * Five-contestant round robin including Alice's 64-64 ensemble. Each paired sample reuses the same dice stream
+ * Three-neural-network round robin: frozen Neural64, trained Neural128, and Alice64. Each paired sample reuses the same dice stream
  * and swaps colors. No model is trained or modified during this tournament.
  */
 internal object FourContestantTournament {
-    enum class Player { BOT1, BOT5, NEURAL64, NEURAL128, ALICE64 }
+    enum class Player { NEURAL64, NEURAL128, ALICE64 }
 
     data class Matchup(
         val first: Player,
@@ -28,7 +28,7 @@ internal object FourContestantTournament {
         val matchups: List<Matchup>
     ) {
         fun asText(): String = buildString {
-            appendLine("COSMOS FIVE-CONTESTANT TOURNAMENT")
+            appendLine("COSMOS THREE-NEURAL-NETWORK TOURNAMENT")
             appendLine("pairedGamesPerMatchup=" + pairsPerMatchup)
             appendLine("totalCompletedGames=" + completedGames)
             appendLine("diceSequencesPaired=true")
@@ -72,7 +72,7 @@ internal object FourContestantTournament {
         val model64 = NeuralPositionEvaluator.deserialize(neural64Snapshot)
         val model128 = NeuralValueNetworkV2.deserialize(neural128Snapshot)
         val alice = AliceEnsembleEvaluator.deserialize(aliceSnapshot)
-        val players = Player.entries
+        val players = listOf(Player.NEURAL64, Player.NEURAL128, Player.ALICE64)
         val matchups = mutableListOf<Matchup>()
         var completed = 0
 
@@ -178,14 +178,6 @@ internal object FourContestantTournament {
                 if (legalFirstMoves.isEmpty()) break
                 val player = playerAt(side, first, second, firstAsWhite)
                 val chosen = when (player) {
-                    Player.BOT1 -> Bot.chooseMove(
-                        position, side, legalFirstMoves, remainingDice,
-                        headMoves, 1, allowTwoFromHead, random = moveRandom
-                    )
-                    Player.BOT5 -> Bot.chooseMove(
-                        position, side, legalFirstMoves, remainingDice,
-                        headMoves, 5, allowTwoFromHead
-                    )
                     Player.NEURAL64 -> NeuralExpectiminimax.chooseMove(
                         position, side, remainingDice, headMoves, allowTwoFromHead,
                         legalFirstMoves, model64, depth = 1
