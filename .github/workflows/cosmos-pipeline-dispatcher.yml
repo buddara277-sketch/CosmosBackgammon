@@ -1,0 +1,153 @@
+name: Cosmos experimental pipeline dispatcher
+
+on:
+  workflow_run:
+    workflows:
+      - Neural 128x128 training and validation
+    types:
+      - completed
+    branches:
+      - experimental/nardeai-128-training
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: cosmos-four-contestant-pipeline
+  cancel-in-progress: false
+
+jobs:
+  verify-and-run-tournament:
+    if: ${{ github.event.workflow_run.head_branch == 'experimental/nardeai-128-training' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 260
+    steps:
+      - name: Verify completed training run and required model artifact
+        id: verify
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            core.notice(`Completed run ${run.id} on branch ${run.head_branch}: ${run.conclusion}`);
+
+            if (run.name !== 'Neural 128x128 training and validation') {
+              core.notice('Not the configured training workflow; stopping.');
+              core.setOutput('ready', 'false');
+              return;
+            }
+
+            if (run.conclusion !== 'success') {
+              core.warning('Training did not succeed. The pipeline is stopped; no tournament will run.');
+              core.setOutput('ready', 'false');
+              return;
+            }
+
+            const response = await github.rest.actions.listWorkflowRunArtifacts({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id,
+              per_page: 100
+            });
+            const model = response.data.artifacts.find(
+              artifact => artifact.name === 'cosmos-neural-model-128-v2' && !artifact.expired
+            );
+
+            if (!model) {
+              core.warning('The required cosmos-neural-model-128-v2 artifact is missing or expired.');
+              core.setOutput('ready', 'false');
+              return;
+            }
+
+            core.notice(`Verified model artifact: ${model.name} (${model.size_in_bytes} bytes)`);
+            core.setOutput('ready', 'true');
+            core.setOutput('training_run_id', String(run.id));
+
+      - name: Check out the exact branch that completed training
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+
+      - name: Set up Java 17
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle 8.9
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Restore frozen 64x64 control model
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural-model-600-games
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 47562901990
+          path: app/build/neural-training-128/control
+
+      - name: Restore trained 128x128 model from the completed run
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural-model-128-v2
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.verify.outputs.training_run_id }}
+          path: app/build/neural-training-128
+
+      - name: Compare both neural networks on independent held-out positions
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        env:
+          COSMOS_NEURAL128_EVAL_POSITIONS: 400
+          COSMOS_NEURAL128_EVAL_SEED: 20261209
+          COSMOS_NEURAL128_EVAL_MAX_TURNS: 700
+        run: gradle testDebugUnitTest --tests ru.cosmosa27.backgammon.Neural128BaselineEvaluationTest
+
+      - name: Run four-contestant paired tournament
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        run: |
+          gradle testDebugUnitTest \
+            --tests ru.cosmosa27.backgammon.FourContestantTournamentTest \
+            -Dcosmos.four.tournament.pairs=200 \
+            -Dcosmos.four.tournament.seed=20261209 \
+            -Dcosmos.four.tournament.maxTurns=700
+
+      - name: Upload final four-contestant tournament report
+        if: ${{ always() && steps.verify.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-four-contestant-tournament-report
+          path: app/build/neural-training-128/four-contestant-tournament-report.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload independent neural validation report
+        if: ${{ always() && steps.verify.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-neural-128-vs-64-validation-report
+          path: app/build/neural-training-128/neural-128-vs-64-validation-report.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Preserve both neural models for final app integration
+        if: ${{ always() && steps.verify.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-four-contestant-models
+          path: |
+            app/build/neural-training-128/control/cosmos-narde-mlp.txt
+            app/build/neural-training-128/cosmos-narde-mlp-v2.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Record why the next stage was skipped
+        if: ${{ steps.verify.outputs.ready != 'true' }}
+        run: echo "Pipeline stopped safely. Training failed or the required 128x128 artifact was unavailable; inspect the originating run before retrying."
