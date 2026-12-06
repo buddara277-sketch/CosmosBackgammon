@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Train independent Cosmos 64- and 128-wide MLPs from one NardeAI-labelled CSV.
+
+The exported text snapshots use NeuralPositionEvaluator's existing
+COSMOS_NARDE_MLP_V1 format and can be loaded by its deserialize() method.
+No Android build or training run is performed by adding this script.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import random
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+
+
+INPUTS = 194
+
+
+class CosmosValueNet(nn.Module):
+    """Must remain 194 -> hidden -> hidden -> tanh(1), matching V1 inference."""
+
+    def __init__(self, hidden: int):
+        super().__init__()
+        self.fc1 = nn.Linear(INPUTS, hidden)
+        self.fc2 = nn.Linear(hidden, hidden)
+        self.fc3 = nn.Linear(hidden, 1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = torch.relu(self.fc1(x))
+        x = torch.relu(self.fc2(x))
+        return torch.tanh(self.fc3(x)).squeeze(-1)
+
+
+def args_parser() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--input", required=True, type=Path, help="NardeAI-labelled CSV")
+    p.add_argument("--output-dir", required=True, type=Path)
+    p.add_argument("--seed", type=int, default=20261208)
+    p.add_argument("--epochs", type=int, default=120)
+    p.add_argument("--patience", type=int, default=14)
+    p.add_argument("--batch-size", type=int, default=512)
+    p.add_argument("--learning-rate", type=float, default=0.001)
+    p.add_argument("--weight-decay", type=float, default=0.00001)
+    p.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    return p.parse_args()
+
+
+def load_rows(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        if not reader.fieldnames:
+            raise SystemExit("Dataset has no CSV header")
+        feature_names = [f"feature_{i}" for i in range(INPUTS)]
+        required = feature_names + ["teacher_equity", "game_id"]
+        missing = [name for name in required if name not in reader.fieldnames]
+        if missing:
+            raise SystemExit(f"Dataset is missing required columns: {missing[:8]}")
+        xs, ys, groups = [], [], []
+        for line, row in enumerate(reader, start=2):
+            try:
+                x = [float(row[name]) for name in feature_names]
+                y = float(row["teacher_equity"])
+                game_id = row["game_id"]
+            except (TypeError, ValueError) as exc:
+                raise SystemExit(f"Invalid dataset value at CSV line {line}: {exc}") from exc
+            if not game_id:
+                raise SystemExit(f"Empty game_id at CSV line {line}")
+            if not np.isfinite(x).all() or not np.isfinite(y) or not -1.00001 <= y <= 1.00001:
+                raise SystemExit(f"Non-finite feature or invalid teacher_equity at CSV line {line}")
+            xs.append(x)
+            ys.append(max(-1.0, min(1.0, y)))
+            groups.append(game_id)
+    if len(xs) < 30:
+        raise SystemExit(f"Only {len(xs)} rows; at least 30 are required")
+    return np.asarray(xs, np.float32), np.asarray(ys, np.float32), np.asarray(groups, dtype=str)
+
+
+def split_by_game(groups: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
+    unique = sorted(set(groups.tolist()))
+    if len(unique) < 3:
+        raise SystemExit("At least 3 distinct game_id values are required for leakage-safe splits")
+    rng = random.Random(seed)
+    rng.shuffle(unique)
+    n = len(unique)
+    n_test = max(1, round(n * 0.15))
+    n_val = max(1, round(n * 0.15))
+    if n_test + n_val >= n:
+        n_test, n_val = 1, 1
+    test_ids = set(unique[:n_test])
+    val_ids = set(unique[n_test:n_test + n_val])
+    train_ids = set(unique[n_test + n_val:])
+    train_idx = np.flatnonzero(np.isin(groups, list(train_ids)))
+    val_idx = np.flatnonzero(np.isin(groups, list(val_ids)))
+    test_idx = np.flatnonzero(np.isin(groups, list(test_ids)))
+    if min(len(train_idx), len(val_idx), len(test_idx)) == 0:
+        raise SystemExit("A split is empty; collect more completed games")
+    manifest = {
+        "train_game_ids": sorted(train_ids),
+        "validation_game_ids": sorted(val_ids),
+        "test_game_ids": sorted(test_ids),
+    }
+    return train_idx, val_idx, test_idx, manifest
+
+
+def export_v1(model: CosmosValueNet, hidden: int, path: Path) -> None:
+    """Write exactly the line layout parsed by NeuralPositionEvaluator.deserialize()."""
+    state = model.state_dict()
+
+    def vector(values) -> str:
+        return ",".join(format(float(v), ".9g") for v in values)
+
+    lines = ["COSMOS_NARDE_MLP_V1", str(hidden)]
+    for row in state["fc1.weight"].detach().cpu().numpy():
+        lines.append(vector(row))
+    lines.append(vector(state["fc1.bias"].detach().cpu().numpy()))
+    for row in state["fc2.weight"].detach().cpu().numpy():
+        lines.append(vector(row))
+    lines.append(vector(state["fc2.bias"].detach().cpu().numpy()))
+    lines.append(vector(state["fc3.weight"].detach().cpu().numpy()[0]))
+    lines.append(format(float(state["fc3.bias"].detach().cpu().numpy()[0]), ".9g"))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
+              train_idx: np.ndarray, val_idx: np.ndarray, test_idx: np.ndarray,
+              args: argparse.Namespace) -> dict:
+    torch.manual_seed(args.seed + hidden)
+    np.random.seed(args.seed + hidden)
+    device = torch.device(args.device)
+    model = CosmosValueNet(hidden).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=args.learning_rate,
+                                 weight_decay=args.weight_decay)
+    loss_fn = nn.MSELoss()
+
+    def loader(indices: np.ndarray, shuffle: bool) -> DataLoader:
+        x = torch.from_numpy(xs[indices])
+        y = torch.from_numpy(ys[indices])
+        return DataLoader(TensorDataset(x, y), batch_size=args.batch_size, shuffle=shuffle)
+
+    train_loader = loader(train_idx, True)
+    val_loader = loader(val_idx, False)
+    test_loader = loader(test_idx, False)
+
+    def evaluate(data: DataLoader) -> float:
+        model.eval()
+        total, count = 0.0, 0
+        with torch.no_grad():
+            for bx, by in data:
+                bx, by = bx.to(device), by.to(device)
+                loss = loss_fn(model(bx), by)
+                total += float(loss.item()) * len(bx)
+                count += len(bx)
+        return total / max(1, count)
+
+    best_loss = float("inf")
+    best_state = None
+    stale = 0
+    best_epoch = 0
+    for epoch in range(1, args.epochs + 1):
+        model.train()
+        for bx, by in train_loader:
+            bx, by = bx.to(device), by.to(device)
+            optimizer.zero_grad(set_to_none=True)
+            loss = loss_fn(model(bx), by)
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            optimizer.step()
+        val_loss = evaluate(val_loader)
+        if val_loss < best_loss - 1e-7:
+            best_loss = val_loss
+            best_epoch = epoch
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            stale = 0
+        else:
+            stale += 1
+            if stale >= args.patience:
+                break
+
+    if best_state is None:
+        raise RuntimeError(f"No best checkpoint produced for hidden={hidden}")
+    model.load_state_dict(best_state)
+    test_loss = evaluate(test_loader)
+    output = args.output_dir / f"cosmos-narde-mlp-{hidden}.txt"
+    export_v1(model, hidden, output)
+    return {
+        "hidden": hidden,
+        "architecture": f"194-{hidden}-{hidden}-1",
+        "best_epoch": best_epoch,
+        "best_validation_mse": best_loss,
+        "held_out_test_mse": test_loss,
+        "snapshot": output.name,
+        "snapshot_format": "COSMOS_NARDE_MLP_V1",
+    }
+
+
+def main() -> int:
+    args = args_parser()
+    if args.epochs < 1 or args.patience < 1 or args.batch_size < 1:
+        raise SystemExit("epochs, patience and batch-size must be positive")
+    if args.device == "cuda" and not torch.cuda.is_available():
+        raise SystemExit("CUDA was requested but is not available")
+    xs, ys, groups = load_rows(args.input)
+    train_idx, val_idx, test_idx, split_manifest = split_by_game(groups, args.seed)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    results = []
+    for hidden in (64, 128):
+        results.append(train_one(hidden, xs, ys, train_idx, val_idx, test_idx, args))
+
+    manifest = {
+        "source_csv": str(args.input.resolve()),
+        "seed": args.seed,
+        "rows": len(xs),
+        "games": len(set(groups.tolist())),
+        "train_rows": len(train_idx),
+        "validation_rows": len(val_idx),
+        "test_rows": len(test_idx),
+        "target": "NardeAI side-to-move equity in [-1, 1]",
+        "features": "NardeAI-compatible raw 194",
+        "split": split_manifest,
+        "models": results,
+    }
+    (args.output_dir / "training_manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
+    print(json.dumps(manifest, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
