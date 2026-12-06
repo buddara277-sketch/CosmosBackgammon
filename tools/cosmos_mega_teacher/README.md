@@ -50,3 +50,22 @@ Set `COSMOS_MEGA_TEACHER_GRADLE_COMMAND` to override the Gradle executable path.
 - Dataset splits must be by whole game IDs to prevent position leakage.
 
 No APK build, model training, or tournament is part of this milestone.
+
+## Read-only archived game-log adapter
+
+`cosmos_mega_teacher.game_log.read_game_log(path)` reads UTF-8 JSONL archives using the versioned interchange schema from `dataset_io.py`. It never writes to the source file.
+
+The adapter requires complete game metadata, a full position snapshot, dice, and recorded complete legal candidate paths. It rejects incomplete games, conflicting metadata for the same game, duplicate position IDs, non-increasing ply indexes, malformed records, and unsupported schema versions. The import report includes the SHA-256 hash of the exact source bytes and counts by game.
+
+Important: the legacy `TeacherDatasetExporter.kt` CSV currently stores neural features, labels, phase, game ID, turn, and side, but not raw board snapshots, dice, or legal candidate paths. That CSV is therefore not a valid input to this adapter. No reconstruction or guessed moves are attempted. A future exporter change must explicitly emit the complete JSONL interchange contract before those games can be imported.
+
+Example:
+
+```python
+from cosmos_mega_teacher.game_log import read_game_log
+
+entries, report = read_game_log("archive/game-log.jsonl")
+print(report.games, report.entries, report.source_sha256)
+```
+
+This import is read-only. It does not generate positions, invoke teachers, train models, or start tournaments.
