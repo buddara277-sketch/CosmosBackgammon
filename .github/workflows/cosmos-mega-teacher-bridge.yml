@@ -53,10 +53,16 @@ jobs:
         run: gradle :megaTeacherBridge:compileKotlin --no-daemon --stacktrace
 
       - name: Run Kotlin JSONL exporter contract check
-        run: gradle :megaTeacherBridge:runExporterContractTest --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle :megaTeacherBridge:runExporterContractTest --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/exporter-contract.log"
+          grep '^JSONL_FIXTURE:' "$RUNNER_TEMP/exporter-contract.log" | sed 's/^JSONL_FIXTURE://' > "$RUNNER_TEMP/kotlin-export.jsonl"
+          test -s "$RUNNER_TEMP/kotlin-export.jsonl"
 
       - name: Run Mega Teacher Python unit tests
         env:
           PYTHONPATH: tools/cosmos_mega_teacher
+          COSMOS_KOTLIN_JSONL_FIXTURE: ${{ runner.temp }}/kotlin-export.jsonl
         run: |
           python -m unittest discover -s tools/cosmos_mega_teacher/tests -v
