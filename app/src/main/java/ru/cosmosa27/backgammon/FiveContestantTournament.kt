@@ -7,7 +7,7 @@ import kotlin.random.Random
  * and swaps colors. No model is trained or modified during this tournament.
  */
 internal object FiveContestantTournament {
-    enum class Player { BOT1, BOT5, NEURAL64, NEURAL128, ALICE64 }
+    enum class Player { BOT1, BOT5, NOVA64, ORION128, ALICE64 }
 
     data class Matchup(
         val first: Player,
@@ -69,8 +69,8 @@ internal object FiveContestantTournament {
         maxTurnsPerGame: Int = 700
     ): Report {
         require(pairsPerMatchup >= 1)
-        val model64 = NeuralPositionEvaluator.deserialize(neural64Snapshot)
-        val model128 = NeuralValueNetworkV2.deserialize(neural128Snapshot)
+        val nova64 = NeuralPositionEvaluator.deserialize(neural64Snapshot)
+        val orion128 = NeuralPositionEvaluator.deserialize(neural128Snapshot)
         val alice = AliceEnsembleEvaluator.deserialize(aliceSnapshot)
         val players = Player.entries
         val matchups = mutableListOf<Matchup>()
@@ -95,7 +95,7 @@ internal object FiveContestantTournament {
 
                     val firstAsWhite = playGame(
                         first, second, firstAsWhite = true,
-                        seed = pairSeed, model64 = model64, model128 = model128, alice = alice,
+                        seed = pairSeed, nova64 = nova64, orion128 = orion128, alice = alice,
                         maxTurns = maxTurnsPerGame
                     )
                     val secondAsWhite = playGame(
@@ -140,8 +140,8 @@ internal object FiveContestantTournament {
         second: Player,
         firstAsWhite: Boolean,
         seed: Long,
-        model64: NeuralPositionEvaluator,
-        model128: NeuralValueNetworkV2,
+        nova64: NeuralPositionEvaluator,
+        orion128: NeuralPositionEvaluator,
         alice: AliceEnsembleEvaluator,
         maxTurns: Int
     ): GameResult {
@@ -186,13 +186,13 @@ internal object FiveContestantTournament {
                         position, side, legalFirstMoves, remainingDice,
                         headMoves, 5, allowTwoFromHead
                     )
-                    Player.NEURAL64 -> NeuralExpectiminimax.chooseMove(
+                    Player.NOVA64 -> NeuralExpectiminimax.chooseMove(
                         position, side, remainingDice, headMoves, allowTwoFromHead,
-                        legalFirstMoves, model64, depth = 1
+                        legalFirstMoves, nova64, depth = 1
                     )
-                    Player.NEURAL128 -> choose128(
+                    Player.ORION128 -> NeuralExpectiminimax.chooseMove(
                         position, side, remainingDice, headMoves, allowTwoFromHead,
-                        legalFirstMoves, paths, model128
+                        legalFirstMoves, orion128, depth = 1
                     )
                     Player.ALICE64 -> NeuralExpectiminimax.chooseMove(
                         position, side, remainingDice, headMoves, allowTwoFromHead,
