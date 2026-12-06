@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import csv
 import math
-import os
 import sys
 from pathlib import Path
 
@@ -147,9 +146,9 @@ def main() -> int:
             flush()
 
     print(f"Labelled {count} positions with {checkpoint.name}; output: {destination}")
-    print("The target column is normalized equity: (NardeAI side-to-move equity + 1) / 2.
+    print("""The target column is normalized equity: (NardeAI side-to-move equity + 1) / 2.
 It is NOT a calibrated win probability. Recover the teacher's [-1, 1] scale
-with value = 2 * target - 1 when using it as a search leaf value.")
+with value = 2 * target - 1 when using it as a search leaf value.""")
     return 0
 
 
