@@ -44,7 +44,8 @@ internal object TeacherDatasetExporter {
         sampleEveryTurns: Int = 2,
         maxSamplesPerPhasePerGame: Int = 8,
         teacherPlies: Int = 2,
-        mixedDifficulty: Boolean = false
+        mixedDifficulty: Boolean = false,
+        includeTemporaryTeacherLabels: Boolean = true
     ): Report {
         require(requestedPositions > 0)
         require(maxGames > 0 && maxTurnsPerGame > 0)
@@ -96,9 +97,13 @@ internal object TeacherDatasetExporter {
                 val features = NeuralPositionEvaluator.encodeNardeAiCompatible(sample.position, sample.side)
                 check(features.size == NeuralPositionEvaluator.INPUTS)
 
-                val target = LongNardeSearchTeacher.probability(
-                    sample.position, sample.side, teacherPlies
-                ).coerceIn(0.0, 1.0)
+                val target = if (includeTemporaryTeacherLabels) {
+                    LongNardeSearchTeacher.probability(
+                        sample.position, sample.side, teacherPlies
+                    ).coerceIn(0.0, 1.0)
+                } else {
+                    0.5 // Placeholder; the dedicated NardeAI labeller replaces it before training.
+                }
                 val outcome = if (result.winner == sample.side) 1 else 0
 
                 val featureColumns = features.joinToString(",") { it.toString() }
