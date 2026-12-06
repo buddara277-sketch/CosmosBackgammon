@@ -122,7 +122,7 @@ def export_v1(model: CosmosValueNet, hidden: int, path: Path) -> None:
     def vector(values) -> str:
         return ",".join(format(float(v), ".9g") for v in values)
 
-    lines = ["COSMOS_NARDE_MLP_V1", str(hidden)]
+    lines = ["COSMOS_NARDE_MLP_NARDEAI_V1", str(hidden)]
     for row in state["fc1.weight"].detach().cpu().numpy():
         lines.append(vector(row))
     lines.append(vector(state["fc1.bias"].detach().cpu().numpy()))
@@ -202,7 +202,7 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
         "best_validation_mse": best_loss,
         "held_out_test_mse": test_loss,
         "snapshot": output.name,
-        "snapshot_format": "COSMOS_NARDE_MLP_V1",
+        "snapshot_format": "COSMOS_NARDE_MLP_NARDEAI_V1",
     }
 
 
