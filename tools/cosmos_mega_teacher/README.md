@@ -167,3 +167,26 @@ write_training_bundle(bundle, "research/training/selfplay-baseline-v1.jsonl")
 \`\`\`
 
 This stage only prepares a candidate-ranking artifact. It does not accept or promote labels, calibrate teachers, choose a production model, train weights, run validation inference, start tournaments, generate games, build an APK or deploy anything.
+
+
+## Training Run Planning: explicit configuration and dry-run plan only
+
+training_plan.py validates the hyperparameters for a future pairwise-ranking experiment and creates a deterministic, provenance-bound plan. It records the exact prepared-data SHA-256, dataset and teacher versions, search configuration, split seed, model family, hidden-layer widths, optimizer settings, training seed/device, examples and games per split, and calculated optimizer-step count.
+
+The initial supported plan is intentionally narrow: a pairwise MLP with a pairwise-logistic objective and AdamW optimizer. Unsupported model families, optimizers, devices, invalid dimensions, non-finite learning rates, and invalid batch/epoch settings are rejected. The plan ID is a SHA-256 fingerprint of the prepared artifact and full hyperparameter configuration; changing either produces a different ID.
+
+Example:
+
+    from cosmos_mega_teacher.training_plan import TrainingRunConfig, create_training_plan
+
+    config = TrainingRunConfig(
+        hidden_layers=(128, 64),
+        learning_rate=0.001,
+        batch_size=256,
+        epochs=20,
+        seed=20261207,
+    )
+    plan = create_training_plan(bundle, config)
+    print(plan.plan_id, plan.to_json())
+
+This is a planning-only boundary. It has no model implementation, tensor dependency, optimizer, training loop, checkpoint writer, subprocess, or automatic scheduler. Creating a plan does not train, evaluate, save weights, or launch any job. Validation/test counts are recorded for a future separately approved evaluation stage; this planner does not inspect those examples during optimization.
