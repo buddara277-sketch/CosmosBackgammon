@@ -50,22 +50,26 @@ def args_parser() -> argparse.Namespace:
     p.add_argument("--learning-rate", type=float, default=0.001)
     p.add_argument("--weight-decay", type=float, default=0.00001)
     p.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    p.add_argument("--allow-static-teacher", action="store_true",
+                    help="Explicitly allow 1-ply static labels instead of the preferred 2-ply search teacher")
     return p.parse_args()
 
 
-def load_rows(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def load_rows(path: Path, allow_static_teacher: bool) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         if not reader.fieldnames:
             raise SystemExit("Dataset has no CSV header")
         feature_names = [f"feature_{i}" for i in range(INPUTS)]
         required = feature_names + [
-            "teacher_equity", "game_id", "teacher_encoding", "teacher_target_kind"
+            "teacher_equity", "game_id", "teacher_encoding", "teacher_target_kind", "teacher_source"
         ]
         missing = [name for name in required if name not in reader.fieldnames]
         if missing:
             raise SystemExit(f"Dataset is missing required columns: {missing[:8]}")
         xs, ys, groups = [], [], []
+        teacher_modes: set[str] = set()
+        teacher_sources: set[str] = set()
         for line, row in enumerate(reader, start=2):
             try:
                 x = [float(row[name]) for name in feature_names]
@@ -79,6 +83,21 @@ def load_rows(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
                 raise SystemExit(f"Unexpected feature encoding at CSV line {line}")
             if row["teacher_target_kind"] != "normalized_equity":
                 raise SystemExit(f"Unexpected target semantics at CSV line {line}")
+            search_mode = (row.get("teacher_search") or "").strip()
+            if search_mode:
+                if not search_mode.startswith("expecti_depth1_top") or not search_mode.endswith("_all21_rolls"):
+                    raise SystemExit(f"Unsupported teacher search mode at CSV line {line}: {search_mode}")
+                teacher_modes.add(search_mode)
+            elif allow_static_teacher:
+                teacher_modes.add("static_value_network")
+            else:
+                raise SystemExit(
+                    f"Missing 2-ply teacher_search at CSV line {line}. "
+                    "Use label_dataset_search.py, or pass --allow-static-teacher explicitly."
+                )
+            if not row["teacher_source"]:
+                raise SystemExit(f"Empty teacher_source at CSV line {line}")
+            teacher_sources.add(row["teacher_source"])
             if not np.isfinite(x).all() or not np.isfinite(y) or not -1.00001 <= y <= 1.00001:
                 raise SystemExit(f"Non-finite feature or invalid teacher_equity at CSV line {line}")
             xs.append(x)
@@ -86,7 +105,12 @@ def load_rows(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
             groups.append(game_id)
     if len(xs) < 30:
         raise SystemExit(f"Only {len(xs)} rows; at least 30 are required")
-    return np.asarray(xs, np.float32), np.asarray(ys, np.float32), np.asarray(groups, dtype=str)
+    if len(teacher_modes) != 1:
+        raise SystemExit(f"Dataset mixes teacher modes; expected exactly one, found: {sorted(teacher_modes)}")
+    if len(teacher_sources) != 1:
+        raise SystemExit(f"Dataset mixes teacher checkpoints; expected exactly one, found: {sorted(teacher_sources)}")
+    metadata = {"teacher_mode": next(iter(teacher_modes)), "teacher_source": next(iter(teacher_sources))}
+    return np.asarray(xs, np.float32), np.asarray(ys, np.float32), np.asarray(groups, dtype=str), metadata
 
 
 def split_by_game(groups: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
@@ -213,7 +237,7 @@ def main() -> int:
         raise SystemExit("epochs, patience and batch-size must be positive")
     if args.device == "cuda" and not torch.cuda.is_available():
         raise SystemExit("CUDA was requested but is not available")
-    xs, ys, groups = load_rows(args.input)
+    xs, ys, groups, teacher_metadata = load_rows(args.input, args.allow_static_teacher)
     train_idx, val_idx, test_idx, split_manifest = split_by_game(groups, args.seed)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -230,6 +254,7 @@ def main() -> int:
         "validation_rows": len(val_idx),
         "test_rows": len(test_idx),
         "target": "NardeAI side-to-move equity in [-1, 1]",
+        "teacher": teacher_metadata,
         "features": "NardeAI-compatible raw 194",
         "split": split_manifest,
         "models": results,
