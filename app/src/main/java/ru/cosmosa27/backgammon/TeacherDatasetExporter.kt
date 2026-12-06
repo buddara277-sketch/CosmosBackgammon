@@ -93,8 +93,7 @@ internal object TeacherDatasetExporter {
                 sampleEveryTurns = sampleEveryTurns,
                 maxSamplesPerPhase = maxSamplesPerPhasePerGame,
                 whiteLevel = whiteLevel,
-                blackLevel = blackLevel,
-                captureFromTurn = 0
+                blackLevel = blackLevel
             )
 
             if (result == null) {
@@ -186,7 +185,8 @@ internal object TeacherDatasetExporter {
                 sampleEveryTurns = sampleEveryTurns,
                 maxSamplesPerPhase = maxSamplesPerPhasePerGame,
                 whiteLevel = whiteLevel,
-                blackLevel = blackLevel
+                blackLevel = blackLevel,
+                captureFromTurn = 0
             )
             if (result == null) {
                 unfinished++
