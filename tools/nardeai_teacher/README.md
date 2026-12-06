@@ -72,3 +72,46 @@ baselines.
 This bridge and the feature-export change are code-only. No checkpoint was
 downloaded, no model was loaded, and no build, test, training run, or tournament
 was started.
+
+
+## Train Cosmos 64 and 128 from the same labelled dataset
+
+After the external labeller has produced `cosmos_nardeai_teacher.csv`, train
+both networks independently with the same game-level split:
+
+```bash
+python tools/nardeai_teacher/train_models.py \
+  --input cosmos_nardeai_teacher.csv \
+  --output-dir ./build/nardeai-student-models \
+  --device cpu
+```
+
+This trains two separate MLPs:
+
+- 64: `194 -> 64 -> 64 -> tanh(1)`
+- 128: `194 -> 128 -> 128 -> tanh(1)`
+
+Both use the exact legacy-compatible `COSMOS_NARDE_MLP_V1` text snapshot layout
+so they can be loaded by `NeuralPositionEvaluator.deserialize()`. The old
+snapshots are not overwritten. The script creates:
+
+- `cosmos-narde-mlp-64.txt`
+- `cosmos-narde-mlp-128.txt`
+- `training_manifest.json`
+
+The manifest records the held-out game IDs and test metrics. Train, validation,
+and test partitions are made by whole `game_id` groups to prevent positions
+from the same game leaking across splits. The two networks share the same
+partition and dataset but never share weights or optimizer state.
+
+The student trainer learns NardeAI equity directly in [-1, 1], matching the
+V1 tanh output. It does not use the Cosmos V2 sigmoid/probability trainer.
+Do not mix its metrics with probability Brier scores.
+
+## Current limitation
+
+The labeller currently queries the raw MLP checkpoint as a static value
+function. The published gen3 rating uses deeper expectiminimax search around
+gen2; that stronger search teacher is not yet reproduced by this bridge. The
+first end-to-end pass therefore gives a reproducible **gen2 value-network
+distillation baseline**, not a claim of gen3-level teacher strength.
