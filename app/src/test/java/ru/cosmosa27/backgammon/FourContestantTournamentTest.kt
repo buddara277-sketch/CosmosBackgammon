@@ -16,7 +16,9 @@ class FourContestantTournamentTest {
         val directory = File("build/neural-training-128")
         val controlFile = File(directory, "control/cosmos-narde-mlp.txt")
         val model128File = File(directory, "cosmos-narde-mlp-v2.txt")
-        val aliceFile = File("models/alice/cosmos-narde-mlp-v2-logit.txt")
+        val aliceRelativePath = "models/alice/cosmos-narde-mlp-v2-logit.txt"
+        val aliceFile = listOf(File("../" + aliceRelativePath), File(aliceRelativePath))
+            .firstOrNull { it.isFile } ?: File("../" + aliceRelativePath)
         assertTrue("Frozen 64x64 control model is missing", controlFile.isFile)
         assertTrue("Trained 128x128 model is missing", model128File.isFile)
         assertTrue("Alice 64x64 ensemble model is missing", aliceFile.isFile)
