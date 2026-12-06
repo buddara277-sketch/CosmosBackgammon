@@ -195,13 +195,13 @@ internal object TeacherDatasetExporter {
             completed++
 
             val provenance = MegaTeacherGameLogExporter.GameProvenance(
-                gameId = "teacher-export-\${seed}-\${gameIndex}",
+                gameId = "teacher-export-${seed}-${gameIndex}",
                 source = "self_play",
                 sourceReference = sourceReference,
                 engineVersion = engineVersion,
                 sourceCommit = sourceCommit,
-                whitePlayerId = "Bot-level-\${whiteLevel}",
-                blackPlayerId = "Bot-level-\${blackLevel}",
+                whitePlayerId = "Bot-level-${whiteLevel}",
+                blackPlayerId = "Bot-level-${blackLevel}",
                 diceSeed = seed.toLong() + gameIndex.toLong() * 7919L,
                 result = if (result.winner == Side.WHITE) "WHITE_WIN" else "BLACK_WIN",
                 completed = true
