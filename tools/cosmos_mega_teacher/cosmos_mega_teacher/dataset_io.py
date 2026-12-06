@@ -162,13 +162,31 @@ def write_jsonl(entries: Iterable[DatasetEntry], stream: TextIO) -> int:
     return count
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
+    """Reject ambiguous JSON objects instead of silently keeping the last key."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_non_finite_constant(value: str):
+    raise ValueError(f"non-finite JSON number is not permitted: {value}")
+
+
 def iter_jsonl(stream: TextIO) -> Iterator[DatasetEntry]:
-    """Read and validate JSONL records, reporting the exact failing line."""
+    """Read and validate strict JSONL records, reporting the exact failing line."""
     for line_number, line in enumerate(stream, start=1):
         if not line.strip():
             raise ValueError(f"blank JSONL record at line {line_number}")
         try:
-            payload = json.loads(line)
+            payload = json.loads(
+                line,
+                object_pairs_hook=_reject_duplicate_keys,
+                parse_constant=_reject_non_finite_constant,
+            )
             yield _entry_from_dict(payload)
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
             raise ValueError(f"invalid dataset JSONL at line {line_number}: {error}") from error
