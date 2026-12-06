@@ -7,7 +7,7 @@ import kotlin.math.max
  * Inference adapter for Alice's 64-64 ensemble snapshot.
  *
  * Format: COSMOS_NARDE_MLP_V2 / 64 / SIGMOID_LOGIT.
- * The 194 inputs use the NardeAI-compatible feature encoding.
+ * The 194 inputs use the same legacy Cosmos feature encoding as NeuralValueNetworkV2.
  */
 internal class AliceEnsembleEvaluator private constructor(
     private val width: Int,
@@ -60,7 +60,7 @@ internal class AliceEnsembleEvaluator private constructor(
     }
 
     override fun value(position: Position, sideToMove: Side): Double {
-        val input = NeuralPositionEvaluator.encodeNardeAiCompatible(position, sideToMove)
+        val input = NeuralPositionEvaluator.encode(position, sideToMove)
         val first = FloatArray(width)
         for (i in 0 until width) {
             var sum = b1[i]
