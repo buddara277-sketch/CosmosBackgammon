@@ -20,7 +20,8 @@ internal object TeacherDatasetExporter {
         val rows: Int,
         val openingRows: Int,
         val middleRows: Int,
-        val endgameRows: Int
+        val endgameRows: Int,
+        val difficultyMix: Map<String, Int>
     )
 
     private data class CapturedPosition(
@@ -42,7 +43,8 @@ internal object TeacherDatasetExporter {
         maxTurnsPerGame: Int = 700,
         sampleEveryTurns: Int = 2,
         maxSamplesPerPhasePerGame: Int = 8,
-        teacherPlies: Int = 2
+        teacherPlies: Int = 2,
+        mixedDifficulty: Boolean = false
     ): Report {
         require(requestedPositions > 0)
         require(maxGames > 0 && maxTurnsPerGame > 0)
@@ -53,16 +55,34 @@ internal object TeacherDatasetExporter {
         val phaseCounts = mutableMapOf("opening" to 0, "middle" to 0, "endgame" to 0)
         var completedGames = 0
         var unfinishedGames = 0
+        val difficultyCounts = mutableMapOf<String, Int>()
 
         for (gameId in 0 until maxGames) {
             if (rows.size >= requestedPositions) break
+
+            val (whiteLevel, blackLevel) = if (mixedDifficulty) {
+                when (gameId % 6) {
+                    0 -> 5 to 5
+                    1 -> 5 to 4
+                    2 -> 4 to 5
+                    3 -> 5 to 3
+                    4 -> 3 to 5
+                    else -> 4 to 4
+                }
+            } else {
+                5 to 5
+            }
+            val difficultyKey = "$whiteLevel-vs-$blackLevel"
+            difficultyCounts[difficultyKey] = (difficultyCounts[difficultyKey] ?: 0) + 1
 
             val result = playGame(
                 gameId = gameId,
                 seed = seed,
                 maxTurns = maxTurnsPerGame,
                 sampleEveryTurns = sampleEveryTurns,
-                maxSamplesPerPhase = maxSamplesPerPhasePerGame
+                maxSamplesPerPhase = maxSamplesPerPhasePerGame,
+                whiteLevel = whiteLevel,
+                blackLevel = blackLevel
             )
 
             if (result == null) {
@@ -99,7 +119,8 @@ internal object TeacherDatasetExporter {
             rows = rows.size,
             openingRows = phaseCounts["opening"] ?: 0,
             middleRows = phaseCounts["middle"] ?: 0,
-            endgameRows = phaseCounts["endgame"] ?: 0
+            endgameRows = phaseCounts["endgame"] ?: 0,
+            difficultyMix = difficultyCounts.toSortedMap()
         )
     }
 
@@ -113,7 +134,9 @@ internal object TeacherDatasetExporter {
         seed: Int,
         maxTurns: Int,
         sampleEveryTurns: Int,
-        maxSamplesPerPhase: Int
+        maxSamplesPerPhase: Int,
+        whiteLevel: Int,
+        blackLevel: Int
     ): GameResult? {
         Bot.resetOpponentStyle()
         val random = Random(seed + gameId * 7919)
@@ -133,11 +156,6 @@ internal object TeacherDatasetExporter {
         var turns = 0
         val captured = mutableListOf<CapturedPosition>()
         val phaseCounts = mutableMapOf("opening" to 0, "middle" to 0, "endgame" to 0)
-
-        // Use the strongest existing Cosmos bot on both sides to avoid
-        // biasing the teacher dataset toward weak level-1 play.
-        val whiteLevel = 5
-        val blackLevel = 5
 
         while (turns < maxTurns &&
             position.off(Side.WHITE) < 15 &&
