@@ -10,9 +10,9 @@ import java.io.File
 class FiveContestantTournamentTest {
     @Test
     fun allFiveContestantsLoadAndEvaluate() {
-        val directory = File("build/neural-training-128")
-        val neural64File = File(directory, "control/cosmos-narde-mlp.txt")
-        val neural128File = File(directory, "cosmos-narde-mlp-v2.txt")
+        val directory = File("build/nardeai-student-models")
+        val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
+        val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
         val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
 
         assertTrue("Frozen Neural64 model is missing", neural64File.isFile)
@@ -20,8 +20,8 @@ class FiveContestantTournamentTest {
         assertTrue("Alice64 model is missing", aliceFile.isFile)
 
         val evaluators: List<Pair<String, PositionValueEvaluator>> = listOf(
-            "Neural64" to NeuralPositionEvaluator.deserialize(neural64File.readText()),
-            "Neural128" to NeuralValueNetworkV2.deserialize(neural128File.readText()),
+            "Nova64" to NeuralPositionEvaluator.deserialize(neural64File.readText()),
+            "Orion128" to NeuralPositionEvaluator.deserialize(neural128File.readText()),
             "Alice64" to AliceEnsembleEvaluator.deserialize(aliceFile.readText())
         )
         val initial = Position.initial()
@@ -47,9 +47,9 @@ class FiveContestantTournamentTest {
         val pairs = System.getProperty("cosmos.four.tournament.pairs")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.four.tournament.pairs to run the five-contestant tournament", pairs > 0)
 
-        val directory = File("build/neural-training-128")
-        val neural64File = File(directory, "control/cosmos-narde-mlp.txt")
-        val neural128File = File(directory, "cosmos-narde-mlp-v2.txt")
+        val directory = File("build/nardeai-student-models")
+        val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
+        val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
         val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
 
         assertTrue("Frozen Neural64 model is missing", neural64File.isFile)
