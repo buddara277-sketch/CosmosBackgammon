@@ -15,17 +15,6 @@ on:
         description: "Optional Actions run ID containing a previous cosmos-neural-model-128-v2 artifact"
         required: false
         type: string
-  push:
-    branches:
-      - experimental/nardeai-128-training
-    paths:
-      - "app/src/main/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2.kt"
-      - "app/src/main/java/ru/cosmosa27/backgammon/LongNardeSearchTeacher.kt"
-      - "app/src/main/java/ru/cosmosa27/backgammon/Neural128Training.kt"
-      - "app/src/test/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2Test.kt"
-      - "app/src/test/java/ru/cosmosa27/backgammon/Neural128TrainingTest.kt"
-      - "app/build.gradle.kts"
-      - ".github/workflows/neural-128-training.yml"
 
 jobs:
   train-and-validate:
