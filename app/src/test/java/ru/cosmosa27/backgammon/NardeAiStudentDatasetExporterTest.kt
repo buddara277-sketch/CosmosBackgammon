@@ -29,7 +29,6 @@ class NardeAiStudentDatasetExporterTest {
             maxGames = maxGames,
             maxTurnsPerGame = maxTurns,
             sampleEveryTurns = sampleEvery,
-            teacherPlies = 2,
             mixedDifficulty = true,
             includeTemporaryTeacherLabels = false
         )
@@ -51,7 +50,7 @@ class NardeAiStudentDatasetExporterTest {
             appendLine("seed=$seed")
             appendLine("positionSource=balanced Cosmos Bot 3-5 mix")
             appendLine("difficultyMix=" + report.difficultyMix)
-            appendLine("labels=temporary Cosmos search values; replace with NardeAI search teacher")
+            appendLine("labels=neutral 0.5 placeholder; replaced by pinned NardeAI gen2 expectiminimax")
             appendLine("splitKey=game_id")
             appendLine("csvBytes=" + csvFile.length())
         }
