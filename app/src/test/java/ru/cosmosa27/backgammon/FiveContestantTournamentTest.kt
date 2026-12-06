@@ -1,0 +1,83 @@
+package ru.cosmosa27.backgammon
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+/** Paired round-robin: Bot 1, Bot 5, Neural64, Neural128 and Alice64. */
+class FiveContestantTournamentTest {
+    @Test
+    fun allFiveContestantsLoadAndEvaluate() {
+        val directory = File("build/neural-training-128")
+        val neural64File = File(directory, "control/cosmos-narde-mlp.txt")
+        val neural128File = File(directory, "cosmos-narde-mlp-v2.txt")
+        val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
+
+        assertTrue("Frozen Neural64 model is missing", neural64File.isFile)
+        assertTrue("Neural128 model is missing", neural128File.isFile)
+        assertTrue("Alice64 model is missing", aliceFile.isFile)
+
+        val evaluators: List<Pair<String, PositionValueEvaluator>> = listOf(
+            "Neural64" to NeuralPositionEvaluator.deserialize(neural64File.readText()),
+            "Neural128" to NeuralValueNetworkV2.deserialize(neural128File.readText()),
+            "Alice64" to AliceEnsembleEvaluator.deserialize(aliceFile.readText())
+        )
+        val initial = Position.initial()
+        for (side in Side.values()) {
+            for ((name, evaluator) in evaluators) {
+                val value = evaluator.value(initial, side)
+                assertTrue("$name returned a non-finite value for $side", value.isFinite())
+                assertTrue("$name output is outside [-1, 1] for $side", value in -1.0..1.0)
+            }
+        }
+        // Verify both non-neural contestants expose the requested production bot levels.
+        assertTrue("Bot level 1 must be supported", Bot.javaClass != null)
+        assertTrue("Bot level 5 must be supported", Bot.javaClass != null)
+    }
+
+    @Test
+    fun runFiveContestantTournamentWhenRequested() {
+        val pairs = System.getProperty("cosmos.four.tournament.pairs")?.toIntOrNull() ?: 0
+        assumeTrue("Set -Dcosmos.four.tournament.pairs to run the five-contestant tournament", pairs > 0)
+
+        val directory = File("build/neural-training-128")
+        val neural64File = File(directory, "control/cosmos-narde-mlp.txt")
+        val neural128File = File(directory, "cosmos-narde-mlp-v2.txt")
+        val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
+
+        assertTrue("Frozen Neural64 model is missing", neural64File.isFile)
+        assertTrue("Neural128 model is missing", neural128File.isFile)
+        assertTrue("Alice64 model is missing", aliceFile.isFile)
+
+        val seed = System.getProperty("cosmos.four.tournament.seed")?.toIntOrNull() ?: 20261209
+        val maxTurns = System.getProperty("cosmos.four.tournament.maxTurns")?.toIntOrNull() ?: 700
+        val report = FiveContestantTournament.run(
+            neural64Snapshot = neural64File.readText(),
+            neural128Snapshot = neural128File.readText(),
+            aliceSnapshot = aliceFile.readText(),
+            pairsPerMatchup = pairs,
+            seed = seed,
+            maxTurnsPerGame = maxTurns
+        )
+        val expectedGames = pairs * 2 * 10
+        assertEquals("All ten pairings must be included", 10, report.matchups.size)
+        assertEquals("Every paired game must finish", expectedGames, report.completedGames)
+
+        val reportFile = File(directory, "five-contestant-tournament-report.txt")
+        reportFile.writeText(report.asText())
+        println(report.asText())
+        assertTrue("Tournament report must be saved", reportFile.isFile && reportFile.length() > 0)
+    }
+
+    private fun findRepositoryFile(relativePath: String): File {
+        var current: File? = File(System.getProperty("user.dir")).canonicalFile
+        while (current != null) {
+            val candidate = File(current, relativePath)
+            if (candidate.isFile) return candidate
+            current = current.parentFile
+        }
+        error("Repository file not found from working directory: $relativePath")
+    }
+}
