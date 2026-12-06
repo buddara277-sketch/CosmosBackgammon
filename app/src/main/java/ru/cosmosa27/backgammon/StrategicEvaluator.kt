@@ -52,6 +52,8 @@ internal object StrategicEvaluator {
                 longestPrime = maxOf(longestPrime, currentPrime)
                 if (progress in 6..11) anchorPoints++
                 if (progress >= 18) homePoints++
+            }
+            if (count > 0) {
                 if (progress >= 18) {
                     homeCheckers += count
                     furthestHome = maxOf(furthestHome, progress)
