@@ -323,11 +323,8 @@ object Bot {
     }
 
     /** Позиционная оценка с точки зрения side; терминальная победа важнее любой эвристики. */
-    private fun evaluate(position: Position, side: Side): Double {
-        if (position.off(side) >= 15) return 1000000.0
-        if (position.off(side.opponent()) >= 15) return -1000000.0
-        return sideScore(position, side) - sideScore(position, side.opponent())
-    }
+    private fun evaluate(position: Position, side: Side): Double =
+        StrategicEvaluator.raw(position, side)
 
     /**
      * Оценка учитывает не только продвижение, но и стратегическую структуру:
