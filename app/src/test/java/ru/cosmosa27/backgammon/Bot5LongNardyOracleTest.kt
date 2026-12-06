@@ -69,11 +69,11 @@ class Bot5LongNardyOracleTest {
                     }
                 }
             }
-        } finally {
             writer.close()
+            assertEquals("Oracle process must exit cleanly", 0, process.waitFor())
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
             reader.close()
-            process.destroy()
         }
-        assertEquals("Oracle process must exit cleanly", 0, process.waitFor())
     }
 }
