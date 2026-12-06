@@ -68,6 +68,8 @@ class AnalysisRequest:
     dice: Tuple[int, ...]
     candidates: Tuple[LegalCandidate, ...]
     seed: int = 0
+    head_moves: int = 0
+    allow_two_from_head: bool = False
 
     def __post_init__(self) -> None:
         if not self.position_id or not self.game_id:
@@ -78,6 +80,10 @@ class AnalysisRequest:
             raise ValueError("dice must contain two values or four values for doubles")
         if len(self.dice) == 4 and len(set(self.dice)) != 1:
             raise ValueError("four dice values must represent a double")
+        if not 0 <= self.head_moves <= 2:
+            raise ValueError("head_moves must be in [0, 2]")
+        if not isinstance(self.allow_two_from_head, bool):
+            raise TypeError("allow_two_from_head must be bool")
         if not self.candidates:
             raise ValueError("at least one legal full-turn candidate is required")
         ids = [candidate.candidate_id for candidate in self.candidates]
