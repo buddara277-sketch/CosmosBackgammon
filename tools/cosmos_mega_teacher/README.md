@@ -189,7 +189,7 @@ Example:
     plan = create_training_plan(bundle, config)
     print(plan.plan_id, plan.to_json())
 
-This is a planning-only boundary. It has no model implementation, tensor dependency, optimizer, training loop, checkpoint writer, subprocess, or automatic scheduler. Creating a plan does not train, evaluate, save weights, or launch any job. Validation/test counts are recorded for a future separately approved evaluation stage; this planner does not inspect those examples during optimization.
+This planner remains a dry-run contract: creating a plan does not train, evaluate, save weights, or launch a job. The neural model and explicit execution engine are documented in the following section. Validation/test counts are recorded for provenance; the optimizer is restricted to the train split.
 
 
 ## State-action Feature Encoding: versioned, fixed-width input
@@ -206,3 +206,18 @@ The pairwise-preference artifact must retain the complete source position, not j
 Board points are rotated into the side-to-move's route coordinates using the exact convention from \`Game.kt\`: White's head is point 0, Black's is point 12, and both sides advance in increasing progress order. The encoder does not implement movement, bearing-off legality, maximal-dice rules or candidate generation. Candidate legality remains the responsibility of the Kotlin \`Rules.kt\` engine and the existing validated dataset pipeline.
 
 \`encode_training_bundle(bundle)\` returns deterministic preferred/other feature-vector pairs with the original split, position/game IDs and teacher score margin. It performs no tensor allocation, model inference, training, file writing or device selection. No training artifact or model weights are produced by this stage.
+
+
+## Neural Training Engine: offline pairwise MLP
+
+The research implementation now includes a shared state-action scorer and an explicit pairwise training engine:
+
+- `model.py` builds one MLP that maps each 282-value state-action vector to a scalar score. Both candidates in a preference pair use the same network and weights.
+- `objective.py` defines the pairwise logistic objective, `softplus(score_other - score_preferred)`. A higher score for the teacher-preferred candidate reduces the loss.
+- `training_engine.py` provides pure preflight validation, the explicit `train_model(bundle, plan, output_root)` entry point, and a SHA-256-verifying `load_checkpoint(...)` loader that uses PyTorch's weights-only mode.
+- The optimizer uses AdamW and the seed, hidden-layer widths, batch size, epoch count, device, learning rate and weight decay recorded in the immutable training plan.
+- Only train examples enter optimizer batches. Validation examples are used to track loss and select the best checkpoint. Test examples are not encoded into tensors, scored, or used by the training engine.
+- Each completed run writes a new directory named by the plan SHA-256. Existing run directories are never overwritten. The checkpoint has a SHA-256 digest; metadata records the exact data, teacher, search, feature-schema and hyperparameter provenance.
+- PyTorch is optional for dataset preparation and validation. Install the `training` extra only in an environment intended to execute neural training: `pip install -e ".[training]"`.
+
+**Execution boundary:** the engine is implemented but has not been invoked. No real dataset has been trained, no weights have been created, and no model has been evaluated on the test split or promoted. The CI checks compile the bridge and validate Python contracts; they do not call `train_model`. Production bots and model snapshots remain untouched.

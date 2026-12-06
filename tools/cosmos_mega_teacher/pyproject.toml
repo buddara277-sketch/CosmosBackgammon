@@ -5,5 +5,8 @@ description = "Experimental strategy research lab for Cosmos Long Narde"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+training = ["torch>=2.2"]
+
 [tool.ruff]
 line-length = 100

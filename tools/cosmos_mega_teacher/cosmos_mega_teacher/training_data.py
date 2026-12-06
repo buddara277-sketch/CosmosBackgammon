@@ -35,7 +35,7 @@ class PairwisePreference:
     dice: tuple[int, ...]
     head_moves: int
     allow_two_from_head: bool
-    preferred_candidate_id
+    preferred_candidate_id: str
     preferred_moves: tuple[tuple[int, int, int], ...]
     other_candidate_id: str
     other_moves: tuple[tuple[int, int, int], ...]
