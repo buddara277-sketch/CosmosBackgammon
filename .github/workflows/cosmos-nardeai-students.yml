@@ -1,0 +1,214 @@
+name: Cosmos NardeAI 64 and 128 student training
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experimental/nardeai-128-training
+    paths:
+      - tools/nardeai_teacher/launch-cosmos-students.txt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cosmos-nardeai-students-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  train-students:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout CosmosBackgammon
+        uses: actions/checkout@v4
+        with:
+          ref: experimental/nardeai-128-training
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Checkout pinned NardeAI teacher
+        uses: actions/checkout@v4
+        with:
+          repository: ruslan-shikh/NardeAI
+          ref: ae846a3df76e985c9e0341583407afbd3386c54a
+          path: NardeAI
+          persist-credentials: false
+
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./NardeAI
+
+      - name: Verify student trainer transforms
+        run: python -m unittest tools/nardeai_teacher/test_train_models.py
+
+      - name: Export a separate balanced Cosmos dataset
+        run: >
+          gradle testDebugUnitTest
+          "-Dcosmos.nardeai.student.dataset.positions=1200"
+          "-Dcosmos.nardeai.student.dataset.seed=20261209"
+          "-Dcosmos.nardeai.student.dataset.maxGames=2000"
+          "-Dcosmos.nardeai.student.dataset.maxTurns=700"
+          "-Dcosmos.nardeai.student.dataset.sampleEvery=2"
+
+      - name: Check exported dataset coverage
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          p = Path("app/build/nardeai-student-dataset/nardeai-student-positions.csv")
+          with p.open(newline="", encoding="utf-8") as f:
+              rows = list(csv.DictReader(f))
+          games = {r["game_id"] for r in rows}
+          phases = {r["phase"] for r in rows}
+          if len(rows) < 600:
+              raise SystemExit(f"Too few exported positions: {len(rows)}")
+          if len(games) < 25:
+              raise SystemExit(f"Too few distinct games for safe splits: {len(games)}")
+          if not {"opening", "middle", "endgame"}.issubset(phases):
+              raise SystemExit(f"Missing game phases: {sorted(phases)}")
+          print(f"Export validated: {len(rows)} positions, {len(games)} games, phases={sorted(phases)}")
+          PY
+
+      - name: Run 2-ply NardeAI teacher pilot
+        run: |
+          python tools/nardeai_teacher/label_dataset_search.py
+          --nardeai-root NardeAI
+          --checkpoint NardeAI/checkpoints/gen/gen2.pt
+          --input app/build/nardeai-student-dataset/nardeai-student-positions.csv
+          --output app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv
+          --top-k 6
+          --max-rows 20
+
+      - name: Validate pilot labels
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          p = Path("app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv")
+          with p.open(newline="", encoding="utf-8") as f:
+              rows = list(csv.DictReader(f))
+          if len(rows) != 20:
+              raise SystemExit(f"Expected 20 pilot labels, got {len(rows)}")
+          for i, row in enumerate(rows, 1):
+              value = float(row["teacher_equity"])
+              if not -1.00001 <= value <= 1.00001:
+                  raise SystemExit(f"Invalid equity on pilot row {i}: {value}")
+              if row["teacher_encoding"] != "nardeai_raw_194_v1":
+                  raise SystemExit(f"Unexpected encoding on pilot row {i}")
+              if row["teacher_search"] != "expecti_depth1_top6_all21_rolls":
+                  raise SystemExit(f"Unexpected search mode on pilot row {i}")
+          print("Pilot labels validated: 20/20, gen2 expecti depth=1, top-k=6, all 21 rolls.")
+          PY
+
+      - name: Label full dataset with NardeAI gen2 2-ply search
+        run: |
+          python tools/nardeai_teacher/label_dataset_search.py
+          --nardeai-root NardeAI
+          --checkpoint NardeAI/checkpoints/gen/gen2.pt
+          --input app/build/nardeai-student-dataset/nardeai-student-positions.csv
+          --output app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv
+          --top-k 6
+          --batch-rows 10
+
+      - name: Train independent Cosmos 64 and Cosmos 128 models
+        run: |
+          python tools/nardeai_teacher/train_models.py
+          --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv
+          --output-dir app/build/nardeai-student-models
+          --seed 20261208
+          --epochs 120
+          --patience 14
+          --batch-size 512
+          --device cpu
+
+      - name: Validate exported model snapshots
+        run: |
+          python - <<'PY'
+          import math
+          from pathlib import Path
+          root = Path("app/build/nardeai-student-models")
+          for width in (64, 128):
+              p = root / f"cosmos-narde-mlp-{width}.txt"
+              lines = p.read_text(encoding="utf-8").strip().splitlines()
+              if lines[0] != "COSMOS_NARDE_MLP_NARDEAI_V1" or int(lines[1]) != width:
+                  raise SystemExit(f"Invalid snapshot header: {p}")
+              expected = 2 * width + 6
+              if len(lines) != expected:
+                  raise SystemExit(f"{p}: expected {expected} lines, got {len(lines)}")
+              vectors = [line.split(",") for line in lines[2:-1]]
+              if any(not all(math.isfinite(float(x)) for x in row) for row in vectors):
+                  raise SystemExit(f"Non-finite parameter in {p}")
+              if any(len(vectors[i]) != 194 for i in range(width)):
+                  raise SystemExit(f"Invalid first-layer shape in {p}")
+              print(f"Validated {p.name}: {width} hidden units, {len(lines)} lines.")
+          if not (root / "training_manifest.json").is_file():
+              raise SystemExit("Training manifest is missing")
+          PY
+
+      - name: Create concise training report
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = Path("app/build/nardeai-student-models/training_manifest.json")
+          report = Path("app/build/nardeai-student-models/training_report.txt")
+          if manifest.exists():
+              data = json.loads(manifest.read_text(encoding="utf-8"))
+              lines = [
+                  "COSMOS NARDEAI STUDENT TRAINING",
+                  f"Rows: {data.get('rows')}",
+                  f"Games: {data.get('games')}",
+                  f"Teacher: {data.get('teacher')}",
+                  f"Target: {data.get('target')}",
+                  ""
+              ]
+              for model in data.get("models", []):
+                  lines += [
+                      f"Cosmos {model['hidden']}",
+                      f"Architecture: {model['architecture']}",
+                      f"Best epoch: {model['best_epoch']}",
+                      f"Validation MAE: {model['validation_mae']:.6f}",
+                      f"Test MAE: {model['held_out_test_mae']:.6f}",
+                      f"Test MSE: {model['held_out_test_mse']:.6f}",
+                      f"Constant-mean baseline MSE: {model['test_constant_mean_baseline_mse']:.6f}",
+                      f"Beats baseline: {model['test_beats_constant_mean_baseline']}",
+                      f"Mirror symmetry MAE: {model['held_out_test_mirror_symmetry_mae']:.6f}",
+                      f"Weights: {model['snapshot']}",
+                      ""
+                  ]
+              report.write_text("\n".join(lines), encoding="utf-8")
+          PY
+
+      - name: Upload Cosmos 64 and 128 weights and metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-nardeai-students-64-128
+          path: |
+            app/build/nardeai-student-models/cosmos-narde-mlp-64.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
+            app/build/nardeai-student-models/training_manifest.json
+            app/build/nardeai-student-models/training_report.txt
+            app/build/nardeai-student-dataset/nardeai-student-dataset-report.txt
+          if-no-files-found: warn
+          retention-days: 90
