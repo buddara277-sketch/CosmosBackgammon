@@ -134,7 +134,7 @@ def mirror_features(xs: np.ndarray) -> np.ndarray:
     tail = np.empty((len(xs), 2), dtype=xs.dtype)
     tail[:, 0] = xs[:, 193]
     tail[:, 1] = xs[:, 192]
-    return np.concatenate((mirrored.reshape(-1, INPUTS), tail), axis=1)
+    return np.concatenate((mirrored.reshape(-1, 192), tail), axis=1)
 
 
 def split_by_game(groups: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
