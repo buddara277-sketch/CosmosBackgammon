@@ -12,7 +12,6 @@ from typing import Iterable, Tuple
 
 from .contracts import AnalysisRequest
 
-
 GAME_SOURCES = frozenset({"tournament", "self_play", "human", "generated_test"})
 GAME_RESULTS = frozenset({"WHITE_WIN", "BLACK_WIN", "DRAW"})
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -63,11 +62,11 @@ class GameMetadata:
 
 @dataclass(frozen=True, slots=True)
 class TeacherLabel:
-    """One teacher's scores for a subset of legal candidates.
+    """One teacher's outcome for a position.
 
-    Missing candidate scores mean abstention, never a zero score.
-    Scores use the Strategy Council's side-to-move perspective and [-1, 1]
-    contract. Different teachers' scores must not be averaged without calibration.
+    A scored label contains candidate scores. Abstentions and errors are stored
+    explicitly with no scores; neither is represented by a zero score.
+    Different teachers' score scales must not be averaged without calibration.
     """
 
     teacher_name: str
@@ -75,12 +74,16 @@ class TeacherLabel:
     scores: Tuple[Tuple[str, float], ...]
     search_config: str
     diagnostics: Tuple[Tuple[str, str], ...] = ()
+    status: str = "scored"  # scored | abstained | error
+    error_type: str | None = None
 
     def __post_init__(self) -> None:
         if not self.teacher_name.strip() or not self.teacher_version.strip():
             raise ValueError("teacher identity is required")
         if not self.search_config.strip():
             raise ValueError("search_config is required for label provenance")
+        if self.status not in {"scored", "abstained", "error"}:
+            raise ValueError("teacher label status must be scored, abstained, or error")
         candidate_ids = [candidate_id for candidate_id, _ in self.scores]
         if any(not candidate_id for candidate_id in candidate_ids):
             raise ValueError("teacher score candidate IDs cannot be empty")
@@ -91,6 +94,14 @@ class TeacherLabel:
                 raise ValueError("teacher scores must be finite numbers")
             if not -1.0 <= float(score) <= 1.0:
                 raise ValueError("teacher scores must be in [-1, 1]")
+        if self.status == "scored" and not self.scores:
+            raise ValueError("scored teacher labels must contain at least one candidate score")
+        if self.status != "scored" and self.scores:
+            raise ValueError("abstained/error teacher labels cannot contain candidate scores")
+        if self.status == "error" and not self.error_type:
+            raise ValueError("error teacher labels must include error_type")
+        if self.status != "error" and self.error_type is not None:
+            raise ValueError("only error teacher labels may include error_type")
 
 
 @dataclass(frozen=True, slots=True)

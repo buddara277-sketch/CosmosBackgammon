@@ -1,45 +1,45 @@
 # Cosmos Mega Teacher — experimental foundation
 
-This isolated research lab does not replace the Android game engine, `Rules.kt`, Bot5, or any shipped model.
+This isolated research lab does not replace the Android game engine, \`Rules.kt\`, Bot5, or any shipped model.
 
 ## Rules boundary
 
-The standalone JVM bridge compiles the original Kotlin source files `Game.kt`, `Rules.kt`, and `ExpertSearch.kt` directly. No copies or Python reimplementations of game rules are introduced. `Rules.kt` remains the sole authority for legal full-turn sequences, maximal-dice use, opening exceptions, and applying moves.
+The standalone JVM bridge compiles the original Kotlin source files \`Game.kt\`, \`Rules.kt\`, and \`ExpertSearch.kt\` directly. No copies or Python reimplementations of game rules are introduced. \`Rules.kt\` remains the sole authority for legal full-turn sequences, maximal-dice use, opening exceptions, and applying moves.
 
 ## ExpertSearch adapter
 
-The first live strategy is `ExpertSearchStrategy`:
+The first live strategy is \`ExpertSearchStrategy\`:
 - Python sends an immutable position and complete candidate paths.
-- The Kotlin bridge independently regenerates legal paths through `Rules.legalMovePaths` and rejects any supplied path that is not a legal full-turn sequence.
+- The Kotlin bridge independently regenerates legal paths through \`Rules.legalMovePaths\` and rejects any supplied path that is not a legal full-turn sequence.
 - The original ExpertSearch evaluator/search scores up to 18 distinct root positions within its 120 ms search budget.
 - Python maps bridge candidate IDs into the Strategy Council contract.
 - Candidates outside the ExpertSearch root shortlist are abstentions, not zero-valued scores.
 
-The research API is separate from the game's existing `chooseMove()` call and does not change Bot5 runtime behavior. Internal raw equity is normalized with `tanh(score / 500)` for the Council's [-1, 1] contract.
+The research API is separate from the game's existing \`chooseMove()\` call and does not change Bot5 runtime behavior. Internal raw equity is normalized with \`tanh(score / 500)\` for the Council's [-1, 1] contract.
 
 ## Build and run
 
 From the repository root, with JDK 17 and the Gradle wrapper:
 
-```bash
+\`\`\`bash
 ./gradlew -q :megaTeacherBridge:run
-```
+\`\`\`
 
-The bridge reads one tab-separated request from stdin and writes one tab-separated response to stdout. The Python adapter invokes it through Gradle; Windows uses `gradlew.bat`.
+The bridge reads one tab-separated request from stdin and writes one tab-separated response to stdout. The Python adapter invokes it through Gradle; Windows uses \`gradlew.bat\`.
 
 No Android APK task is involved. The JVM module compiles only the three shared engine files plus its bridge entry point.
 
 ## Python interface
 
-Create an `AnalysisRequest` with full-turn candidates and call:
+Create an \`AnalysisRequest\` with full-turn candidates and call:
 
-```python
+\`\`\`python
 from cosmos_mega_teacher.strategies.expert_search import ExpertSearchStrategy
 
 result = ExpertSearchStrategy().analyze(request)
-```
+\`\`\`
 
-Set `COSMOS_MEGA_TEACHER_GRADLE_COMMAND` to override the Gradle executable path.
+Set \`COSMOS_MEGA_TEACHER_GRADLE_COMMAND\` to override the Gradle executable path.
 
 ## Integrity constraints
 
@@ -53,27 +53,26 @@ No APK build, model training, or tournament is part of this milestone.
 
 ## Read-only archived game-log adapter
 
-`cosmos_mega_teacher.game_log.read_game_log(path)` reads UTF-8 JSONL archives using the versioned interchange schema from `dataset_io.py`. It never writes to the source file.
+\`cosmos_mega_teacher.game_log.read_game_log(path)\` reads UTF-8 JSONL archives using the versioned interchange schema from \`dataset_io.py\`. It never writes to the source file.
 
 The adapter requires complete game metadata, a full position snapshot, dice, and recorded complete legal candidate paths. It rejects incomplete games, conflicting metadata for the same game, duplicate position IDs, non-increasing ply indexes, malformed records, duplicate JSON object keys, non-finite numeric constants, and unsupported schema versions. The JSONL parser is strict: ambiguous duplicate keys are not silently resolved by keeping the last value. The import report includes the SHA-256 hash of the exact source bytes and counts by game. Dataset split validation is game-level, so positions from one game cannot leak across train/validation/test partitions.
 
-Important: the legacy `TeacherDatasetExporter.kt` CSV currently stores neural features, labels, phase, game ID, turn, and side, but not raw board snapshots, dice, or legal candidate paths. That CSV is therefore not a valid input to this adapter. No reconstruction or guessed moves are attempted. A future exporter change must explicitly emit the complete JSONL interchange contract before those games can be imported.
+Important: the legacy \`TeacherDatasetExporter.kt\` CSV currently stores neural features, labels, phase, game ID, turn, and side, but not raw board snapshots, dice, or legal candidate paths. That CSV is therefore not a valid input to this adapter. No reconstruction or guessed moves are attempted. A future exporter change must explicitly emit the complete JSONL interchange contract before those games can be imported.
 
 Example:
 
-```python
+\`\`\`python
 from cosmos_mega_teacher.game_log import read_game_log
 
 entries, report = read_game_log("archive/game-log.jsonl")
 print(report.games, report.entries, report.source_sha256)
-```
+\`\`\`
 
 This import is read-only. It does not generate positions, invoke teachers, train models, or start tournaments.
 
-
 ## Full-fidelity game export
 
-TeacherDatasetExporter.generateJsonl(...) is an explicit research-only entry point in the Android source tree. It reuses the existing production Rules and bot game simulation, captures the position before each sampled turn (including the opening), the dice, side to move, and opening/head-move exception state, then delegates candidate generation and deterministic JSON encoding to MegaTeacherGameLogExporter.
+\`TeacherDatasetExporter.generateJsonl(...)\` is an explicit research-only entry point in the Android source tree. It reuses the existing production Rules and bot game simulation, captures the position before each sampled turn (including the opening), the dice, side to move, and opening/head-move exception state, then delegates candidate generation and deterministic JSON encoding to MegaTeacherGameLogExporter.
 
 The JSONL export includes completed-game provenance (source reference, engine version, source commit, players, dice seed, winner), complete 24-point board snapshots, borne-off counts, dice, and every legal complete-turn candidate regenerated by Rules.legalMovePaths. Borne-off destinations are encoded as point 24 in the interchange format (the Python contract's representation). Positions where no legal candidate exists are omitted because the analysis request contract requires at least one candidate.
 
@@ -85,56 +84,51 @@ The isolated bridge validation also compiles TeacherDatasetExporter against comp
 
 ## Dataset registration and version control
 
-Registration is a separate, explicit filesystem operation. It does not run during
-application startup or CI and does not discover or import data automatically.
+Registration is a separate, explicit filesystem operation. It does not run during application startup or CI and does not discover or import data automatically.
 
 Example:
 
-    from cosmos_mega_teacher.registry import register_dataset, verify_registered_dataset
+\`\`\`python
+from cosmos_mega_teacher.registry import register_dataset, verify_registered_dataset
 
-    registration = register_dataset(
-        "archive/approved-game-log.jsonl",
-        "research/datasets",
-        dataset_name="selfplay-baseline",
-        dataset_version="v1",
-    )
-    manifest = verify_registered_dataset(registration.directory)
-    print(manifest.source_sha256, manifest.games, manifest.entries)
+registration = register_dataset(
+    "archive/approved-game-log.jsonl",
+    "research/datasets",
+    dataset_name="selfplay-baseline",
+    dataset_version="v1",
+)
+manifest = verify_registered_dataset(registration.directory)
+print(manifest.source_sha256, manifest.games, manifest.entries)
+\`\`\`
 
-Before registration, the archive is fully parsed and checked for completed games,
-consistent per-game provenance, unique position IDs and strictly increasing ply
-indexes. Registration copies the exact source bytes and writes a canonical manifest
-with schema version, dataset identity, SHA-256 digest, record count, game count and
-per-game position counts. The manifest is written last as the registration marker.
+Before registration, the archive is fully parsed and checked for completed games, consistent per-game provenance, unique position IDs and strictly increasing ply indexes. Registration copies the exact source bytes and writes a canonical manifest with schema version, dataset identity, SHA-256 digest, record count, game count and per-game position counts. The manifest is written last as the registration marker.
 
-A dataset name/version pair is reserved using exclusive directory creation.
-Existing versions are never overwritten; changed data requires a new version.
-The catalogue reader verifies every registered version and fails closed if any
-entry is damaged.
+A dataset name/version pair is reserved using exclusive directory creation. Existing versions are never overwritten; changed data requires a new version. The catalogue reader verifies every registered version and fails closed if any entry is damaged.
 
-The registry is append-only by API policy, not a cryptographic or OS-level
-immutability guarantee. Filesystem administrators can still alter files; the
-verifier detects content changes when the registered archive is checked.
+The registry is append-only by API policy, not a cryptographic or OS-level immutability guarantee. Filesystem administrators can still alter files; the verifier detects content changes when the registered archive is checked.
 
 No dataset was registered and no source game archive was generated during this work.
 
-
 ## Teacher Council: independent opinions and disagreement
 
-`StrategyCouncil` evaluates each configured strategy against the same immutable
-`AnalysisRequest`. It validates strategy identity and candidate IDs, preserves
-per-strategy rankings, scores and diagnostics, and represents outcomes explicitly:
-`scored`, `abstained`, or `error`. An abstention is never converted to a
-zero score. A failing strategy is recorded without discarding healthy strategies'
-opinions.
+\`StrategyCouncil\` evaluates each configured strategy against the same immutable \`AnalysisRequest\`. It validates strategy identity and candidate IDs, preserves per-strategy rankings, scores and diagnostics, and represents outcomes explicitly: \`scored\`, \`abstained\`, or \`error\`. An abstention is never converted to a zero score. A failing strategy is recorded without discarding healthy strategies' opinions.
 
-The report also contains top-choice vote counts, number of participating,
-abstaining and failed strategies, a transparent plurality agreement ratio, and a
-consensus candidate only when there is a unique plurality leader. A tied plurality
-has no consensus. This summary is a vote over top-ranked candidates, not an
-average of raw scores. It is not a calibrated probability or equity estimate.
+The report also contains top-choice vote counts, number of participating, abstaining and failed strategies, a transparent plurality agreement ratio, and a consensus candidate only when there is a unique plurality leader. A tied plurality has no consensus. This summary is a vote over top-ranked candidates, not an average of raw scores. It is not a calibrated probability or equity estimate.
 
-Strategies with incomparable score scales remain independent. Calibration,
-teacher weighting, automatic label acceptance and training-data promotion are
-deliberately out of scope until there is a held-out calibration dataset and
-evaluation protocol. No production bot or model is changed by the Council.
+Strategies with incomparable score scales remain independent. Calibration, teacher weighting, automatic label acceptance and training-data promotion are deliberately out of scope until there is a held-out calibration dataset and evaluation protocol. No production bot or model is changed by the Council.
+
+## Teacher Labeling Pipeline: explicit batch, audit trail and review gates
+
+\`label_pipeline.py\` adds an explicit offline labeling operation for an already validated sequence of \`DatasetEntry\` records. The caller supplies the dataset identity, a search-configuration string and the exact teacher strategy objects to invoke. No strategy is started by import, application startup, CI or dataset registration.
+
+Each batch records:
+- exact SHA-256 fingerprint of canonical source JSONL, dataset name and version;
+- teacher name/version identities and search configuration;
+- one outcome per position and teacher, with candidate scores, diagnostics and an explicit \`scored\`, \`abstained\` or \`error\` status;
+- deterministic ordering and a strict JSONL representation with duplicate-key and schema checks.
+
+\`merge_label_batch\` is a pure operation. It requires the exact source fingerprint, complete position/teacher coverage, known position and candidate IDs, and no existing label for the same teacher/version. It rejects partial, foreign, stale or repeated batches rather than silently overwriting labels. Error and abstention outcomes remain explicit; neither becomes a zero score. The source entries and archive are never modified in place.
+
+\`assess_label_quality\` reports scored, abstained and error counts, coverage and configurable review thresholds. Passing these thresholds only means the batch is ready for human review; it does not approve labels, calibrate incomparable teacher scores, promote a dataset or start training.
+
+No teacher batch was run, no dataset was labeled or merged, and no model training, tournament, game generation, APK build or production deployment was started.

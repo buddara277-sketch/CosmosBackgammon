@@ -81,6 +81,8 @@ def _entry_to_dict(entry: DatasetEntry) -> dict:
                     "scores": [[candidate_id, score] for candidate_id, score in label.scores],
                     "search_config": label.search_config,
                     "diagnostics": [[key, value] for key, value in label.diagnostics],
+                    "status": label.status,
+                    "error_type": label.error_type,
                 }
                 for label in entry.position.teacher_labels
             ],
@@ -127,6 +129,8 @@ def _entry_from_dict(data: dict) -> DatasetEntry:
             scores=tuple((pair[0], pair[1]) for pair in item["scores"]),
             search_config=item["search_config"],
             diagnostics=tuple((pair[0], pair[1]) for pair in item["diagnostics"]),
+            status=item.get("status", "scored"),
+            error_type=item.get("error_type"),
         )
         for item in position_data["teacher_labels"]
     )
