@@ -1,0 +1,69 @@
+name: Export Alice teacher dataset
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alice-teacher-dataset-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      positions:
+        description: "Number of labelled positions to export"
+        required: true
+        default: "1200"
+        type: string
+      seed:
+        description: "Deterministic dice seed"
+        required: true
+        default: "20261208"
+        type: string
+      teacher_plies:
+        description: "Teacher search depth (2 recommended)"
+        required: true
+        default: "2"
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "3"
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experimental/nardeai-128-training
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Generate CSV from production game rules
+        run: >
+          gradle testDebugUnitTest
+          -Dcosmos.alice.dataset.positions=${{ inputs.positions }}
+          -Dcosmos.alice.dataset.seed=${{ inputs.seed }}
+          -Dcosmos.alice.dataset.teacherPlies=${{ inputs.teacher_plies }}
+          -Dcosmos.alice.dataset.maxGames=1000
+          -Dcosmos.alice.dataset.maxTurns=700
+          -Dcosmos.alice.dataset.sampleEvery=2
+
+      - name: Upload Alice dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: alice-teacher-dataset
+          path: |
+            app/build/alice-teacher-dataset/alice-teacher-dataset.csv
+            app/build/alice-teacher-dataset/alice-teacher-dataset-report.txt
+          if-no-files-found: error
+          retention-days: 30
