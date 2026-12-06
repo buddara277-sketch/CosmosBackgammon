@@ -1,0 +1,9 @@
+[project]
+name = "cosmos-mega-teacher"
+version = "0.1.0"
+description = "Experimental strategy research lab for Cosmos Long Narde"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.ruff]
+line-length = 100
