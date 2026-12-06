@@ -90,13 +90,13 @@ jobs:
 
       - name: Run 2-ply NardeAI teacher pilot
         run: |
-          python tools/nardeai_teacher/label_dataset_search.py
-          --nardeai-root NardeAI
-          --checkpoint NardeAI/checkpoints/gen/gen2.pt
-          --input app/build/nardeai-student-dataset/nardeai-student-positions.csv
-          --output app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv
-          --top-k 6
-          --max-rows 20
+          python tools/nardeai_teacher/label_dataset_search.py \
+            --nardeai-root NardeAI \
+            --checkpoint NardeAI/checkpoints/gen/gen2.pt \
+            --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
+            --output app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv \
+            --top-k 6 \
+            --max-rows 20
 
       - name: Validate pilot labels
         run: |
@@ -121,24 +121,24 @@ jobs:
 
       - name: Label full dataset with NardeAI gen2 2-ply search
         run: |
-          python tools/nardeai_teacher/label_dataset_search.py
-          --nardeai-root NardeAI
-          --checkpoint NardeAI/checkpoints/gen/gen2.pt
-          --input app/build/nardeai-student-dataset/nardeai-student-positions.csv
-          --output app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv
-          --top-k 6
-          --batch-rows 10
+          python tools/nardeai_teacher/label_dataset_search.py \
+            --nardeai-root NardeAI \
+            --checkpoint NardeAI/checkpoints/gen/gen2.pt \
+            --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
+            --output app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
+            --top-k 6 \
+            --batch-rows 10
 
       - name: Train independent Cosmos 64 and Cosmos 128 models
         run: |
-          python tools/nardeai_teacher/train_models.py
-          --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv
-          --output-dir app/build/nardeai-student-models
-          --seed 20261208
-          --epochs 120
-          --patience 14
-          --batch-size 512
-          --device cpu
+          python tools/nardeai_teacher/train_models.py \
+            --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
+            --output-dir app/build/nardeai-student-models \
+            --seed 20261208 \
+            --epochs 120 \
+            --patience 14 \
+            --batch-size 512 \
+            --device cpu
 
       - name: Validate exported model snapshots
         run: |
