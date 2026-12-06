@@ -15,7 +15,6 @@ on:
     paths:
       - "app/src/main/java/ru/cosmosa27/backgammon/FiveContestantTournament.kt"
       - "app/src/test/java/ru/cosmosa27/backgammon/FiveContestantTournamentTest.kt"
-      - ".github/workflows/five-contestant-tournament.yml"
   workflow_dispatch:
     inputs:
       model_artifact_run_id:
@@ -54,7 +53,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ inputs.model_artifact_run_id || '47669751173' }}
-          path: app/build
+          path: .
 
       - name: Preflight all three neural models and both bot levels
         run: >
