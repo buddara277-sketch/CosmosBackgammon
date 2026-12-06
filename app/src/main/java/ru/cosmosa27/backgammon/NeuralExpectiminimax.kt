@@ -44,7 +44,7 @@ internal object NeuralExpectiminimax {
         headMoves: Int,
         allowTwoFromHead: Boolean,
         legalFirstMoves: List<Move>,
-        evaluator: NeuralPositionEvaluator,
+        evaluator: PositionValueEvaluator,
         depth: Int = 2
     ): Move {
         require(legalFirstMoves.isNotEmpty())
@@ -76,7 +76,7 @@ internal object NeuralExpectiminimax {
         side: Side,
         perspective: Side,
         turnsLeft: Int,
-        evaluator: NeuralPositionEvaluator,
+        evaluator: PositionValueEvaluator,
         memo: MutableMap<Key, Double>
     ): Double {
         if (position.off(perspective) >= 15) return 1.0
