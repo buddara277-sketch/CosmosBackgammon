@@ -127,6 +127,8 @@ def split_by_game(groups: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray
     test_ids = set(unique[:n_test])
     val_ids = set(unique[n_test:n_test + n_val])
     train_ids = set(unique[n_test + n_val:])
+    if (train_ids & val_ids) or (train_ids & test_ids) or (val_ids & test_ids):
+        raise RuntimeError("Game-level data split contains overlapping game IDs")
     train_idx = np.flatnonzero(np.isin(groups, list(train_ids)))
     val_idx = np.flatnonzero(np.isin(groups, list(val_ids)))
     test_idx = np.flatnonzero(np.isin(groups, list(test_ids)))
@@ -179,16 +181,18 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
     val_loader = loader(val_idx, False)
     test_loader = loader(test_idx, False)
 
-    def evaluate(data: DataLoader) -> float:
+    def evaluate(data: DataLoader) -> dict[str, float]:
         model.eval()
-        total, count = 0.0, 0
+        squared_error, absolute_error, count = 0.0, 0.0, 0
         with torch.no_grad():
             for bx, by in data:
                 bx, by = bx.to(device), by.to(device)
-                loss = loss_fn(model(bx), by)
-                total += float(loss.item()) * len(bx)
+                predictions = model(bx)
+                squared_error += float(torch.sum((predictions - by) ** 2).item())
+                absolute_error += float(torch.sum(torch.abs(predictions - by)).item())
                 count += len(bx)
-        return total / max(1, count)
+        denominator = max(1, count)
+        return {"mse": squared_error / denominator, "mae": absolute_error / denominator}
 
     best_loss = float("inf")
     best_state = None
@@ -203,7 +207,8 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             optimizer.step()
-        val_loss = evaluate(val_loader)
+        val_metrics = evaluate(val_loader)
+        val_loss = val_metrics["mse"]
         if val_loss < best_loss - 1e-7:
             best_loss = val_loss
             best_epoch = epoch
@@ -217,7 +222,10 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
     if best_state is None:
         raise RuntimeError(f"No best checkpoint produced for hidden={hidden}")
     model.load_state_dict(best_state)
-    test_loss = evaluate(test_loader)
+    validation_metrics = evaluate(val_loader)
+    test_metrics = evaluate(test_loader)
+    train_mean = float(np.mean(ys[train_idx]))
+    test_baseline_mse = float(np.mean((ys[test_idx] - train_mean) ** 2))
     output = args.output_dir / f"cosmos-narde-mlp-{hidden}.txt"
     export_v1(model, hidden, output)
     return {
@@ -225,7 +233,11 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
         "architecture": f"194-{hidden}-{hidden}-1",
         "best_epoch": best_epoch,
         "best_validation_mse": best_loss,
-        "held_out_test_mse": test_loss,
+        "validation_mae": validation_metrics["mae"],
+        "held_out_test_mse": test_metrics["mse"],
+        "held_out_test_mae": test_metrics["mae"],
+        "test_constant_mean_baseline_mse": test_baseline_mse,
+        "test_beats_constant_mean_baseline": test_metrics["mse"] < test_baseline_mse,
         "snapshot": output.name,
         "snapshot_format": "COSMOS_NARDE_MLP_NARDEAI_V1",
     }
