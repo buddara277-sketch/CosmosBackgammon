@@ -134,8 +134,10 @@ internal object TeacherDatasetExporter {
         val captured = mutableListOf<CapturedPosition>()
         val phaseCounts = mutableMapOf("opening" to 0, "middle" to 0, "endgame" to 0)
 
-        val whiteLevel = if (gameId % 2 == 0) 1 else 5
-        val blackLevel = if (gameId % 2 == 0) 5 else 1
+        // Use the strongest existing Cosmos bot on both sides to avoid
+        // biasing the teacher dataset toward weak level-1 play.
+        val whiteLevel = 5
+        val blackLevel = 5
 
         while (turns < maxTurns &&
             position.off(Side.WHITE) < 15 &&
