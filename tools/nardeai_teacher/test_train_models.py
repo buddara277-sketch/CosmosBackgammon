@@ -25,8 +25,8 @@ class MirrorFeatureTests(unittest.TestCase):
         features[0, 193] = 0.6
 
         mirrored = mirror_features(features)
-        self.assertEqual(mirrored[0, 4 * 8 + 3], 0.5)
-        self.assertEqual(mirrored[0, 12 * 8 + 1], 1.0)
+        self.assertEqual(mirrored[0, 12 * 8 + 7], 0.5)
+        self.assertEqual(mirrored[0, 16 * 8 + 1], 1.0)
         self.assertEqual(mirrored[0, 192], 0.6)
         self.assertEqual(mirrored[0, 193], 0.2)
 
