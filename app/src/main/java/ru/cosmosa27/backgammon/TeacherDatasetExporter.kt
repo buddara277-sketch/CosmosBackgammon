@@ -39,6 +39,13 @@ internal object TeacherDatasetExporter {
         val positions: List<CapturedPosition>
     )
 
+    internal data class JsonlReport(
+        val jsonl: String,
+        val completedGames: Int,
+        val unfinishedGames: Int,
+        val positions: Int
+    )
+
     fun generateCsv(
         requestedPositions: Int = 1200,
         seed: Int = 20261208,
@@ -130,6 +137,100 @@ internal object TeacherDatasetExporter {
             endgameRows = phaseCounts["endgame"] ?: 0,
             difficultyMix = difficultyCounts.toSortedMap()
         )
+    }
+
+    /**
+     * Explicit research export. Generates completed bot-vs-bot games and writes no files.
+     * The caller supplies exact engine version and source commit for provenance.
+     */
+    fun generateJsonl(
+        requestedPositions: Int,
+        seed: Int,
+        sourceReference: String,
+        engineVersion: String,
+        sourceCommit: String,
+        maxGames: Int = 1000,
+        maxTurnsPerGame: Int = 700,
+        sampleEveryTurns: Int = 2,
+        maxSamplesPerPhasePerGame: Int = 8,
+        mixedDifficulty: Boolean = false
+    ): JsonlReport {
+        require(requestedPositions > 0 && seed >= 0)
+        require(sourceReference.isNotBlank())
+        require(engineVersion.isNotBlank() && sourceCommit.isNotBlank())
+        require(maxGames > 0 && maxTurnsPerGame > 0)
+        require(sampleEveryTurns > 0 && maxSamplesPerPhasePerGame > 0)
+
+        val lines = mutableListOf<String>()
+        var completed = 0
+        var unfinished = 0
+
+        for (gameIndex in 0 until maxGames) {
+            if (lines.size >= requestedPositions) break
+            val (whiteLevel, blackLevel) = if (mixedDifficulty) {
+                when (gameIndex % 6) {
+                    0 -> 5 to 5
+                    1 -> 5 to 4
+                    2 -> 4 to 5
+                    3 -> 5 to 3
+                    4 -> 3 to 5
+                    else -> 4 to 4
+                }
+            } else 5 to 5
+
+            val result = playGame(
+                gameId = gameIndex,
+                seed = seed,
+                maxTurns = maxTurnsPerGame,
+                sampleEveryTurns = sampleEveryTurns,
+                maxSamplesPerPhase = maxSamplesPerPhasePerGame,
+                whiteLevel = whiteLevel,
+                blackLevel = blackLevel
+            )
+            if (result == null) {
+                unfinished++
+                continue
+            }
+            completed++
+
+            val provenance = MegaTeacherGameLogExporter.GameProvenance(
+                gameId = "teacher-export-\${seed}-\${gameIndex}",
+                source = "self_play",
+                sourceReference = sourceReference,
+                engineVersion = engineVersion,
+                sourceCommit = sourceCommit,
+                whitePlayerId = "Bot-level-\${whiteLevel}",
+                blackPlayerId = "Bot-level-\${blackLevel}",
+                diceSeed = seed.toLong() + gameIndex.toLong() * 7919L,
+                result = if (result.winner == Side.WHITE) "WHITE_WIN" else "BLACK_WIN",
+                completed = true
+            )
+            val captured = result.positions.map { sample ->
+                MegaTeacherGameLogExporter.CapturedTurn(
+                    plyIndex = sample.turn,
+                    position = sample.position,
+                    sideToMove = sample.side,
+                    dice = sample.dice,
+                    headMoves = sample.headMoves,
+                    allowTwoFromHead = sample.allowTwoFromHead
+                )
+            }
+            lines += MegaTeacherGameLogExporter
+                .encodeCompletedGame(provenance, captured)
+                .take(requestedPositions - lines.size)
+        }
+
+        return JsonlReport(
+            jsonl = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"),
+            completedGames = completed,
+            unfinishedGames = unfinished,
+            positions = lines.size
+        )
+    }
+
+    fun writeJsonl(file: File, report: JsonlReport) {
+        file.parentFile?.mkdirs()
+        file.writeText(report.jsonl, Charsets.UTF_8)
     }
 
     fun writeCsv(file: File, report: Report) {
