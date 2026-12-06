@@ -124,7 +124,9 @@ def mirror_features(xs: np.ndarray) -> np.ndarray:
     """
     if xs.ndim != 2 or xs.shape[1] != INPUTS:
         raise ValueError("mirror_features expects an (N, 194) feature matrix")
-    source = xs.reshape(-1, 24, 8)
+    # The first 192 values are 24 points x 8 channels; the final two
+    # values are borne-off counters and must be swapped separately below.
+    source = xs[:, :192].reshape(-1, 24, 8)
     mirrored = np.empty_like(source)
     indices = (np.arange(24) + 12) % 24
     mirrored[:, :, :4] = source[:, indices, 4:8]
