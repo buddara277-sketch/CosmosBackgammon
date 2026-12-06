@@ -11,8 +11,8 @@ concurrency:
 on:
   workflow_dispatch:
     inputs:
-      training_run_id:
-        description: "Actions run containing the trained Neural128 model"
+      model_artifact_run_id:
+        description: "Actions run containing the frozen Neural64 and trained Neural128 snapshots"
         required: false
         default: "47657357849"
         type: string
@@ -39,22 +39,13 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Restore frozen 64x64 control model
+      - name: Restore Neural64 and Neural128 model snapshots
         uses: actions/download-artifact@v4
         with:
-          name: cosmos-neural-model-600-games
+          name: cosmos-four-contestant-models
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: 47562901990
-          path: app/build/neural-training-128/control
-
-      - name: Restore trained 128x128 model
-        uses: actions/download-artifact@v4
-        with:
-          name: cosmos-neural-model-128-v2
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-          run-id: ${{ inputs.training_run_id || '47583170537' }}
+          run-id: ${{ inputs.model_artifact_run_id || '47657357849' }}
           path: app/build/neural-training-128
 
       - name: Preflight all three neural model files and deserializers
