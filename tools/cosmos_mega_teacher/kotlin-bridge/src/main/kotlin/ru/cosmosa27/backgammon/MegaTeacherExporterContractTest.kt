@@ -36,4 +36,6 @@ fun main() {
     }
     check(first.single().contains("\"side_to_move\":\"WHITE\""))
     println("Mega Teacher exporter contract: OK")
+    // CI extracts this exact production-encoder output and feeds it to Python's reader.
+    println("JSONL_FIXTURE:${first.single()}")
 }
