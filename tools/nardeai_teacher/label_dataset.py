@@ -98,7 +98,7 @@ def main() -> int:
         if missing:
             raise SystemExit(f"Input CSV is missing feature columns: {missing[:5]}")
         base_fields = list(reader.fieldnames)
-        extra_fields = ["teacher_equity", "teacher_source", "teacher_encoding"]
+        extra_fields = ["teacher_equity", "teacher_source", "teacher_encoding", "teacher_target_kind"]
         output_fields = [name for name in base_fields if name not in extra_fields]
         output_fields += [name for name in extra_fields if name not in output_fields]
 
@@ -129,6 +129,7 @@ def main() -> int:
                     row["target"] = f"{(score + 1.0) / 2.0:.8f}"
                     row["teacher_source"] = checkpoint.name
                     row["teacher_encoding"] = "nardeai_raw_194_v1"
+                    row["teacher_target_kind"] = "normalized_equity"
                     writer.writerow(row)
                 count += len(batch_rows)
                 batch_rows.clear()
@@ -146,7 +147,9 @@ def main() -> int:
             flush()
 
     print(f"Labelled {count} positions with {checkpoint.name}; output: {destination}")
-    print("Targets are (NardeAI side-to-move equity + 1) / 2.")
+    print("The target column is normalized equity: (NardeAI side-to-move equity + 1) / 2.
+It is NOT a calibrated win probability. Recover the teacher's [-1, 1] scale
+with value = 2 * target - 1 when using it as a search leaf value.")
     return 0
 
 
