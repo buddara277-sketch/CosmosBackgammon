@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import math
 import sys
 from pathlib import Path
@@ -22,6 +23,14 @@ import numpy as np
 
 
 N_FEATURES = 194
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def parse_args() -> argparse.Namespace:
@@ -93,6 +102,9 @@ def main() -> int:
             'pip install -e ".[rl]"'
         ) from exc
 
+    checkpoint_sha256 = sha256_file(checkpoint)
+    teacher_source = f"{checkpoint.name}#sha256:{checkpoint_sha256}"
+
     teacher = load_neural_agent(
         checkpoint=str(checkpoint),
         seed=args.seed,
@@ -154,7 +166,7 @@ def main() -> int:
 
                 row["target"] = f"{(equity + 1.0) / 2.0:.8f}"
                 row["teacher_equity"] = f"{equity:.8f}"
-                row["teacher_source"] = checkpoint.name
+                row["teacher_source"] = teacher_source
                 row["teacher_encoding"] = "nardeai_raw_194_v1"
                 row["teacher_target_kind"] = "normalized_equity"
                 row["teacher_search"] = f"expecti_depth1_top{args.top_k}_all21_rolls"
@@ -164,6 +176,7 @@ def main() -> int:
                     print(f"labelled {count} positions", flush=True)
 
     print(f"Labelled {count} positions with NardeAI 2-ply expectiminimax.")
+    print(f"Teacher checkpoint SHA-256: {checkpoint_sha256}")
     print("target is normalized equity, not calibrated win probability.")
     print(f"Output: {destination}")
     return 0
