@@ -26,6 +26,7 @@ class LabelOutcome:
     status: str
     scores: Tuple[Tuple[str, float], ...]
     diagnostics: Tuple[Tuple[str, str], ...]
+    candidate_count: int
     error_type: str | None = None
 
     def __post_init__(self) -> None:
@@ -33,7 +34,11 @@ class LabelOutcome:
             raise ValueError("label outcome position and teacher identity are required")
         if self.status not in {"scored", "abstained", "error"}:
             raise ValueError("label outcome status must be scored, abstained, or error")
+        if type(self.candidate_count) is not int or self.candidate_count <= 0:
+            raise ValueError("candidate_count must be a positive integer")
         ids = [candidate_id for candidate_id, _ in self.scores]
+        if len(ids) > self.candidate_count:
+            raise ValueError("score count cannot exceed candidate_count")
         if any(not candidate_id for candidate_id in ids) or len(ids) != len(set(ids)):
             raise ValueError("label outcome candidate IDs must be non-empty and unique")
         for _, score in self.scores:
@@ -107,6 +112,7 @@ class LabelBatch:
                 "status": item.status,
                 "scores": [[key, value] for key, value in item.scores],
                 "diagnostics": [[key, value] for key, value in item.diagnostics],
+                "candidate_count": item.candidate_count,
                 "error_type": item.error_type,
             }
             lines.append(json.dumps(payload, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")))
@@ -144,7 +150,7 @@ class LabelBatch:
         outcomes = []
         expected_outcome = {
             "record_type", "position_id", "teacher_name", "teacher_version",
-            "status", "scores", "diagnostics", "error_type",
+            "status", "scores", "diagnostics", "candidate_count", "error_type",
         }
         for payload in records[1:]:
             if set(payload) != expected_outcome or payload.get("record_type") != "outcome":
@@ -156,6 +162,7 @@ class LabelBatch:
                 status=payload["status"],
                 scores=tuple((pair[0], pair[1]) for pair in payload["scores"]),
                 diagnostics=tuple((pair[0], pair[1]) for pair in payload["diagnostics"]),
+                candidate_count=payload["candidate_count"],
                 error_type=payload["error_type"],
             ))
         return cls(
@@ -237,12 +244,12 @@ def run_labeling(
                     reason = result.diagnostics.get("abstention_reason", "teacher returned no candidate scores")
                     outcome = LabelOutcome(
                         entry.position.record_id, teacher.name, teacher.version, "abstained",
-                        (), (("abstention_reason", str(reason)),),
+                        (), (("abstention_reason", str(reason)),), len(valid_ids),
                     )
             except Exception as error:
                 outcome = LabelOutcome(
                     entry.position.record_id, teacher.name, teacher.version, "error", (),
-                    (("error_message", str(error)),), type(error).__name__,
+                    (("error_message", str(error)),), len(valid_ids), type(error).__name__,
                 )
             outcomes.append(outcome)
 
@@ -325,13 +332,11 @@ def assess_label_quality(
     scored = sum(item.status == "scored" for item in batch.outcomes)
     abstained = sum(item.status == "abstained" for item in batch.outcomes)
     errors = sum(item.status == "error" for item in batch.outcomes)
-    candidate_slots = sum(
-        1 for item in batch.outcomes if item.status == "scored" for _ in item.scores
-    )
-    # Fraction of outcomes that produced at least one candidate score.
+    candidate_slots = sum(item.candidate_count for item in batch.outcomes)
+    observed_scores = sum(len(item.scores) for item in batch.outcomes)
     scored_fraction = scored / total if total else 0.0
     error_fraction = errors / total if total else 0.0
-    candidate_score_coverage = candidate_slots / (scored * 1.0) if scored else 0.0
+    candidate_score_coverage = observed_scores / candidate_slots if candidate_slots else 0.0
     return LabelQualityReport(
         total_outcomes=total,
         scored=scored,

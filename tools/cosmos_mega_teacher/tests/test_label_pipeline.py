@@ -63,7 +63,7 @@ class LabelPipelineTests(unittest.TestCase):
 
     def test_scored_abstained_and_error_are_distinct(self):
         batch = self.make_batch()
-        self.assertEqual([item.status for item in batch.outcomes], ["error", "scored", "abstained"])
+        self.assertEqual([item.status for item in batch.outcomes], ["scored", "abstained", "error"])
         error = next(item for item in batch.outcomes if item.status == "error")
         self.assertEqual(error.error_type, "RuntimeError")
         self.assertEqual(error.scores, ())
@@ -115,8 +115,13 @@ class LabelPipelineTests(unittest.TestCase):
             1, source.position.record_id, source.position.game_id, 0,
             source.position.analysis, (existing,),
         )
+        labeled_source = DatasetEntry(source.game, position)
+        batch = run_labeling(
+            [labeled_source], [FixedTeacher("teacher-a", "v1", {"candidate-a": 0.8})],
+            dataset_name="fixture", dataset_version="v1", search_config="depth=3",
+        )
         with self.assertRaisesRegex(ValueError, "overwrite"):
-            merge_label_batch([DatasetEntry(source.game, position)], self.make_batch())
+            merge_label_batch([labeled_source], batch)
 
     def test_quality_report_does_not_auto_accept(self):
         report = assess_label_quality(
@@ -124,6 +129,7 @@ class LabelPipelineTests(unittest.TestCase):
         )
         self.assertEqual((report.scored, report.abstained, report.errors), (1, 1, 1))
         self.assertTrue(report.passes_review_gates)
+        self.assertAlmostEqual(report.candidate_score_coverage, 2 / 6)
 
     def test_invalid_candidate_reference_becomes_auditable_error(self):
         batch = run_labeling(
