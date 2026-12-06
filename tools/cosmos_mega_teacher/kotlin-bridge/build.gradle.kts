@@ -11,8 +11,10 @@ kotlin {
             "ru/cosmosa27/backgammon/Game.kt",
             "ru/cosmosa27/backgammon/Rules.kt",
             "ru/cosmosa27/backgammon/ExpertSearch.kt",
+            "ru/cosmosa27/backgammon/TeacherDatasetExporter.kt",
             "ru/cosmosa27/backgammon/ExpertSearchBridge.kt",
-            "ru/cosmosa27/backgammon/MegaTeacherGameLogExporter.kt"
+            "ru/cosmosa27/backgammon/MegaTeacherGameLogExporter.kt",
+            "ru/cosmosa27/backgammon/TeacherExporterCompileStubs.kt"
         )
     }
 }
