@@ -239,6 +239,7 @@ def run_labeling(
                     outcome = LabelOutcome(
                         entry.position.record_id, teacher.name, teacher.version, "scored",
                         scores, tuple(sorted((str(k), str(v)) for k, v in result.diagnostics.items())),
+                        len(valid_ids),
                     )
                 else:
                     reason = result.diagnostics.get("abstention_reason", "teacher returned no candidate scores")
