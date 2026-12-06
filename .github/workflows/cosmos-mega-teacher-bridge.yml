@@ -52,6 +52,9 @@ jobs:
       - name: Compile isolated Kotlin bridge
         run: gradle :megaTeacherBridge:compileKotlin --no-daemon --stacktrace
 
+      - name: Run Kotlin JSONL exporter contract check
+        run: gradle :megaTeacherBridge:runExporterContractTest --no-daemon --stacktrace
+
       - name: Run Mega Teacher Python unit tests
         env:
           PYTHONPATH: tools/cosmos_mega_teacher
