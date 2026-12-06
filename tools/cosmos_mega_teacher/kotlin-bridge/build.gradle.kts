@@ -15,7 +15,13 @@ kotlin {
             "ru/cosmosa27/backgammon/ExpertSearchBridge.kt",
             "ru/cosmosa27/backgammon/MegaTeacherGameLogExporter.kt",
             "ru/cosmosa27/backgammon/TeacherExporterCompileStubs.kt",
-            "ru/cosmosa27/backgammon/MegaTeacherExporterContractTest.kt"
+            "ru/cosmosa27/backgammon/MegaTeacherExporterContractTest.kt",
+            "ru/cosmosa27/backgammon/PositionValueEvaluator.kt",
+            "ru/cosmosa27/backgammon/NeuralPositionEvaluator.kt",
+            "ru/cosmosa27/backgammon/AliceEnsembleEvaluator.kt",
+            "ru/cosmosa27/backgammon/NeuralExpectiminimax.kt",
+            "ru/cosmosa27/backgammon/MegaTeacherActionRanker.kt",
+            "ru/cosmosa27/backgammon/MegaTeacherActionRankerContractTest.kt"
         )
     }
 }
@@ -34,4 +40,12 @@ tasks.register<JavaExec>("runExporterContractTest") {
     description = "Runs deterministic JSONL exporter contract checks without starting a game."
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("ru.cosmosa27.backgammon.MegaTeacherExporterContractTestKt")
+}
+
+
+tasks.register<JavaExec>("runMegaTeacherRankerContractTest") {
+    group = "verification"
+    description = "Checks portable Mega Teacher inference and state-action feature encoding without running games."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("ru.cosmosa27.backgammon.MegaTeacherActionRankerContractTestKt")
 }

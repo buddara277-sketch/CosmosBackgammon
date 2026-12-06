@@ -9,6 +9,11 @@ on:
       - 'app/src/main/java/ru/cosmosa27/backgammon/ExpertSearch.kt'
       - 'app/src/main/java/ru/cosmosa27/backgammon/Game.kt'
       - 'app/src/main/java/ru/cosmosa27/backgammon/Rules.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/PositionValueEvaluator.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralPositionEvaluator.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/AliceEnsembleEvaluator.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralExpectiminimax.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/MegaTeacherActionRanker.kt'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - '.github/workflows/cosmos-mega-teacher-bridge.yml'
@@ -59,6 +64,9 @@ jobs:
           gradle :megaTeacherBridge:runExporterContractTest --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/exporter-contract.log"
           grep '^JSONL_FIXTURE:' "$RUNNER_TEMP/exporter-contract.log" | sed 's/^JSONL_FIXTURE://' > "$RUNNER_TEMP/kotlin-export.jsonl"
           test -s "$RUNNER_TEMP/kotlin-export.jsonl"
+
+      - name: Run Kotlin Mega Teacher ranker contract check
+        run: gradle :megaTeacherBridge:runMegaTeacherRankerContractTest --no-daemon --stacktrace
 
       - name: Compile Python package
         env:

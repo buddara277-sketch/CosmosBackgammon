@@ -132,4 +132,50 @@ internal object NeuralExpectiminimax {
         for (move in path) current = Rules.apply(current, side, move)
         return current
     }
+    /**
+     * Research-only root reranking: Alice's expectiminimax remains the value
+     * baseline; Mega Teacher contributes a small standardized state-action
+     * preference. Rules.kt supplies every full legal candidate path.
+     *
+     * A zero teacherWeight is an exact Alice-only ablation. This method does
+     * not alter chooseMove(), Alice weights, or production bot behavior.
+     */
+    fun chooseMoveWithTeacher(
+        position: Position,
+        side: Side,
+        dice: List<Int>,
+        headMoves: Int,
+        allowTwoFromHead: Boolean,
+        legalFirstMoves: List<Move>,
+        evaluator: PositionValueEvaluator,
+        teacher: MegaTeacherActionRanker,
+        teacherWeight: Double = 0.10,
+        depth: Int = 1
+    ): Move {
+        require(legalFirstMoves.isNotEmpty())
+        require(teacherWeight in 0.0..1.0)
+        require(depth >= 1)
+        val paths = Rules.legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
+            .filter { it.isNotEmpty() && it.first() in legalFirstMoves }
+        if (paths.isEmpty()) return legalFirstMoves.first()
+
+        val memo = HashMap<Key, Double>()
+        val rows = paths.map { path ->
+            val next = applyPath(position, side, path)
+            val aliceValue = if (next.off(side) >= 15) 1.0
+                else expect(next, side.opponent(), side, depth - 1, evaluator, memo)
+            val teacherValue = teacher.scoreCandidate(
+                position, side, dice, headMoves, allowTwoFromHead, path
+            )
+            Triple(path, aliceValue, teacherValue)
+        }
+        val mean = rows.map { it.third }.average()
+        val variance = rows.map { (it.third - mean) * (it.third - mean) }.average()
+        val deviation = kotlin.math.sqrt(variance)
+        return rows.maxBy { row ->
+            val standardized = if (deviation <= 1e-12) 0.0 else (row.third - mean) / deviation
+            row.second + teacherWeight * kotlin.math.tanh(standardized)
+        }.first.first()
+    }
+
 }

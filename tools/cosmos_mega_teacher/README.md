@@ -221,3 +221,14 @@ The research implementation now includes a shared state-action scorer and an exp
 - PyTorch is optional for dataset preparation and validation. Install the `training` extra only in an environment intended to execute neural training: `pip install -e ".[training]"`.
 
 **Execution boundary:** the engine is implemented but has not been invoked. No real dataset has been trained, no weights have been created, and no model has been evaluated on the test split or promoted. The CI checks compile the bridge and validate Python contracts; they do not call `train_model`. Production bots and model snapshots remain untouched.
+
+
+## Portable inference and Alice research adapter
+
+`model_export.py` exports a verified PyTorch checkpoint into the deterministic `COSMOS_MEGA_TEACHER_MLP_V1` text format. Export verifies the checkpoint SHA-256 and exact feature schema, records plan/data/checkpoint hashes, and refuses to overwrite an existing artifact. It does not train or modify a checkpoint.
+
+The Kotlin `MegaTeacherActionRanker` reads that format and evaluates the same 282 state-action features as `feature_encoding.py`. The contract check covers both player orientations, the bear-off destination slot, provenance metadata and scalar inference. The bridge compiles the original `Game.kt`, `Rules.kt`, Alice evaluator and expectiminimax implementation; it does not build an APK.
+
+`NeuralExpectiminimax.chooseMoveWithTeacher(...)` is an explicit research-only adapter. It keeps Alice's value evaluator and lookahead, then adds a small standardized Mega Teacher preference to the root legal full-turn candidates. A weight of zero is the Alice-only ablation. Existing `chooseMove()`, Alice weights, production bots and the five-contestant tournament are unchanged.
+
+This is an integration prototype, not a trained or tested stronger Alice. No checkpoint has been exported, no game has been generated, no training or tournament has been run, and no APK has been built.
