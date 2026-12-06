@@ -91,9 +91,11 @@ internal class NeuralPositionEvaluator(
             )
             var cursor = 2
             fun readVector(size: Int): FloatArray {
-                val values = lines.getOrNull(cursor++)?.split(",")?.map { it.toFloat() }
-                    ?: error("Missing model vector")
-                require(values.size == size)
+                val values = lines.getOrNull(cursor++)?.split(",")?.map { token ->
+                    token.toFloatOrNull() ?: error("Invalid model number")
+                } ?: error("Missing model vector")
+                require(values.size == size) { "Invalid model vector size: expected $size, got ${values.size}" }
+                require(values.all { it.isFinite() }) { "Model contains non-finite weights" }
                 return values.toFloatArray()
             }
             for (i in 0 until width) model.w1[i] = readVector(INPUTS)
@@ -104,8 +106,10 @@ internal class NeuralPositionEvaluator(
             for (i in 0 until width) model.b2[i] = b2Values[i]
             val w3Values = readVector(width)
             for (i in 0 until width) model.w3[i] = w3Values[i]
-            model.b3 = lines.getOrNull(cursor)?.toFloatOrNull()
+            model.b3 = lines.getOrNull(cursor++)?.toFloatOrNull()
                 ?: error("Missing output bias")
+            require(model.b3.isFinite()) { "Model output bias is not finite" }
+            require(cursor == lines.size) { "Unexpected trailing model data" }
             return model
         }
 
