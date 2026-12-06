@@ -53,5 +53,7 @@ jobs:
         run: gradle :megaTeacherBridge:compileKotlin --no-daemon --stacktrace
 
       - name: Run Mega Teacher Python unit tests
+        env:
+          PYTHONPATH: tools/cosmos_mega_teacher
         run: |
           python -m unittest discover -s tools/cosmos_mega_teacher/tests -v
