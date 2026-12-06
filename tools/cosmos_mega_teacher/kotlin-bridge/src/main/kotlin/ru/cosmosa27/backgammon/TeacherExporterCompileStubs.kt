@@ -20,6 +20,7 @@ internal object Bot {
 
 internal object NeuralPositionEvaluator {
     const val INPUTS: Int = 194
+    fun encode(position: Position, side: Side): FloatArray = FloatArray(INPUTS)
     fun encodeNardeAiCompatible(position: Position, side: Side): FloatArray =
         FloatArray(INPUTS)
 }

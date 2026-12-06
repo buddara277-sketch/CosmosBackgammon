@@ -17,7 +17,6 @@ kotlin {
             "ru/cosmosa27/backgammon/TeacherExporterCompileStubs.kt",
             "ru/cosmosa27/backgammon/MegaTeacherExporterContractTest.kt",
             "ru/cosmosa27/backgammon/PositionValueEvaluator.kt",
-            "ru/cosmosa27/backgammon/NeuralPositionEvaluator.kt",
             "ru/cosmosa27/backgammon/AliceEnsembleEvaluator.kt",
             "ru/cosmosa27/backgammon/NeuralExpectiminimax.kt",
             "ru/cosmosa27/backgammon/MegaTeacherActionRanker.kt",

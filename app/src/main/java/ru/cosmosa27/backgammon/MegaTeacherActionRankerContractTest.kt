@@ -55,7 +55,11 @@ fun main() {
     check(bearingOffFeatures[58 + 55] == 1f)
 
     val legalFirstMoves = Rules.legalMoves(position, Side.WHITE, listOf(1, 2), 0)
-    val alice = NeuralPositionEvaluator(hidden = 4, seed = 20261207)
+    val alice = object : PositionValueEvaluator {
+        override fun value(position: Position, sideToMove: Side): Double =
+            position.points.mapIndexed { index, count -> (index + 1) * count }.sum() *
+                sideToMove.sign / 1000.0
+    }
     val aliceOnly = NeuralExpectiminimax.chooseMove(
         position, Side.WHITE, listOf(1, 2), 0, false, legalFirstMoves, alice, depth = 1
     )
