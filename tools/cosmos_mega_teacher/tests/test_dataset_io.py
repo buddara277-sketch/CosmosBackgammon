@@ -113,6 +113,21 @@ class DatasetIOTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             DatasetEntry(other_game, entry.position)
 
+    def test_reader_rejects_duplicate_json_object_keys(self):
+        line = canonical_json(sample_entry())
+        duplicate_key_payload = line.replace(
+            '"schema":"cosmos-mega-teacher-jsonl"',
+            '"schema":"wrong","schema":"cosmos-mega-teacher-jsonl"',
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate JSON object key: schema"):
+            list(iter_jsonl(io.StringIO(duplicate_key_payload + "\\n")))
+
+    def test_reader_rejects_non_finite_json_numbers(self):
+        line = canonical_json(sample_entry()).replace('"dice_seed":20261206', '"dice_seed":NaN', 1)
+        with self.assertRaisesRegex(ValueError, "non-finite JSON number"):
+            list(iter_jsonl(io.StringIO(line + "\\n")))
+
     def test_kotlin_exporter_fixture_round_trips_through_python(self):
         fixture_path = os.environ.get("COSMOS_KOTLIN_JSONL_FIXTURE")
         if not fixture_path:
