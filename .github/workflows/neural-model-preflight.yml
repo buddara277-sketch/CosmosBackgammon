@@ -1,0 +1,82 @@
+name: Neural model preflight (three networks)
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_artifact_run_id:
+        description: "GitHub Actions run containing the frozen Neural64 and Neural128 snapshots"
+        required: true
+        default: "47657357849"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: neural-model-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Load and evaluate Neural64, Neural128, Alice64
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout neural model code
+        uses: actions/checkout@v4
+        with:
+          ref: experimental/nardeai-128-training
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Restore frozen Neural64 and trained Neural128 snapshots
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-four-contestant-models
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.model_artifact_run_id }}
+          path: app/build/neural-training-128
+
+      - name: Verify all three model files exist
+        run: |
+          test -s app/build/neural-training-128/control/cosmos-narde-mlp.txt
+          test -s app/build/neural-training-128/cosmos-narde-mlp-v2.txt
+          test -s models/alice/cosmos-narde-mlp-v2-logit.txt
+
+      - name: Run only the three-model load and inference preflight
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.FourContestantTournamentTest.existingNeuralModelsLoadBeforeTournament
+
+      - name: Record immutable model checksums
+        if: always()
+        run: |
+          mkdir -p app/build/neural-preflight
+          {
+            echo "source_branch=experimental/nardeai-128-training"
+            echo "source_commit=$(git rev-parse HEAD)"
+            sha256sum \
+              app/build/neural-training-128/control/cosmos-narde-mlp.txt \
+              app/build/neural-training-128/cosmos-narde-mlp-v2.txt \
+              models/alice/cosmos-narde-mlp-v2-logit.txt
+          } > app/build/neural-preflight/model-sha256.txt
+
+      - name: Upload preflight checksum manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-three-neural-preflight-manifest
+          path: app/build/neural-preflight/model-sha256.txt
+          if-no-files-found: warn
+          retention-days: 90
