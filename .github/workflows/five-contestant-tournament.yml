@@ -54,7 +54,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ inputs.model_artifact_run_id || '47669751173' }}
-          path: app/build
+          path: .
 
       - name: Preflight all three neural models and both bot levels
         run: >
