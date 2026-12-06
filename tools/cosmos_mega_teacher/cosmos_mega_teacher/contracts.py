@@ -76,6 +76,8 @@ class AnalysisRequest:
             raise ValueError("side_to_move must be WHITE or BLACK")
         if len(self.dice) not in (2, 4) or any(not 1 <= die <= 6 for die in self.dice):
             raise ValueError("dice must contain two values or four values for doubles")
+        if len(self.dice) == 4 and len(set(self.dice)) != 1:
+            raise ValueError("four dice values must represent a double")
         if not self.candidates:
             raise ValueError("at least one legal full-turn candidate is required")
         ids = [candidate.candidate_id for candidate in self.candidates]
