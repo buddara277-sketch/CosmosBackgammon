@@ -115,3 +115,35 @@ function. The published gen3 rating uses deeper expectiminimax search around
 gen2; that stronger search teacher is not yet reproduced by this bridge. The
 first end-to-end pass therefore gives a reproducible **gen2 value-network
 distillation baseline**, not a claim of gen3-level teacher strength.
+
+
+## Preferred teacher: gen2 with 2-ply expectiminimax
+
+For the stronger teacher labels, use `label_dataset_search.py` instead of the
+static labeller above. It reconstructs each canonical board from the 194 raw
+features, enumerates all 21 distinct dice outcomes with their exact
+probabilities, and evaluates each rolled position with NardeAI's
+`NeuralAgent(mode="expecti", depth=1, top_k=6)`. The resulting target is the
+pre-roll expected side-to-move equity under the gen2 2-ply search policy.
+
+Run a small pilot first:
+
+```bash
+python tools/nardeai_teacher/label_dataset_search.py \
+  --nardeai-root ../NardeAI \
+  --checkpoint ../NardeAI/checkpoints/gen/gen2.pt \
+  --input cosmos_positions.csv \
+  --output cosmos_nardeai_teacher_search.csv \
+  --top-k 6 \
+  --max-rows 40
+```
+
+If the pilot output is structurally correct, label the full dataset by omitting
+`--max-rows`. This is CPU-intensive: each position expands all 21 current
+dice outcomes and the teacher's opponent-response search. The
+`teacher_search` column records the exact mode and top-k setting.
+
+This reproduces the gen2 2-ply style reported in NardeAI's own ratings. It is
+stronger than static MLP labelling, but it is **not** the gen3 entry, which uses
+a deeper search around gen2. The ratings are still the upstream author's own
+benchmark and must be independently checked against Cosmos Bot 5.
