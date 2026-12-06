@@ -43,6 +43,12 @@ This is an opt-in export test; ordinary test runs skip it. The generated
 position CSV and report are stored under
 `app/build/nardeai-student-dataset/`.
 
+PowerShell on Windows accepts the same Gradle property:
+
+```powershell
+gradle testDebugUnitTest "-Dcosmos.nardeai.student.dataset.positions=3000"
+```
+
 ## 2. Prepare NardeAI
 
 Use a separate local NardeAI checkout and its gen2 raw MLP checkpoint. Install
