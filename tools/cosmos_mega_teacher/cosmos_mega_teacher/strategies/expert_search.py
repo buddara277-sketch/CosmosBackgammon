@@ -23,7 +23,7 @@ class ExpertSearchStrategy:
 
     @staticmethod
     def _repo_root() -> Path:
-        return Path(__file__).resolve().parents[4]
+        return Path(__file__).resolve().parents[3]
 
     @staticmethod
     def _encode_path(moves: Sequence[object]) -> str:
