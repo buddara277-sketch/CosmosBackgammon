@@ -174,20 +174,22 @@ internal object TeacherDatasetExporter {
                 turns < 35 -> "middle"
                 else -> "endgame"
             }
-            if (turns >= 2 &&
-                turns % sampleEveryTurns == 0 &&
-                (phaseCounts[phase] ?: 0) < maxSamplesPerPhase
-            ) {
-                captured += CapturedPosition(position, side, turns, phase)
-                phaseCounts[phase] = (phaseCounts[phase] ?: 0) + 1
-            }
-
             val isDouble = dice.distinct().size == 1
             val isSecondPlayersFirstTurn =
                 secondPlayerFirstTurnPending && side == openingSide.opponent()
             val allowTwoFromHead = isSecondPlayersFirstTurn &&
                 isDouble && dice[0] in setOf(3, 4, 6)
             if (isSecondPlayersFirstTurn) secondPlayerFirstTurnPending = false
+
+            if (turns >= 2 &&
+                turns % sampleEveryTurns == 0 &&
+                (phaseCounts[phase] ?: 0) < maxSamplesPerPhase
+            ) {
+                captured += CapturedPosition(
+                    position, side, turns, phase, dice.toList(), 0, allowTwoFromHead
+                )
+                phaseCounts[phase] = (phaseCounts[phase] ?: 0) + 1
+            }
 
             var paths = Rules.legalMovePaths(position, side, dice, 0, allowTwoFromHead)
             val remainingDice = dice.toMutableList()
