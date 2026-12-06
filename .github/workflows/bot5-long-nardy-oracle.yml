@@ -1,0 +1,33 @@
+name: Bot5 independent long-nardy oracle
+
+on:
+  push:
+    branches:
+      - experiment/bot5-long-nardy-oracle
+    paths:
+      - "app/src/main/java/ru/cosmosa27/backgammon/Bot.kt"
+      - "app/src/main/java/ru/cosmosa27/backgammon/Rules.kt"
+      - "app/src/test/java/ru/cosmosa27/backgammon/Bot5LongNardyOracleTest.kt"
+      - "tools/bot5-oracle/**"
+      - ".github/workflows/bot5-long-nardy-oracle.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned independent rules engine
+        run: npm install --prefix tools/bot5-oracle --ignore-scripts
+      - name: Compare Bot5 legal moves against independent engine
+        run: gradle testDebugUnitTest --tests ru.cosmosa27.backgammon.Bot5LongNardyOracleTest
