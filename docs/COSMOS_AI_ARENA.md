@@ -79,3 +79,25 @@ Before promotion:
 - The current arena uses one value network and a simple replay buffer. Prioritized replay, phase-balanced sampling, richer value targets and action-ranking objectives are future experiments.
 - TD(lambda) here is a first self-play baseline, not a claim that the agent has reached expert strength.
 - The current NardeAI distillation workflow is separate. Do not start overlapping training runs or overwrite its artifacts while it is active.
+
+
+## Championship measurements and historical ledger
+
+`CosmosChampionLedger` stores the championship history independently from the model snapshots.
+
+Rules:
+- `Bot5` is recorded as the inaugural champion (one initial title).
+- At each 1,000-completed-training-game checkpoint, the evaluation league selects a checkpoint winner.
+- If a challenger takes the title, its title count increases by one and the previous champion loses the crown.
+- If the current champion wins again, its successful-defence count increases; this is not counted as a new title.
+- Every checkpoint is appended to the ordered history with checkpoint number, cumulative training games, previous champion, new/retained champion and decision type.
+- The ledger can be serialized and restored after a workflow interruption. Its versioned tab-separated format is independent of Android and model weights.
+
+The summary exposes, for every participant:
+- total titles won;
+- successful title defences;
+- whether it currently holds the crown.
+
+`CosmosChampionLedgerTest` covers title changes, defences, persistence/restore and invalid checkpoint intervals.
+
+**Integration boundary:** the ledger component and tests are added, but the multi-model continuous league controller does not yet call it. Do not treat title counters as live until that controller is implemented and writes the serialized ledger alongside each 1,000-game checkpoint.
