@@ -15,7 +15,9 @@ class CosmosChampionshipLedgerTest {
 
         ledger.recordRound(50, 50, "Orion128")
         ledger.recordRound(100, 50, "Orion128")
-        ledger.recordRound(150, 50, "Aika256")
+        val dethronedOrion = ledger.recordRound(150, 50, "Aika256")
+        assertEquals(100L, dethronedOrion.previousChampionReignGames)
+        assertEquals(0L, dethronedOrion.newChampionCurrentReignGames)
 
         val counts = ledger.counts().associateBy { it.model }
         val bot5 = counts.getValue("Bot5")
