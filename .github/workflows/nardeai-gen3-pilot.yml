@@ -1,0 +1,134 @@
+name: NardeAI gen3 teacher pilot (20 positions)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nardeai-gen3-pilot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  teacher-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout CosmosBackgammon experimental branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Checkout pinned NardeAI teacher
+        uses: actions/checkout@v4
+        with:
+          repository: ruslan-shikh/NardeAI
+          ref: ae846a3df76e985c9e0341583407afbd3386c54a
+          path: NardeAI
+          persist-credentials: false
+
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./NardeAI
+
+      - name: Run adapter unit tests
+        run: python -m unittest tools/nardeai_teacher/test_train_models.py
+
+      - name: Export a separate Cosmos position dataset
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.NardeAiStudentDatasetExporterTest
+          "-Dcosmos.nardeai.student.dataset.positions=1200"
+          "-Dcosmos.nardeai.student.dataset.seed=20261209"
+          "-Dcosmos.nardeai.student.dataset.maxGames=2000"
+          "-Dcosmos.nardeai.student.dataset.maxTurns=700"
+          "-Dcosmos.nardeai.student.dataset.sampleEvery=2"
+
+      - name: Label only 20 positions with NardeAI gen3
+        run: |
+          python tools/nardeai_teacher/label_dataset_search.py \
+            --nardeai-root NardeAI \
+            --checkpoint NardeAI/checkpoints/gen/gen2.pt \
+            --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
+            --output app/build/nardeai-student-dataset/nardeai-gen3-pilot-20.csv \
+            --depth 2 \
+            --top-k 3 \
+            --max-rows 20 \
+            --batch-rows 1
+
+      - name: Validate pilot labels
+        run: |
+          python - <<'PY'
+          import csv
+          import math
+          from pathlib import Path
+          p = Path("app/build/nardeai-student-dataset/nardeai-gen3-pilot-20.csv")
+          with p.open(newline="", encoding="utf-8") as f:
+              rows = list(csv.DictReader(f))
+          if len(rows) != 20:
+              raise SystemExit(f"Expected 20 labels, got {len(rows)}")
+          for i, row in enumerate(rows, 1):
+              value = float(row["teacher_equity"])
+              if not math.isfinite(value) or not -1.00001 <= value <= 1.00001:
+                  raise SystemExit(f"Invalid equity on row {i}: {value}")
+              if row["teacher_encoding"] != "nardeai_raw_194_v1":
+                  raise SystemExit(f"Unexpected feature encoding on row {i}")
+              if row["teacher_search"] != "expecti_depth2_top3_all21_rolls":
+                  raise SystemExit(f"Unexpected search mode on row {i}")
+          print("PASS: 20/20 labels; NardeAI gen3 search depth=2, top-k=3.")
+          print("These are teacher equity targets, not a student training or strength result.")
+          PY
+
+      - name: Write pilot summary
+        if: always()
+        run: |
+          {
+            echo "NardeAI gen3 teacher pilot"
+            echo "Branch: ${GITHUB_REF_NAME}"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Purpose: label and validate 20 positions only"
+            echo "No student training, model export, APK build, or production weight changes."
+            if [ -f app/build/nardeai-student-dataset/nardeai-gen3-pilot-20.csv ]; then
+              echo "Labelled rows: $(($(wc -l < app/build/nardeai-student-dataset/nardeai-gen3-pilot-20.csv)-1))"
+            fi
+          } > app/build/nardeai-student-dataset/pilot-summary.txt
+
+      - name: Upload pilot CSV and summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nardeai-gen3-teacher-pilot-20
+          path: |
+            app/build/nardeai-student-dataset/nardeai-gen3-pilot-20.csv
+            app/build/nardeai-student-dataset/pilot-summary.txt
+          if-no-files-found: warn
+          retention-days: 30
