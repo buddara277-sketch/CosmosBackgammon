@@ -11,7 +11,7 @@ import java.io.File
  * Example:
  * gradle testDebugUnitTest --tests ru.cosmosa27.backgammon.CosmosArenaTrainingTest \
  *   -Dcosmos.ai.arena.games=60 \
- *   -Dcosmos.ai.arena.initialModel=app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
+ *   -Dcosmos.ai.arena.initialModel=build/nardeai-student-models/cosmos-narde-mlp-128.txt
  */
 class CosmosArenaTrainingTest {
     @Test
