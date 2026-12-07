@@ -2,6 +2,11 @@ name: Android APK
 # APK builds are manual to avoid unexpected builds during development.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - .github/workflows/android.yml
 jobs:
   build:
     runs-on: ubuntu-latest
