@@ -6,22 +6,28 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Paired round-robin: Bot1, Bot5, Nova64, Orion128 and Alice64. */
+/**
+ * Paired round-robin: Bot1, Bot5, Nova64, Orion128 and Alice64.
+ * Uses the exact frozen model snapshots packaged with the Android app.
+ * Tests deserialize and infer only; they never train or rewrite model weights.
+ */
 class FiveContestantTournamentTest {
+    private fun asset(name: String): File =
+        findRepositoryFile("app/src/main/assets/$name")
+
     @Test
     fun allFiveContestantsLoadAndEvaluate() {
-        val directory = findRepositoryPath("app/build/nardeai-student-models")
-        val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
-        val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
-        val aliceFile = findRepositoryPath("app/build/nardeai-student-models/cosmos-narde-mlp-alice64-v2-logit.txt")
+        val novaFile = asset("nova64.txt")
+        val orionFile = asset("orion128.txt")
+        val aliceFile = asset("alice64.txt")
 
-        assertTrue("Frozen Neural64 model is missing: ${neural64File.absolutePath}", neural64File.isFile)
-        assertTrue("Neural128 model is missing: ${neural128File.absolutePath}", neural128File.isFile)
-        assertTrue("Alice64 model is missing: ${aliceFile.absolutePath}", aliceFile.isFile)
+        assertTrue("Nova64 packaged model is missing: ${novaFile.absolutePath}", novaFile.isFile)
+        assertTrue("Orion128 packaged model is missing: ${orionFile.absolutePath}", orionFile.isFile)
+        assertTrue("Alice64 packaged model is missing: ${aliceFile.absolutePath}", aliceFile.isFile)
 
         val evaluators: List<Pair<String, PositionValueEvaluator>> = listOf(
-            "Nova64" to NeuralPositionEvaluator.deserialize(neural64File.readText()),
-            "Orion128" to NeuralPositionEvaluator.deserialize(neural128File.readText()),
+            "Nova64" to NeuralPositionEvaluator.deserialize(novaFile.readText()),
+            "Orion128" to NeuralPositionEvaluator.deserialize(orionFile.readText()),
             "Alice64" to AliceEnsembleEvaluator.deserialize(aliceFile.readText())
         )
         val initial = Position.initial()
@@ -32,7 +38,8 @@ class FiveContestantTournamentTest {
                 assertTrue("$name output is outside [-1, 1] for $side", value in -1.0..1.0)
             }
         }
-        // Verify both non-neural contestants return legal moves on the production rules.
+
+        // Verify both non-neural contestants return legal moves on production rules.
         val dice = listOf(1, 2)
         val legalMoves = Rules.legalMoves(initial, Side.WHITE, dice, 0)
         assertTrue("Initial position must have legal moves", legalMoves.isNotEmpty())
@@ -48,20 +55,18 @@ class FiveContestantTournamentTest {
         val pairs = System.getProperty("cosmos.four.tournament.pairs")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.four.tournament.pairs to run the five-contestant tournament", pairs > 0)
 
-        val directory = findRepositoryPath("app/build/nardeai-student-models")
-        val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
-        val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
-        val aliceFile = findRepositoryPath("app/build/nardeai-student-models/cosmos-narde-mlp-alice64-v2-logit.txt")
-
-        assertTrue("Frozen Neural64 model is missing: ${neural64File.absolutePath}", neural64File.isFile)
-        assertTrue("Neural128 model is missing: ${neural128File.absolutePath}", neural128File.isFile)
-        assertTrue("Alice64 model is missing: ${aliceFile.absolutePath}", aliceFile.isFile)
+        val novaFile = asset("nova64.txt")
+        val orionFile = asset("orion128.txt")
+        val aliceFile = asset("alice64.txt")
+        assertTrue("Nova64 packaged model is missing", novaFile.isFile)
+        assertTrue("Orion128 packaged model is missing", orionFile.isFile)
+        assertTrue("Alice64 packaged model is missing", aliceFile.isFile)
 
         val seed = System.getProperty("cosmos.four.tournament.seed")?.toIntOrNull() ?: 20261209
         val maxTurns = System.getProperty("cosmos.four.tournament.maxTurns")?.toIntOrNull() ?: 700
         val report = FiveContestantTournament.run(
-            neural64Snapshot = neural64File.readText(),
-            neural128Snapshot = neural128File.readText(),
+            neural64Snapshot = novaFile.readText(),
+            neural128Snapshot = orionFile.readText(),
             aliceSnapshot = aliceFile.readText(),
             pairsPerMatchup = pairs,
             seed = seed,
@@ -71,20 +76,12 @@ class FiveContestantTournamentTest {
         assertEquals("All ten pairings must be included", 10, report.matchups.size)
         assertEquals("Every paired game must finish", expectedGames, report.completedGames)
 
-        val reportFile = File(directory, "five-contestant-tournament-report.txt")
+        val reportDirectory = File("build/reports")
+        assertTrue("Could not create tournament report directory", reportDirectory.mkdirs() || reportDirectory.isDirectory)
+        val reportFile = File(reportDirectory, "five-contestant-tournament-report.txt")
         reportFile.writeText(report.asText())
         println(report.asText())
         assertTrue("Tournament report must be saved", reportFile.isFile && reportFile.length() > 0)
-    }
-
-    private fun findRepositoryPath(relativePath: String): File {
-        var current: File? = File(System.getProperty("user.dir")).canonicalFile
-        while (current != null) {
-            val candidate = File(current, relativePath)
-            if (candidate.exists()) return candidate
-            current = current.parentFile
-        }
-        error("Required repository path not found from working directory: $relativePath")
     }
 
     private fun findRepositoryFile(relativePath: String): File {
