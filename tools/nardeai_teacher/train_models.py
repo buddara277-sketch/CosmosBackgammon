@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train independent Cosmos 64-, 128-, and 256-wide MLPs from one NardeAI-labelled CSV.
+"""Train Nova64, Orion128 and Aika256 from one NardeAI-labelled CSV.
 
 The exported text snapshots use the explicit
 COSMOS_NARDE_MLP_NARDEAI_V1 format and can be loaded by
@@ -273,7 +273,9 @@ def train_one(hidden: int, xs: np.ndarray, ys: np.ndarray,
     test_baseline_mse = float(np.mean((ys[test_idx] - train_mean) ** 2))
     output = args.output_dir / f"cosmos-narde-mlp-{hidden}.txt"
     export_v1(model, hidden, output)
+    model_names = {64: "Nova64", 128: "Orion128", 256: "Aika256"}
     return {
+        "model_name": model_names[hidden],
         "hidden": hidden,
         "architecture": f"194-{hidden}-{hidden}-1",
         "best_epoch": best_epoch,
