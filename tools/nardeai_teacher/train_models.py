@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train independent Cosmos 64- and 128-wide MLPs from one NardeAI-labelled CSV.
+"""Train independent Cosmos 64-, 128-, and 256-wide MLPs from one NardeAI-labelled CSV.
 
 The exported text snapshots use the explicit
 COSMOS_NARDE_MLP_NARDEAI_V1 format and can be loaded by
@@ -303,7 +303,7 @@ def main() -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     results = []
-    for hidden in (64, 128):
+    for hidden in (64, 128, 256):
         results.append(train_one(hidden, xs, ys, train_idx, val_idx, test_idx, args))
 
     manifest = {
