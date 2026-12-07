@@ -65,7 +65,7 @@ internal object FiveContestantTournament {
         neural128Snapshot: String,
         aliceSnapshot: String,
         aika256Snapshot: String,
-        pairsPerMatchup: Int = 200,
+        pairsPerMatchup: Int = 50,
         seed: Int = 20261209,
         maxTurnsPerGame: Int = 700
     ): Report {
