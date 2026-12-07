@@ -142,7 +142,7 @@ Bot5 is the inaugural champion. Bot5 Pro is eligible to win the title like every
 
 ### Bot5 Pro strategy
 
-Bot5Pro is a separate implementation and does not change Bot or its difficulty-5 profile. It uses production Rules, a depth-2 expectiminimax decision search and a dedicated positional evaluator with the agreed initial weights:
+Bot5Pro is a separate implementation and does not change Bot or its difficulty-5 profile. It uses production Rules and a separate bounded iterative-deepening expectiminimax search (up to three future turns within a 120 ms decision budget), with a dedicated positional evaluator using the agreed initial weights:
 
 - 40% — race tempo / fastest progress toward home;
 - 30% — breadth of occupied-point coverage;
@@ -189,7 +189,7 @@ The incumbent accrues the 50 games of a round before the round's result is appli
 
 ### Implementation status
 
-- Bot5Pro.kt and its legal-move test have been added to feature/cosmos-ai-arena.
+- Bot5Pro.kt, Bot5ProSearch.kt and the legal-move test have been added to feature/cosmos-ai-arena. Bot5 Pro uses its own positional evaluator while retaining a bounded search budget.
 - CosmosChampionshipLedger.kt and its tests have been added for the exact 50-game round / 1,200-game accounting and reign-duration metrics.
 - The multi-model controller, Alice-Train initialization/training, six-contestant championship runner and independent judge are not yet integrated. The existing NardeAI student-training workflow currently trains Nova64, Orion128 and Aika256 only.
 - Do not claim the championship is running until the controller and workflow are implemented and the GitHub Actions run is visibly started. Do not overlap the currently active NardeAI student-training run.
