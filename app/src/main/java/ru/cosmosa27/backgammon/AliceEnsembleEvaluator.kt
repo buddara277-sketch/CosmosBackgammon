@@ -59,6 +59,24 @@ internal class AliceEnsembleEvaluator private constructor(
         }
     }
 
+
+    /**
+     * Creates an independent trainable V1 snapshot without mutating Alice64.
+     * Since 2*sigmoid(x)-1 == tanh(x/2), halving the output layer preserves
+     * Alice64's predictions exactly while allowing NeuralPositionEvaluator to
+     * update the copied weights.
+     */
+    internal fun toTrainableSnapshot(): String = buildString {
+        appendLine("COSMOS_NARDE_MLP_V1")
+        appendLine(width)
+        for (row in w1) appendLine(row.joinToString(","))
+        appendLine(b1.joinToString(","))
+        for (row in w2) appendLine(row.joinToString(","))
+        appendLine(b2.joinToString(","))
+        appendLine(w3.joinToString(",") { (it / 2f).toString() })
+        appendLine(b3 / 2f)
+    }
+
     override fun value(position: Position, sideToMove: Side): Double {
         val input = NeuralPositionEvaluator.encode(position, sideToMove)
         val first = FloatArray(width)
