@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private var trainingMode = false
     private var trainingSession: HumanTrainingSession? = null
     private var trainingSessionSaved = false
+    private val trainingExportRequestCode = 4107
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -163,7 +164,8 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(dp(300), dp(52)))
         root.addView(label("Записывает позиции, варианты и выбранные ходы для обучения", 11f, 0xFFC9AE8B.toInt()))
-        root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
+        root.addView(actionButton("ЭКСПОРТ ЗАПИСЕЙ ИИ") { exportTrainingData() }, LinearLayout.LayoutParams(dp(300), dp(48)))
+        root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(48)))
         val audioButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -429,6 +431,40 @@ class MainActivity : Activity() {
         dialog.setView(actions)
         dialog.setCancelable(true)
         dialog.show()
+    }
+
+    private fun exportTrainingData() {
+        val source = java.io.File(filesDir, "cosmos_ai_human_games.jsonl")
+        if (!source.exists() || source.length() == 0L) {
+            Toast.makeText(this, "Пока нет записанных партий для экспорта", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "application/x-ndjson"
+            putExtra(android.content.Intent.EXTRA_TITLE, "cosmos_ai_human_games.jsonl")
+        }
+        startActivityForResult(intent, trainingExportRequestCode)
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: android.content.Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != trainingExportRequestCode ||
+            resultCode != Activity.RESULT_OK || data?.data == null) return
+        try {
+            val source = java.io.File(filesDir, "cosmos_ai_human_games.jsonl")
+            contentResolver.openOutputStream(data.data!!)?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: throw IllegalStateException("Не удалось открыть выбранный файл")
+            Toast.makeText(this, "Экспорт игровых записей завершён", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Ошибка экспорта: ${error.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showStatistics() {
