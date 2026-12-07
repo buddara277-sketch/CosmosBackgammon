@@ -1,13 +1,7 @@
 name: Android APK
-# APK builds are manual by default; this temporary path trigger runs the requested validation build.
+# APK builds are manual to avoid unexpected builds during development.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - experiment/cosmos-mega-teacher-foundation
-    paths:
-      - "app/src/test/java/ru/cosmosa27/backgammon/FiveContestantTournamentTest.kt"
-      - "app/src/test/java/ru/cosmosa27/backgammon/FourContestantTournamentTest.kt"
 jobs:
   build:
     runs-on: ubuntu-latest
