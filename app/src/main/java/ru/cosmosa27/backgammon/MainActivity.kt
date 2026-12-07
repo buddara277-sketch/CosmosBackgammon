@@ -248,6 +248,8 @@ class MainActivity : Activity() {
         refreshBoard()
         if (trainingMode) {
             game.passOpeningTurnIfNoMoves()
+            val openingSide = if (game.whiteTurn) "белые" else "чёрные"
+            Toast.makeText(this, "Начинают $openingSide. Нажмите на доску для броска", Toast.LENGTH_LONG).show()
             refreshBoard()
         } else if (!game.whiteTurn && !game.gameOver) {
             runBotTurn()
@@ -393,6 +395,10 @@ class MainActivity : Activity() {
         trainingSession?.recordChosenMoves(path)
         if (game.gameOver || game.whiteTurn != wasWhiteTurn) {
             trainingSession?.completeTurn()
+            if (!game.gameOver) {
+                val nextSide = if (game.whiteTurn) "белые" else "чёрные"
+                Toast.makeText(this, "Теперь ходят $nextSide. Нажмите на доску для броска", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
