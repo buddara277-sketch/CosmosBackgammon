@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - experimental/nardeai-128-training
+      - experiment/nardeai-gen3-teacher
     paths:
       - tools/nardeai_teacher/launch-cosmos-students.txt
 
