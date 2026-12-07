@@ -13,7 +13,6 @@ kotlin {
             "ru/cosmosa27/backgammon/ExpertSearch.kt",
             "ru/cosmosa27/backgammon/TeacherDatasetExporter.kt",
             "ru/cosmosa27/backgammon/ExpertSearchBridge.kt",
-            "ru/cosmosa27/backgammon/MegaTeacherGameLogExporter.kt",
             "ru/cosmosa27/backgammon/TeacherExporterCompileStubs.kt",
             "ru/cosmosa27/backgammon/MegaTeacherExporterContractTest.kt",
             "ru/cosmosa27/backgammon/PositionValueEvaluator.kt",
