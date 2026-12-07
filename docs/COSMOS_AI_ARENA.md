@@ -123,3 +123,73 @@ The summary exposes, for every participant:
 `CosmosChampionLedgerTest` covers title changes, defences, persistence/restore and invalid checkpoint intervals.
 
 **Integration boundary:** the ledger component and tests are added, but the multi-model continuous league controller does not yet call it. Do not treat title counters as live until that controller is implemented and writes the serialized ledger alongside each 1,000-game checkpoint.
+
+
+## Updated six-contestant championship — 1,200 games
+
+This section supersedes the earlier 1,000-game-cycle proposal above for the first championship run.
+
+### Contestants
+
+1. Nova64 — trainable neural model.
+2. Orion128 — trainable neural model.
+3. Alice-Train — a separate trainable copy initialized from Alice64; the original Alice64 production/control snapshot is immutable.
+4. Aika256 — trainable neural model.
+5. Bot5 — original algorithmic baseline, never overwritten.
+6. Bot5 Pro — separate algorithmic challenger with its own strategy and search.
+
+Bot5 is the inaugural champion. Bot5 Pro is eligible to win the title like every neural model.
+
+### Bot5 Pro strategy
+
+Bot5Pro is a separate implementation and does not change Bot or its difficulty-5 profile. It uses production Rules, a depth-2 expectiminimax decision search and a dedicated positional evaluator with the agreed initial weights:
+
+- 40% — race tempo / fastest progress toward home;
+- 30% — breadth of occupied-point coverage;
+- 20% — made points and contiguous blockade strength;
+- 10% — distribution / avoidance of isolated single checkers.
+
+These are experimental weights to measure, not assumed optimal values. The tournament report must compare Bot5 Pro directly against original Bot5 and all neural contestants.
+
+### Exact 1,200-game schedule
+
+Each round contains five challenger matchups against the current champion. Each matchup consists of ten games with the same dice seed paired across colours: five games as White and five as Black.
+
+- 5 challengers × 10 games = 50 games per round.
+- 24 rounds × 50 games = exactly 1,200 games.
+- The current champion is excluded from the challenger list; all other five contestants challenge it in every round.
+- After each round, an independent judge selects the champion from the round results under a fixed, predeclared rule. The new champion may be any of the six contestants, including Bot5 or Bot5 Pro.
+- The next round starts against the newly crowned champion.
+- Training weights are not reset between rounds. The championship itself is an evaluation tournament; it must not silently update contestant weights.
+
+The judge must use paired dice and colour swaps. Ties and incomplete/invalid games must have explicit handling; no game may be silently dropped from the 1,200-game total.
+
+### Reign and title measurements
+
+CosmosChampionshipLedger is the ledger for this 1,200-game schedule. It records:
+- title count for each contestant;
+- successful title defences;
+- total games spent holding the title;
+- longest uninterrupted reign in games;
+- current reign duration;
+- round-by-round champion changes and cumulative game count.
+
+The incumbent accrues the 50 games of a round before the round's result is applied. If it defends, its reign continues; if it loses, its reign ends and the new champion starts at zero games held. Bot5 receives the inaugural title at game 0.
+
+### Required final report after game 1,200
+
+- final champion and the round/game where it took the title;
+- title count for every contestant;
+- successful defences;
+- total games held as champion and longest uninterrupted reign;
+- complete champion timeline by round;
+- every matchup's wins/losses, colour split, Mars / result-type split and average turns;
+- confidence intervals and an independent fixed-suite comparison against Bot5, Bot5 Pro, frozen Alice64 and the search teacher where applicable;
+- model snapshot identifiers and checksums, so results are reproducible.
+
+### Implementation status
+
+- Bot5Pro.kt and its legal-move test have been added to feature/cosmos-ai-arena.
+- CosmosChampionshipLedger.kt and its tests have been added for the exact 50-game round / 1,200-game accounting and reign-duration metrics.
+- The multi-model controller, Alice-Train initialization/training, six-contestant championship runner and independent judge are not yet integrated. The existing NardeAI student-training workflow currently trains Nova64, Orion128 and Aika256 only.
+- Do not claim the championship is running until the controller and workflow are implemented and the GitHub Actions run is visibly started. Do not overlap the currently active NardeAI student-training run.
