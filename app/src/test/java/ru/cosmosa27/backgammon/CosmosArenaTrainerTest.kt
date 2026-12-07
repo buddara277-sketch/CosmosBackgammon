@@ -47,4 +47,26 @@ class CosmosArenaTrainerTest {
             .value(Position.initial(), Side.WHITE)
         assertEquals(true, value in -1.0..1.0)
     }
+    @Test
+    fun arenaUsesFeatureEncodingMatchingLoadedCheckpoint() {
+        val position = Position.initial()
+        val legacy = NeuralPositionEvaluator(hidden = 8, seed = 1)
+        val nardeAi = NeuralPositionEvaluator(
+            hidden = 8,
+            seed = 1,
+            nardeAiCompatibleEncoding = true
+        )
+
+        assertArrayEquals(
+            NeuralPositionEvaluator.encode(position, Side.WHITE),
+            legacy.encodePosition(position, Side.WHITE),
+            0f
+        )
+        assertArrayEquals(
+            NeuralPositionEvaluator.encodeNardeAiCompatible(position, Side.WHITE),
+            nardeAi.encodePosition(position, Side.WHITE),
+            0f
+        )
+    }
+
 }
