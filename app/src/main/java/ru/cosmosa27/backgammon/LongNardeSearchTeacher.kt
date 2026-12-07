@@ -24,9 +24,18 @@ internal object LongNardeSearchTeacher {
         }
     }
 
-    fun probability(position: Position, perspective: Side, plies: Int = 2): Double {
+    fun probability(position: Position, perspective: Side, plies: Int = 2): Double =
+        probability(position, perspective, perspective, plies)
+
+    /** Evaluate a position when the actual side to move differs from the scored perspective. */
+    fun probability(
+        position: Position,
+        sideToMove: Side,
+        perspective: Side,
+        plies: Int
+    ): Double {
         require(plies in 1..3)
-        return expect(position, perspective, perspective, plies, HashMap())
+        return expect(position, sideToMove, perspective, plies, HashMap())
     }
 
     private fun expect(
