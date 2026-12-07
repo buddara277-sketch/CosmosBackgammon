@@ -6,7 +6,7 @@ import android.content.res.AssetManager
  * Runtime registry for the three trained contestants.
  *
  * Orion/Nova use the exact NardeAI-compatible 194-feature encoder from training.
- * Alice uses her own sigmoid-logit adapter and legacy Cosmos feature encoding.
+ * Alice uses her sigmoid-logit adapter and legacy Cosmos feature encoding.
  */
 internal object NeuralContestants {
     @Volatile private var orion: PositionValueEvaluator? = null
@@ -20,13 +20,15 @@ internal object NeuralContestants {
     @Synchronized
     fun configure(assets: AssetManager): String? {
         return try {
-            val loadedOrion = assets.open("orion128.txt").bufferedReader().use { it.readText() }
-            val loadedNova = assets.open("nova64.txt").bufferedReader().use { it.readText() }
-            val loadedAlice = assets.open("alice64.txt").bufferedReader().use { it.readText() }
+            val orionSnapshot = assets.open("orion128.txt").bufferedReader().use { it.readText() }
+            val novaSnapshot = assets.open("nova64.txt").bufferedReader().use { it.readText() }
+            val aliceSnapshot = assets.open("alice64.txt").bufferedReader().use { it.readText() }
 
-            val parsedOrion = NeuralPositionEvaluator.deserialize(loadedOrion)
-            val parsedNova = NeuralPositionEvaluator.deserialize(loadedNova)
-            val parsedAlice = AliceEnsembleEvaluator.deserialize(loadedAlice)
+            // Parse all snapshots before publishing any of them, so a partial load
+            // can never leave the game with a mixed set of trained contestants.
+            val parsedOrion = NeuralPositionEvaluator.deserialize(orionSnapshot)
+            val parsedNova = NeuralPositionEvaluator.deserialize(novaSnapshot)
+            val parsedAlice = AliceEnsembleEvaluator.deserialize(aliceSnapshot)
 
             orion = parsedOrion
             nova = parsedNova
@@ -41,10 +43,8 @@ internal object NeuralContestants {
     }
 
     /**
-     * Scores complete legal turns and returns the first operation of the best path.
-     * The rule engine remains the sole authority for legal moves.
-     *
      * Contestant ids: 1 Orion128, 2 Nova64, 3 Alice64.
+     * Uses the same depth-1 expectiminimax policy as the completed tournament.
      */
     fun chooseMove(
         position: Position,
@@ -55,7 +55,6 @@ internal object NeuralContestants {
         allowTwoFromHead: Boolean,
         contestant: Int
     ): Move {
-        require(legalFirstMoves.isNotEmpty())
         val evaluator = when (contestant) {
             1 -> orion
             2 -> nova
@@ -63,33 +62,15 @@ internal object NeuralContestants {
             else -> null
         } ?: error("Trained contestant $contestant is not loaded")
 
-        val legalPaths = Rules.legalMovePaths(
-            position, side, dice, headMoves, allowTwoFromHead
-        ).filter { path -> path.isNotEmpty() && path.first() in legalFirstMoves }
-
-        if (legalPaths.isEmpty()) return legalFirstMoves.first()
-
-        var bestMove = legalFirstMoves.first()
-        var bestValue = Double.NEGATIVE_INFINITY
-
-        for (path in legalPaths) {
-            val next = applyPath(position, side, path)
-            val value = when {
-                next.off(side) >= 15 -> 1_000_000.0
-                next.off(side.opponent()) >= 15 -> -1_000_000.0
-                else -> evaluator.value(next, side)
-            }
-            if (value > bestValue) {
-                bestValue = value
-                bestMove = path.first()
-            }
-        }
-        return bestMove
-    }
-
-    private fun applyPath(start: Position, side: Side, path: List<Move>): Position {
-        var current = start
-        for (move in path) current = Rules.apply(current, side, move)
-        return current
+        return NeuralExpectiminimax.chooseMove(
+            position = position,
+            side = side,
+            dice = dice,
+            headMoves = headMoves,
+            allowTwoFromHead = allowTwoFromHead,
+            legalFirstMoves = legalFirstMoves,
+            evaluator = evaluator,
+            depth = 1
+        )
     }
 }
