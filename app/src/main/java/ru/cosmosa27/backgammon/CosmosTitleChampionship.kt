@@ -73,7 +73,7 @@ internal object CosmosTitleChampionship {
     ) {
         fun asText(): String = buildString {
             appendLine("COSMOS FIVE-PLAYER TITLE CHAMPIONSHIP")
-            appendLine("participants=" + contestants.joinToString(",") { it.title })
+            appendLine("participants=" + CosmosTitleChampionship.contestants.joinToString(",") { it.title })
             appendLine("initialChampion=Bot5 Pro")
             appendLine("requestedRounds=$requestedRounds")
             appendLine("completedRounds=${rounds.size}")
