@@ -3,11 +3,11 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /**
- * Five-contestant round robin including Alice's 64-64 ensemble. Each paired sample reuses the same dice stream
+ * Six-contestant round robin including frozen Alice64 and experimental Aika256. Each paired sample reuses the same dice stream
  * and swaps colors. No model is trained or modified during this tournament.
  */
 internal object FiveContestantTournament {
-    enum class Player { BOT1, BOT5, NOVA64, ORION128, ALICE64 }
+    enum class Player { BOT1, BOT5, NOVA64, ORION128, AIKA256, ALICE64 }
 
     data class Matchup(
         val first: Player,
@@ -28,7 +28,7 @@ internal object FiveContestantTournament {
         val matchups: List<Matchup>
     ) {
         fun asText(): String = buildString {
-            appendLine("COSMOS FIVE-CONTESTANT TOURNAMENT")
+            appendLine("COSMOS SIX-CONTESTANT TOURNAMENT")
             appendLine("pairedGamesPerMatchup=" + pairsPerMatchup)
             appendLine("totalCompletedGames=" + completedGames)
             appendLine("diceSequencesPaired=true")
@@ -64,6 +64,7 @@ internal object FiveContestantTournament {
         neural64Snapshot: String,
         neural128Snapshot: String,
         aliceSnapshot: String,
+        aika256Snapshot: String,
         pairsPerMatchup: Int = 200,
         seed: Int = 20261209,
         maxTurnsPerGame: Int = 700
@@ -72,6 +73,7 @@ internal object FiveContestantTournament {
         val nova64 = NeuralPositionEvaluator.deserialize(neural64Snapshot)
         val orion128 = NeuralPositionEvaluator.deserialize(neural128Snapshot)
         val alice = AliceEnsembleEvaluator.deserialize(aliceSnapshot)
+        val aika256 = NeuralPositionEvaluator.deserialize(aika256Snapshot)
         val players = Player.entries
         val matchups = mutableListOf<Matchup>()
         var completed = 0
@@ -95,7 +97,7 @@ internal object FiveContestantTournament {
 
                     val firstAsWhite = playGame(
                         first, second, firstAsWhite = true,
-                        seed = pairSeed, nova64 = nova64, orion128 = orion128, alice = alice,
+                        seed = pairSeed, nova64 = nova64, orion128 = orion128, aika256 = aika256, alice = alice,
                         maxTurns = maxTurnsPerGame
                     )
                     val secondAsWhite = playGame(
@@ -143,6 +145,7 @@ internal object FiveContestantTournament {
         nova64: NeuralPositionEvaluator,
         orion128: NeuralPositionEvaluator,
         alice: AliceEnsembleEvaluator,
+        aika256: NeuralPositionEvaluator,
         maxTurns: Int
     ): GameResult {
         Bot.resetOpponentStyle()
@@ -193,6 +196,10 @@ internal object FiveContestantTournament {
                     Player.ORION128 -> NeuralExpectiminimax.chooseMove(
                         position, side, remainingDice, headMoves, allowTwoFromHead,
                         legalFirstMoves, orion128, depth = 1
+                    )
+                    Player.AIKA256 -> NeuralExpectiminimax.chooseMove(
+                        position, side, remainingDice, headMoves, allowTwoFromHead,
+                        legalFirstMoves, aika256, depth = 1
                     )
                     Player.ALICE64 -> NeuralExpectiminimax.chooseMove(
                         position, side, remainingDice, headMoves, allowTwoFromHead,
