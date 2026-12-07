@@ -81,6 +81,28 @@ Before promotion:
 - The current NardeAI distillation workflow is separate. Do not start overlapping training runs or overwrite its artifacts while it is active.
 
 
+## Repeated 1,000-game training cycles
+
+A 1,000-game interval is one training cycle and the first measurement checkpoint, not a one-off experiment.
+
+At the end of each cycle:
+1. Save a separate checkpoint of every trainable model and the replay/training state needed to resume.
+2. Run an evaluation tournament on held-out paired seeds, with colours swapped. Keep evaluation games out of the training replay.
+3. Compare every model against the search teacher, the other trainable models, frozen Alice64 control and current champion.
+4. Update the champion only from the evaluation results and append the event to the persistent champion ledger.
+5. Start the next cycle at cycle-game 0, initializing each learner from its latest trained checkpoint. Do not reset learned weights or the all-time statistics.
+6. Continue until stopped; preserve a cycle-by-cycle report and all-time champion history.
+
+Maintain two independent counters:
+- **cycle games:** 0..1,000, reset after each checkpoint;
+- **lifetime training games:** cumulative across all cycles, never reset.
+
+The ledger's gamesCompleted field is the lifetime counter. Checkpoint numbers are sequential (1, 2, 3, ...). Title wins and successful defences are lifetime counts. Bot5 is the inaugural champion; the frozen Alice64 reference remains unchanged, while any trainable Alice copy has a separate checkpoint and identity.
+
+A checkpoint report must include the before/after comparison against the same fixed evaluation suite. A model is not declared stronger from its training-game wins alone.
+
+**Implementation status:** the current trainer still trains one candidate per invocation and the ledger is not yet wired to a multi-model cycle controller. The repeated-cycle policy above is the target contract, not a claim that unattended continuous training is already operational.
+
 ## Championship measurements and historical ledger
 
 `CosmosChampionLedger` stores the championship history independently from the model snapshots.
