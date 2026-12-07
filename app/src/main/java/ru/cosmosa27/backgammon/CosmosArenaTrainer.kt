@@ -240,7 +240,7 @@ internal object CosmosArenaTrainer {
             val agent = agentFor(side, opponent, learnerSide)
             val learnerDecision = agent == Agent.LEARNER
             samples += TurnSample(
-                features = NeuralPositionEvaluator.encode(position, side),
+                features = learner.encodePosition(position, side),
                 side = side,
                 learnerDecision = learnerDecision
             )
