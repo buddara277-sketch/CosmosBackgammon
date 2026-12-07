@@ -8,7 +8,8 @@ import java.io.File
 class CosmosAliceTrainPreparationTest {
     @Test
     fun createsAndTrainsAnIndependentAliceCopy() {
-        val source = File("models/alice/cosmos-narde-mlp-v2-logit.txt")
+        val repositoryRoot = findRepositoryRoot()
+        val source = File(repositoryRoot, "models/alice/cosmos-narde-mlp-v2-logit.txt")
         require(source.isFile) { "Frozen Alice64 snapshot is missing: ${source.absolutePath}" }
 
         val original = AliceEnsembleEvaluator.deserialize(source.readText())
@@ -59,7 +60,7 @@ class CosmosAliceTrainPreparationTest {
         assertTrue("Alice-Train must complete actual training games", trained.completedGames > 0)
         assertTrue("Alice-Train must start from Alice64 weights", trained.initializedFromCheckpoint)
 
-        val outputDir = File("app/build/nardeai-student-models")
+        val outputDir = File(repositoryRoot, "app/build/nardeai-student-models")
         check(outputDir.mkdirs() || outputDir.isDirectory)
         val output = File(outputDir, "cosmos-alice-train.txt")
         output.writeText(trained.modelSnapshot)
@@ -77,5 +78,14 @@ class CosmosAliceTrainPreparationTest {
                 "positions=${trained.positions}, learnerPositions=${trained.learnerPositions}, " +
                 "trainingMSE=${trained.meanSquaredTrainingError}, snapshot=${output.absolutePath}"
         )
+    }
+
+    private fun findRepositoryRoot(): File {
+        var current: File? = File(System.getProperty("user.dir")).canonicalFile
+        while (current != null) {
+            if (File(current, "settings.gradle.kts").isFile) return current
+            current = current.parentFile
+        }
+        error("Repository root not found from the test working directory")
     }
 }
