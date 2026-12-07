@@ -8,64 +8,73 @@ import org.junit.Test
 class CosmosChampionshipLedgerTest {
     @Test
     fun recordsTitlesDefencesAndReignDuration() {
-        val ledger = CosmosChampionshipLedger.start("Bot5")
+        val ledger = CosmosChampionshipLedger.start()
         assertEquals(1200L, CosmosChampionshipLedger.TOTAL_GAMES)
-        assertEquals(50, CosmosChampionshipLedger.GAMES_PER_ROUND)
-        assertEquals(24, CosmosChampionshipLedger.TOTAL_ROUNDS)
+        assertEquals(40, CosmosChampionshipLedger.GAMES_PER_ROUND)
+        assertEquals(30, CosmosChampionshipLedger.TOTAL_ROUNDS)
+        assertEquals(5, CosmosChampionshipLedger.CONTESTANTS.size)
 
-        ledger.recordRound(50, 50, "Orion128")
-        ledger.recordRound(100, 50, "Orion128")
-        val dethronedOrion = ledger.recordRound(150, 50, "Aika256")
-        assertEquals(100L, dethronedOrion.previousChampionReignGames)
+        ledger.recordRound(40, 40, "Orion128")
+        ledger.recordRound(80, 40, "Orion128")
+        val dethronedOrion = ledger.recordRound(120, 40, "Aika256")
+        assertEquals(80L, dethronedOrion.previousChampionReignGames)
         assertEquals(0L, dethronedOrion.newChampionCurrentReignGames)
 
         val counts = ledger.counts().associateBy { it.model }
-        val bot5 = counts.getValue("Bot5")
-        assertEquals(1, bot5.titles)
-        assertEquals(50L, bot5.gamesHeldAsChampion)
-        assertEquals(50L, bot5.longestReignGames)
-        assertFalse(bot5.currentlyChampion)
+        val bot5Pro = counts.getValue("Bot5 Pro")
+        assertEquals(1, bot5Pro.titles)
+        assertEquals(40L, bot5Pro.gamesHeldAsChampion)
+        assertEquals(40L, bot5Pro.longestReignGames)
+        assertFalse(bot5Pro.currentlyChampion)
 
         val orion = counts.getValue("Orion128")
         assertEquals(1, orion.titles)
         assertEquals(1, orion.successfulDefences)
-        assertEquals(100L, orion.gamesHeldAsChampion)
-        assertEquals(100L, orion.longestReignGames)
+        assertEquals(80L, orion.gamesHeldAsChampion)
+        assertEquals(80L, orion.longestReignGames)
 
         val aika = counts.getValue("Aika256")
         assertEquals(1, aika.titles)
         assertEquals(0L, aika.currentReignGames)
         assertTrue(aika.currentlyChampion)
+        assertEquals(5, counts.size)
     }
 
     @Test
     fun exportsPerRoundHistoryAndChampionStatistics() {
-        val ledger = CosmosChampionshipLedger.start("Bot5")
-        ledger.recordRound(50, 50, "Bot5")
+        val ledger = CosmosChampionshipLedger.start()
+        ledger.recordRound(40, 40, "Bot5 Pro")
         val report = ledger.asText()
-        assertTrue(report.contains("totalGames=50"))
-        assertTrue(report.contains("Bot5"))
-        assertTrue(report.contains("gamesHeld=50"))
+        assertTrue(report.contains("totalGames=40"))
+        assertTrue(report.contains("totalRounds=30"))
+        assertTrue(report.contains("gamesPerRound=40"))
+        assertTrue(report.contains("Bot5 Pro"))
+        assertTrue(report.contains("gamesHeld=40"))
         assertTrue(report.contains("DEFENDED"))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsIncorrectRoundSize() {
-        CosmosChampionshipLedger.start("Bot5").recordRound(40, 40, "Nova64")
+        CosmosChampionshipLedger.start().recordRound(50, 50, "Nova64")
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsSkippedOrRepeatedGameCounts() {
-        CosmosChampionshipLedger.start("Bot5").recordRound(100, 50, "Nova64")
+        CosmosChampionshipLedger.start().recordRound(80, 40, "Nova64")
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMoreThan1200Games() {
-        val ledger = CosmosChampionshipLedger.start("Bot5")
-        repeat(24) { round ->
-            val total = (round + 1L) * 50L
-            ledger.recordRound(total, 50, "Bot5")
+        val ledger = CosmosChampionshipLedger.start()
+        repeat(30) { round ->
+            val total = (round + 1L) * 40L
+            ledger.recordRound(total, 40, "Bot5 Pro")
         }
-        ledger.recordRound(1250, 50, "Bot5")
+        ledger.recordRound(1240, 40, "Bot5 Pro")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonParticipantAsChampion() {
+        CosmosChampionshipLedger.start().recordRound(40, 40, "Bot5")
     }
 }
