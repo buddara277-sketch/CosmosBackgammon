@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cosmos-gen2-dispatcher-\${{ github.ref }}
+  group: cosmos-gen2-dispatcher-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
       - name: Checkout CosmosBackgammon
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref }}
+          ref: ${{ github.ref }}
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -98,8 +98,8 @@ jobs:
         run: |
           gradle testDebugUnitTest \
             --tests ru.cosmosa27.backgammon.NardeAiStudentDatasetExporterTest \
-            "-Dcosmos.nardeai.student.dataset.positions=\${{ inputs.positions || '3000' }}" \
-            "-Dcosmos.nardeai.student.dataset.seed=\${{ inputs.seed || '20261209' }}" \
+            "-Dcosmos.nardeai.student.dataset.positions=${{ inputs.positions || '3000' }}" \
+            "-Dcosmos.nardeai.student.dataset.seed=${{ inputs.seed || '20261209' }}" \
             "-Dcosmos.nardeai.student.dataset.maxGames=2000" \
             "-Dcosmos.nardeai.student.dataset.maxTurns=700" \
             "-Dcosmos.nardeai.student.dataset.sampleEvery=2"
@@ -112,7 +112,7 @@ jobs:
           path = Path("app/build/nardeai-student-dataset/nardeai-student-positions.csv")
           with path.open(newline="", encoding="utf-8") as handle:
               rows = list(csv.DictReader(handle))
-          expected = int("\${{ inputs.positions || '3000' }}")
+          expected = int("${{ inputs.positions || '3000' }}")
           games = {row["game_id"] for row in rows}
           phases = {row["phase"] for row in rows}
           if len(rows) < expected:
@@ -258,7 +258,7 @@ jobs:
       - name: Checkout CosmosBackgammon
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref }}
+          ref: ${{ github.ref }}
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -289,7 +289,7 @@ jobs:
         id: tournament_config
         shell: bash
         run: |
-          games="\${{ inputs.games_per_matchup || '100' }}"
+          games="${{ inputs.games_per_matchup || '100' }}"
           if ! [[ "$games" =~ ^[0-9]+$ ]] || (( games < 2 || games % 2 != 0 )); then
             echo "games_per_matchup must be a positive even integer" >&2
             exit 1
@@ -306,7 +306,7 @@ jobs:
         run: |
           gradle testDebugUnitTest \
             --tests ru.cosmosa27.backgammon.FiveContestantTournamentTest \
-            "-Dcosmos.four.tournament.pairs=\${{ steps.tournament_config.outputs.pairs }}" \
+            "-Dcosmos.four.tournament.pairs=${{ steps.tournament_config.outputs.pairs }}" \
             "-Dcosmos.four.tournament.seed=20261209" \
             "-Dcosmos.four.tournament.maxTurns=700"
 
