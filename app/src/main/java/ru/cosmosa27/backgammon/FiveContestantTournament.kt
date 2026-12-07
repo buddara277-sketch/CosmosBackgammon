@@ -102,7 +102,7 @@ internal object FiveContestantTournament {
                     )
                     val secondAsWhite = playGame(
                         first, second, firstAsWhite = false,
-                        seed = pairSeed, nova64 = nova64, orion128 = orion128, alice = alice,
+                        seed = pairSeed, nova64 = nova64, orion128 = orion128, aika256 = aika256, alice = alice,
                         maxTurns = maxTurnsPerGame
                     )
 
