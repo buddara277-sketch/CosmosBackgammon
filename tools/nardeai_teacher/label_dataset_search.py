@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Label Cosmos positions with NardeAI gen2 using its 2-ply expectiminimax policy.
+"""Label Cosmos positions with NardeAI gen2 weights at 2-ply or gen3 search.
 
-Input is the Cosmos TeacherDatasetExporter CSV using NardeAI-compatible raw
-features. Each row is a pre-roll position. The script reconstructs the canonical
-board, enumerates all 21 dice outcomes with their exact probabilities, and
-asks NardeAI's NeuralAgent (expecti depth=1, top-k=6) for the value after each
-roll. The weighted mean is the teacher's pre-roll side-to-move equity.
-
-This is the published gen2-style 2-ply search baseline, not gen3's deeper search.
+Input rows are pre-roll positions in NardeAI's canonical 194-feature format.
+Depth 1 uses the proven 2-ply NeuralAgent path. Depth 2 uses NardeAI's batched
+deepsearch at depth+1 from the pre-roll state, which is the 3-ply gen3 policy.
+The latter must not call NeuralAgent.select_move_value(): upstream only exposes
+the correct search value there for its special depth-1 path.
 """
 
 from __future__ import annotations
@@ -40,6 +38,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--input", required=True, type=Path)
     p.add_argument("--output", required=True, type=Path)
     p.add_argument("--top-k", type=int, default=6)
+    p.add_argument("--depth", type=int, choices=(1, 2), default=1,
+                   help="1 = NardeAI gen2 2-ply; 2 = gen3 3-ply (slower, top-k 3 recommended)")
     p.add_argument("--batch-rows", type=int, default=1,
                    help="Rows per progress chunk; search itself is evaluated one position at a time")
     p.add_argument("--max-rows", type=int, default=0,
@@ -109,7 +109,7 @@ def main() -> int:
         checkpoint=str(checkpoint),
         seed=args.seed,
         mode="expecti",
-        depth=1,
+        depth=args.depth,
         top_k=args.top_k,
     )
 
@@ -152,12 +152,29 @@ def main() -> int:
                         off_opp=off_opp,
                         turn_index=turn,
                     )
-                    equity = 0.0
-                    for pips, probability in ALL_ROLLS:
-                        rolled = state.with_dice(pips)
-                        moves = legal_moves(rolled)
-                        _, roll_value = teacher.select_move_value(rolled, moves)
-                        equity += float(probability) * float(roll_value)
+                    if args.depth == 1:
+                        # NardeAI's fast, exact 2-ply path. The row is pre-roll,
+                        # so average the correctly searched value over all 21 rolls.
+                        equity = 0.0
+                        for pips, probability in ALL_ROLLS:
+                            rolled = state.with_dice(pips)
+                            moves = legal_moves(rolled)
+                            _, roll_value = teacher.select_move_value(rolled, moves)
+                            equity += float(probability) * float(roll_value)
+                    else:
+                        # gen3 = gen2 checkpoint with expectiminimax depth=2
+                        # (3-ply). Evaluate the pre-roll state directly. _V
+                        # expands the first 21-roll chance node itself; depth+1
+                        # accounts for the root move before the two reply plies.
+                        # Clear per-position caches to bound memory during a
+                        # large dataset export while retaining transpositions
+                        # within each search tree.
+                        search = getattr(teacher, "_search", None)
+                        if search is None or not callable(getattr(search, "_V", None)):
+                            raise RuntimeError("Pinned NardeAI deepsearch API is unavailable")
+                        search._vmemo.clear()
+                        search._vcache.clear()
+                        equity = float(search._V(state, args.depth + 1))
                     if not math.isfinite(equity) or not -1.00001 <= equity <= 1.00001:
                         raise ValueError(f"invalid search equity {equity}")
                     equity = max(-1.0, min(1.0, equity))
@@ -169,13 +186,14 @@ def main() -> int:
                 row["teacher_source"] = teacher_source
                 row["teacher_encoding"] = "nardeai_raw_194_v1"
                 row["teacher_target_kind"] = "normalized_equity"
-                row["teacher_search"] = f"expecti_depth1_top{args.top_k}_all21_rolls"
+                row["teacher_search"] = f"expecti_depth{args.depth}_top{args.top_k}_all21_rolls"
                 writer.writerow(row)
                 count += 1
                 if count % args.batch_rows == 0:
                     print(f"labelled {count} positions", flush=True)
 
-    print(f"Labelled {count} positions with NardeAI 2-ply expectiminimax.")
+    plies = args.depth + 1
+    print(f"Labelled {count} positions with NardeAI {plies}-ply expectiminimax (depth={args.depth}, top_k={args.top_k}).")
     print(f"Teacher checkpoint SHA-256: {checkpoint_sha256}")
     print("target is normalized equity, not calibrated win probability.")
     print(f"Output: {destination}")
