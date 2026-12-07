@@ -7,6 +7,7 @@ import org.junit.Test
 import java.io.File
 
 /**
+ * APK validation uses the frozen packaged model assets; no training is performed here.
  * Paired round-robin: Bot1, Bot5, Nova64, Orion128 and Alice64.
  * Prefer freshly trained workflow snapshots when supplied; otherwise use the
  * exact frozen model snapshots packaged with the Android app.
