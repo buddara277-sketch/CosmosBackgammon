@@ -89,10 +89,9 @@ jobs:
           python -m pip install -e ./NardeAI
 
       - name: Verify student and Alice training contracts
-        env:
-          PYTHONPATH: tools/nardeai_teacher
+        working-directory: tools/nardeai_teacher
         run: |
-          python -m unittest tools/nardeai_teacher.test_train_models tools.nardeai_teacher.test_train_alice -v
+          python -m unittest test_train_models test_train_alice -v
 
       - name: Export requested positions using production game rules
         run: |
