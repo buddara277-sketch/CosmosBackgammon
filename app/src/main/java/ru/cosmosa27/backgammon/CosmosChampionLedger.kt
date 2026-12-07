@@ -59,7 +59,7 @@ internal class CosmosChampionLedger private constructor(
 
         gamesCompleted = totalGames
         val event = Event(
-            checkpoint = history.size + 1,
+            checkpoint = history.size,
             gamesCompleted = totalGames,
             previousChampion = previous,
             champion = winner,
