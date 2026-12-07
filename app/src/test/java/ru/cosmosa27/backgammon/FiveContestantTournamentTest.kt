@@ -15,9 +15,9 @@ import java.io.File
  */
 class FiveContestantTournamentTest {
     private fun modelFile(trainedName: String, packagedName: String): File {
-        val trained = findRepositoryFile("app/build/nardeai-student-models/$trainedName")
+        val trained = repositoryPath("app/build/nardeai-student-models/$trainedName")
         if (trained.isFile) return trained
-        return findRepositoryFile("app/src/main/assets/$packagedName")
+        return repositoryPath("app/src/main/assets/$packagedName")
     }
 
     @Test
@@ -91,13 +91,15 @@ class FiveContestantTournamentTest {
         assertTrue("Tournament report must be saved", reportFile.isFile && reportFile.length() > 0)
     }
 
-    private fun findRepositoryFile(relativePath: String): File {
+    private fun repositoryPath(relativePath: String): File {
         var current: File? = File(System.getProperty("user.dir")).canonicalFile
         while (current != null) {
             val candidate = File(current, relativePath)
             if (candidate.isFile) return candidate
             current = current.parentFile
         }
-        error("Repository file not found from working directory: $relativePath")
+        // Return the expected repository-relative path so callers can apply
+        // their own fallback and produce a precise missing-file assertion.
+        return File(File(System.getProperty("user.dir")).canonicalFile, relativePath)
     }
 }
