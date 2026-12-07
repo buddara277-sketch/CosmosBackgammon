@@ -363,7 +363,7 @@ class MainActivity : Activity() {
                 resultType = if (completedGame) result?.type else null,
                 completedGame = completedGame
             )
-            java.io.File(filesDir, "cosmos_ai_human_games.jsonl").appendText(line + "\\n", Charsets.UTF_8)
+            java.io.File(filesDir, "cosmos_ai_human_games.jsonl").appendText(line + "\n", Charsets.UTF_8)
             val prefs = getSharedPreferences("history", MODE_PRIVATE)
             prefs.edit().putInt("trainingGamesRecorded", prefs.getInt("trainingGamesRecorded", 0) + 1).apply()
             trainingSessionSaved = true
@@ -386,7 +386,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun recordTrainingMove(path: List<Move>, sideBeforeMove: Side, wasWhiteTurn: Boolean) {
+    private fun recordTrainingMove(path: List<Move>, wasWhiteTurn: Boolean) {
         if (!trainingMode) return
         trainingSession?.recordChosenMoves(path)
         if (game.gameOver || game.whiteTurn != wasWhiteTurn) {
@@ -1029,7 +1029,7 @@ class MainActivity : Activity() {
                     ensureTrainingTurnStarted()
                     val wasWhiteTurn = game.whiteTurn
                     if (game.moveTo(selected, -1)) {
-                        recordTrainingMove(path, humanSide, wasWhiteTurn)
+                        recordTrainingMove(path, wasWhiteTurn)
                         animateMovePath(path, humanSide)
                         selected = -1
                         legalTargets = emptySet()
