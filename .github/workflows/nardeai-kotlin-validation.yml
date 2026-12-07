@@ -1,0 +1,50 @@
+name: "NardeAI tournament Kotlin validation"
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/nardeai-gen3-teacher
+    paths:
+      - app/src/main/java/ru/cosmosa27/backgammon/FiveContestantTournament.kt
+      - app/src/test/java/ru/cosmosa27/backgammon/FiveContestantTournamentTest.kt
+      - .github/workflows/nardeai-kotlin-validation.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nardeai-kotlin-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout experimental branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Compile app and unit-test Kotlin sources only
+        run: gradle compileDebugUnitTestKotlin
