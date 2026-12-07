@@ -14,7 +14,7 @@ import java.io.File
  * Tests deserialize and infer only; they never train or rewrite model weights.
  */
 class FiveContestantTournamentTest {
-    // APK preflight: verify packaged neural assets without retraining.
+    // APK preflight: verify packaged neural assets without retraining; weights stay frozen.
     private fun modelFile(trainedName: String, packagedName: String): File {
         val trained = repositoryPath("app/build/nardeai-student-models/$trainedName")
         if (trained.isFile) return trained
