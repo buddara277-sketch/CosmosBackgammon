@@ -332,6 +332,9 @@ internal class LongNardeTeacherEvaluator(
     init { require(plies in 1..3) }
 
     override fun value(position: Position, sideToMove: Side): Double =
-        (LongNardeSearchTeacher.probability(position, sideToMove, plies) * 2.0 - 1.0)
+        value(position, sideToMove, sideToMove)
+
+    override fun value(position: Position, sideToMove: Side, perspective: Side): Double =
+        (LongNardeSearchTeacher.probability(position, sideToMove, perspective, plies) * 2.0 - 1.0)
             .coerceIn(-1.0, 1.0)
 }
