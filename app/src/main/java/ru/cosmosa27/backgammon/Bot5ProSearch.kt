@@ -1,13 +1,14 @@
 package ru.cosmosa27.backgammon
 
 /**
- * Поиск для экспертного уровня.
+ * Bot5 Pro — неизменный эталон бескомпромиссной стратегии.
  *
- * Полные допустимые последовательности берутся из production Rules.
- * Поиск учитывает вероятности всех 21 броска костей и использует
- * итеративное углубление с ограничением ветвления по статической оценке.
- * Ограничение ветвления позволяет тратить вычисления на несколько сильных
- * продолжений, а не обрывать почти весь поиск из-за перебора слабых вариантов.
+ * Стратегия фиксирована: 40% темп продвижения к дому, 30% широкое покрытие
+ * доски и рассредоточение, 20% блоки, 10% безопасность.
+ *
+ * Никакой адаптации под конкретного соперника, обучения по ходу турнира,
+ * смягчения стратегии или автоматической перенастройки весов. Изменения
+ * допускаются только отдельным осознанным обновлением версии стратегии.
  */
 internal object Bot5ProSearch {
     private data class DiceRoll(val dice: List<Int>, val weight: Int)
@@ -34,6 +35,12 @@ internal object Bot5ProSearch {
             add(DiceRoll(if (a == b) listOf(a, a, a, a) else listOf(a, b), if (a == b) 1 else 2))
         }
     }
+
+    // Fixed strategy contract. Do not tune per opponent or during a championship.
+    private const val PROGRESS_WEIGHT = 40.0
+    private const val COVERAGE_WEIGHT = 30.0
+    private const val BLOCKADE_WEIGHT = 20.0
+    private const val SAFETY_WEIGHT = 10.0
 
     // 120 ms is a bounded mobile budget; iterative deepening keeps a completed result.
     private const val THINK_TIME_NANOS = 120_000_000L
@@ -62,13 +69,11 @@ internal object Bot5ProSearch {
             .map { it.path }
         if (fullPaths.isEmpty()) return legalFirstMoves.first()
 
-        // Fallback is ready before deeper search starts.
         var bestPath = fullPaths.first()
         deadline = System.nanoTime() + THINK_TIME_NANOS
         nodes = 0
         table.clear()
 
-        // Only a fully completed iteration can replace the current best path.
         for (depth in 1..MAX_TURNS) {
             var iterationBest: List<Move>? = null
             var iterationValue = Double.NEGATIVE_INFINITY
@@ -141,11 +146,6 @@ internal object Bot5ProSearch {
         return result
     }
 
-    /**
-     * Removes move-order duplicates that reach the same board, then keeps the
-     * strongest candidates for the side to move. The opponent is ranked against
-     * our perspective, so its most damaging replies are searched first.
-     */
     private fun rankPaths(
         paths: List<List<Move>>,
         start: Position,
@@ -186,13 +186,45 @@ internal object Bot5ProSearch {
     }
 
     /**
-     * Bot5 Pro's distinct strategy: race tempo 40%, board coverage 30%,
-     * made points / primes 20%, and distribution / safety 10%.
-     * Every component is normalized before weighting.
+     * Coverage is deliberately anti-clustering, not just a count of occupied points:
+     * it rewards distinct points and all four route sectors, then penalizes piling
+     * checkers on one point or concentrating nearly the whole army in one sector.
      */
-    private fun strategicScore(position: Position, side: Side): Double {
+    internal fun coverageScore(position: Position, side: Side): Double {
+        val sectorCheckers = IntArray(4)
+        val sectorOccupied = BooleanArray(4)
+        var occupiedPoints = 0
+        var maxPointStack = 0
+
+        for (progress in 0..23) {
+            val count = maxOf(0, position.points[side.pointAt(progress)] * side.sign)
+            if (count == 0) continue
+            occupiedPoints++
+            maxPointStack = maxOf(maxPointStack, count)
+            val sector = progress / 6
+            sectorCheckers[sector] += count
+            sectorOccupied[sector] = true
+        }
+
+        val occupiedSectors = sectorOccupied.count { it }
+        val maxSectorLoad = sectorCheckers.maxOrNull() ?: 0
+
+        val distinctPointSpread = (occupiedPoints / 15.0).coerceIn(0.0, 1.0)
+        val routeSectorSpread = occupiedSectors / 4.0
+        val sectorBalance = (1.0 - maxSectorLoad / 15.0).coerceIn(0.0, 1.0)
+        val pointBalance = (1.0 - maxPointStack / 15.0).coerceIn(0.0, 1.0)
+
+        // Fixed 40/30/20/10 contract: these four terms form the 30% coverage block.
+        val quality = 0.40 * distinctPointSpread +
+            0.25 * routeSectorSpread +
+            0.20 * sectorBalance +
+            0.15 * pointBalance
+        return quality * COVERAGE_WEIGHT
+    }
+
+    /** Test-visible strategic score; production evaluation uses the same function. */
+    internal fun strategicScore(position: Position, side: Side): Double {
         var pip = 0.0
-        var occupied = 0
         var made = 0
         var isolated = 0
         var currentPrime = 0
@@ -200,10 +232,7 @@ internal object Bot5ProSearch {
 
         for (progress in 0..23) {
             val count = maxOf(0, position.points[side.pointAt(progress)] * side.sign)
-            if (count > 0) {
-                occupied++
-                pip += count * (24 - progress)
-            }
+            if (count > 0) pip += count * (24 - progress)
             if (count >= 2) {
                 made++
                 currentPrime++
@@ -214,14 +243,13 @@ internal object Bot5ProSearch {
             }
         }
 
-        val progressScore = -(pip / 360.0).coerceIn(0.0, 1.0) * 40.0
-        val coverageScore = (occupied / 24.0) * 30.0
+        val progressScore = -(pip / 360.0).coerceIn(0.0, 1.0) * PROGRESS_WEIGHT
         val blockadeScore = (
             0.7 * (made / 12.0).coerceIn(0.0, 1.0) +
                 0.3 * (longestPrime / 6.0).coerceIn(0.0, 1.0)
-            ) * 20.0
-        val safetyScore = (1.0 - isolated / 15.0).coerceIn(0.0, 1.0) * 10.0
+            ) * BLOCKADE_WEIGHT
+        val safetyScore = (1.0 - isolated / 15.0).coerceIn(0.0, 1.0) * SAFETY_WEIGHT
 
-        return progressScore + coverageScore + blockadeScore + safetyScore
+        return progressScore + coverageScore(position, side) + blockadeScore + safetyScore
     }
 }

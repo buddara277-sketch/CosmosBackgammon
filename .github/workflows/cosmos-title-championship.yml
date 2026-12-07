@@ -6,8 +6,11 @@ on:
       - feature/cosmos-ai-championship
     paths:
       - "app/src/main/java/ru/cosmosa27/backgammon/CosmosTitleChampionship.kt"
+      - "app/src/main/java/ru/cosmosa27/backgammon/Bot5ProSearch.kt"
+      - "app/src/main/java/ru/cosmosa27/backgammon/Bot5Pro.kt"
       - "app/src/main/java/ru/cosmosa27/backgammon/CosmosChampionshipLedger.kt"
       - "app/src/test/java/ru/cosmosa27/backgammon/CosmosTitleChampionshipTest.kt"
+      - "app/src/test/java/ru/cosmosa27/backgammon/Bot5ProTest.kt"
       - "app/src/test/java/ru/cosmosa27/backgammon/CosmosAliceTrainPreparationTest.kt"
       - "tools/nardeai_teacher/train_models.py"
       - ".github/workflows/cosmos-title-championship.yml"
