@@ -1,0 +1,67 @@
+package ru.cosmosa27.backgammon
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class CosmosTitleChampionshipTest {
+    @Test
+    fun runsConfiguredFivePlayerChampionshipAndPersistsEveryRound() {
+        val modelDirectory = findRepositoryPath("app/build/nardeai-student-models")
+        val files = mapOf(
+            CosmosTitleChampionship.Agent.NOVA64 to File(modelDirectory, "cosmos-narde-mlp-64.txt"),
+            CosmosTitleChampionship.Agent.ORION128 to File(modelDirectory, "cosmos-narde-mlp-128.txt"),
+            CosmosTitleChampionship.Agent.ALICE_TRAIN to File(modelDirectory, "cosmos-alice-train.txt"),
+            CosmosTitleChampionship.Agent.AIKA256 to File(modelDirectory, "cosmos-narde-mlp-256.txt")
+        )
+        for ((agent, file) in files) {
+            assertTrue("${agent.title} snapshot is missing: ${file.absolutePath}", file.isFile)
+        }
+
+        val frozenAlice = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
+        val snapshots = files.mapValues { (_, file) -> file.readText() }
+        val rounds = System.getProperty("cosmos.championship.rounds")?.toIntOrNull() ?: 30
+        val maxTurns = System.getProperty("cosmos.championship.maxTurns")?.toIntOrNull() ?: 700
+        val outputDirectory = findRepositoryPath("app/build/cosmos-championship")
+        check(outputDirectory.mkdirs() || outputDirectory.isDirectory)
+
+        val report = CosmosTitleChampionship.run(
+            snapshots = snapshots,
+            frozenAliceSnapshot = frozenAlice.readText(),
+            rounds = rounds,
+            seed = 20261209,
+            maxTurnsPerGame = maxTurns,
+            onRoundCompleted = { partial ->
+                File(outputDirectory, "cosmos-championship-progress.txt").writeText(partial)
+            }
+        )
+
+        assertEquals(rounds * CosmosChampionshipLedger.GAMES_PER_ROUND, report.completedGames)
+        assertEquals(rounds, report.rounds.size)
+        assertEquals(5, CosmosChampionshipLedger.CONTESTANTS.size)
+        assertTrue(report.judgeScores.containsKey(CosmosTitleChampionship.Agent.BOT5_BASELINE))
+        assertTrue(report.judgeScores.containsKey(CosmosTitleChampionship.Agent.ALICE64_BASELINE))
+
+        val reportFile = File(outputDirectory, "cosmos-championship-report.txt")
+        reportFile.writeText(report.asText())
+        println(report.asText())
+        assertTrue("Championship report must be saved", reportFile.isFile && reportFile.length() > 0)
+    }
+
+    private fun findRepositoryPath(relativePath: String): File {
+        var current: File? = File(System.getProperty("user.dir")).canonicalFile
+        while (current != null) {
+            val candidate = File(current, relativePath)
+            if (candidate.exists()) return candidate
+            current = current.parentFile
+        }
+        error("Required repository path not found: $relativePath")
+    }
+
+    private fun findRepositoryFile(relativePath: String): File {
+        val candidate = findRepositoryPath(relativePath)
+        check(candidate.isFile) { "Required repository file not found: ${candidate.absolutePath}" }
+        return candidate
+    }
+}
