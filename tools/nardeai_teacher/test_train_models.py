@@ -1,13 +1,13 @@
 """Unit tests for the NardeAI student training transforms.
 
-Run manually with: python -m unittest tools/nardeai_teacher/test_train_models.py
+Run from this directory with: python -m unittest test_train_models test_train_alice -v
 """
 
 import unittest
 
 import numpy as np
 
-from tools.nardeai_teacher.train_models import mirror_features
+from train_models import mirror_features
 
 
 class MirrorFeatureTests(unittest.TestCase):
