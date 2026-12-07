@@ -8,7 +8,8 @@ import java.io.File
 class CosmosTitleChampionshipTest {
     @Test
     fun runsConfiguredFivePlayerChampionshipAndPersistsEveryRound() {
-        val modelDirectory = findRepositoryPath("app/build/nardeai-student-models")
+        val repositoryRoot = findRepositoryRoot()
+        val modelDirectory = File(repositoryRoot, "app/build/nardeai-student-models")
         val files = mapOf(
             CosmosTitleChampionship.Agent.NOVA64 to File(modelDirectory, "cosmos-narde-mlp-64.txt"),
             CosmosTitleChampionship.Agent.ORION128 to File(modelDirectory, "cosmos-narde-mlp-128.txt"),
@@ -23,7 +24,7 @@ class CosmosTitleChampionshipTest {
         val snapshots = files.mapValues { (_, file) -> file.readText() }
         val rounds = System.getProperty("cosmos.championship.rounds")?.toIntOrNull() ?: 30
         val maxTurns = System.getProperty("cosmos.championship.maxTurns")?.toIntOrNull() ?: 700
-        val outputDirectory = findRepositoryPath("app/build/cosmos-championship")
+        val outputDirectory = File(repositoryRoot, "app/build/cosmos-championship")
         check(outputDirectory.mkdirs() || outputDirectory.isDirectory)
 
         val report = CosmosTitleChampionship.run(
@@ -49,18 +50,17 @@ class CosmosTitleChampionshipTest {
         assertTrue("Championship report must be saved", reportFile.isFile && reportFile.length() > 0)
     }
 
-    private fun findRepositoryPath(relativePath: String): File {
+    private fun findRepositoryRoot(): File {
         var current: File? = File(System.getProperty("user.dir")).canonicalFile
         while (current != null) {
-            val candidate = File(current, relativePath)
-            if (candidate.exists()) return candidate
+            if (File(current, "settings.gradle.kts").isFile) return current
             current = current.parentFile
         }
-        error("Required repository path not found: $relativePath")
+        error("Repository root not found from the test working directory")
     }
 
     private fun findRepositoryFile(relativePath: String): File {
-        val candidate = findRepositoryPath(relativePath)
+        val candidate = File(findRepositoryRoot(), relativePath)
         check(candidate.isFile) { "Required repository file not found: ${candidate.absolutePath}" }
         return candidate
     }
