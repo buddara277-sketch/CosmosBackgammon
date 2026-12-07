@@ -151,9 +151,9 @@ internal object CosmosArenaTrainer {
             while (replay.size > config.replayCapacity) replay.removeFirst()
 
             val batchCount = minOf(config.replayBatchSize, replay.size)
+            val replaySnapshot = replay.toList()
             repeat(batchCount) {
-                val index = random.nextInt(replay.size)
-                val sample = replay.elementAt(index)
+                val sample = replaySnapshot[random.nextInt(replaySnapshot.size)]
                 errorSum += learner.trainFeatures(
                     sample.features, sample.target, config.learningRate
                 )
