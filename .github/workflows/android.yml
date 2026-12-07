@@ -7,6 +7,7 @@ on:
       - experiment/cosmos-mega-teacher-foundation
     paths:
       - .github/workflows/android.yml
+      - app/src/test/java/ru/cosmosa27/backgammon/FiveContestantTournamentTest.kt
 jobs:
   build:
     runs-on: ubuntu-latest
