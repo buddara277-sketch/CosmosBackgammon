@@ -134,15 +134,17 @@ internal class NeuralPositionEvaluator(
         }
     }
 
-    /** Value in [-1, 1], from the perspective of the side to move. */
-    override fun value(position: Position, sideToMove: Side): Double {
-        val features = if (nardeAiCompatibleEncoding) {
-            encodeNardeAiCompatible(position, sideToMove)
+    /** Encode a board using the exact feature convention of this checkpoint. */
+    internal fun encodePosition(position: Position, perspective: Side): FloatArray =
+        if (nardeAiCompatibleEncoding) {
+            encodeNardeAiCompatible(position, perspective)
         } else {
-            encode(position, sideToMove)
+            encode(position, perspective)
         }
-        return valueFeatures(features)
-    }
+
+    /** Value in [-1, 1], from the perspective of the side to move. */
+    override fun value(position: Position, sideToMove: Side): Double =
+        valueFeatures(encodePosition(position, sideToMove))
 
     internal fun valueFeatures(input: FloatArray): Double =
         forward(input).value.toDouble()
