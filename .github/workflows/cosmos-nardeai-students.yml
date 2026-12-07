@@ -1,4 +1,4 @@
-name: Cosmos NardeAI gen3 teacher 64, 128 and 256 student training
+name: NardeAI training: Nova64, Orion128 and Aika256
 
 on:
   workflow_dispatch:
@@ -142,7 +142,7 @@ jobs:
             --top-k 3 \
             --batch-rows 10
 
-      - name: Train independent Cosmos 64, 128 and 256 models
+      - name: Train Nova64, Orion128 and Aika256 (Alice remains frozen)
         run: |
           python tools/nardeai_teacher/train_models.py \
             --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
@@ -212,11 +212,11 @@ jobs:
               report.write_text("\n".join(lines), encoding="utf-8")
           PY
 
-      - name: Upload Cosmos 64, 128 and 256 weights and metrics
+      - name: Upload Nova64, Orion128 and Aika256 weights and metrics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cosmos-nardeai-gen3-students-64-128-256
+          name: nardeai-nova64-orion128-aika256
           path: |
             app/build/nardeai-student-models/cosmos-narde-mlp-64.txt
             app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
