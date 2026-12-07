@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: cosmos-title-championship
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   prepare-and-run:
