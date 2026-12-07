@@ -1,0 +1,327 @@
+name: Cosmos Gen2 teacher, three students and five-contestant tournament
+
+on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - ".github/workflows/cosmos-gen2-dispatcher.yml"
+      - "app/src/test/java/ru/cosmosa27/backgammon/FiveContestantTournamentTest.kt"
+  workflow_dispatch:
+    inputs:
+      positions:
+        description: "Number of Cosmos training positions"
+        required: true
+        default: "3000"
+        type: string
+      seed:
+        description: "Deterministic dataset seed"
+        required: true
+        default: "20261209"
+        type: string
+      games_per_matchup:
+        description: "Completed games per pairing (must be even for color swap)"
+        required: true
+        default: "100"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cosmos-gen2-dispatcher-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  teacher-and-students:
+    name: Export, label and train all three models
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout CosmosBackgammon
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Checkout pinned NardeAI Gen2
+        uses: actions/checkout@v4
+        with:
+          repository: ruslan-shikh/NardeAI
+          ref: ae846a3df76e985c9e0341583407afbd3386c54a
+          path: NardeAI
+          persist-credentials: false
+
+      - name: Verify pinned Gen2 checkpoint
+        run: |
+          test -s NardeAI/checkpoints/gen/gen2.pt
+          sha256sum NardeAI/checkpoints/gen/gen2.pt
+          git -C NardeAI rev-parse HEAD
+
+      - name: Install CPU training and teacher dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./NardeAI
+
+      - name: Verify student and Alice training contracts
+        env:
+          PYTHONPATH: tools/nardeai_teacher
+        run: |
+          python -m unittest tools/nardeai_teacher.test_train_models tools.nardeai_teacher.test_train_alice -v
+
+      - name: Export requested positions using production game rules
+        run: |
+          gradle testDebugUnitTest \
+            --tests ru.cosmosa27.backgammon.NardeAiStudentDatasetExporterTest \
+            "-Dcosmos.nardeai.student.dataset.positions=\${{ inputs.positions || '3000' }}" \
+            "-Dcosmos.nardeai.student.dataset.seed=\${{ inputs.seed || '20261209' }}" \
+            "-Dcosmos.nardeai.student.dataset.maxGames=2000" \
+            "-Dcosmos.nardeai.student.dataset.maxTurns=700" \
+            "-Dcosmos.nardeai.student.dataset.sampleEvery=2"
+
+      - name: Validate raw dataset before teacher labelling
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          path = Path("app/build/nardeai-student-dataset/nardeai-student-positions.csv")
+          with path.open(newline="", encoding="utf-8") as handle:
+              rows = list(csv.DictReader(handle))
+          expected = int("\${{ inputs.positions || '3000' }}")
+          games = {row["game_id"] for row in rows}
+          phases = {row["phase"] for row in rows}
+          if len(rows) < expected:
+              raise SystemExit(f"Expected at least {expected} positions, got {len(rows)}")
+          if len(games) < 30:
+              raise SystemExit(f"Too few distinct games for game-level splits: {len(games)}")
+          if not {"opening", "middle", "endgame"}.issubset(phases):
+              raise SystemExit(f"Missing game phases: {sorted(phases)}")
+          print(f"Raw dataset OK: {len(rows)} positions from {len(games)} games; phases={sorted(phases)}")
+          PY
+
+      - name: Run 20-position Gen2 teacher pilot
+        run: |
+          python tools/nardeai_teacher/label_dataset_search.py \
+            --nardeai-root NardeAI \
+            --checkpoint NardeAI/checkpoints/gen/gen2.pt \
+            --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
+            --output app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv \
+            --top-k 6 \
+            --max-rows 20
+
+      - name: Validate Gen2 pilot and exact checkpoint provenance
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          path = Path("app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv")
+          with path.open(newline="", encoding="utf-8") as handle:
+              rows = list(csv.DictReader(handle))
+          if len(rows) != 20:
+              raise SystemExit(f"Expected 20 pilot labels, got {len(rows)}")
+          for index, row in enumerate(rows, 1):
+              equity = float(row["teacher_equity"])
+              if not -1.00001 <= equity <= 1.00001:
+                  raise SystemExit(f"Invalid equity at pilot row {index}: {equity}")
+              if row["teacher_encoding"] != "nardeai_raw_194_v1":
+                  raise SystemExit(f"Unexpected feature encoding at pilot row {index}")
+              if row["teacher_search"] != "expecti_depth1_top6_all21_rolls":
+                  raise SystemExit(f"Unexpected search mode at pilot row {index}")
+              if not row["teacher_source"]:
+                  raise SystemExit(f"Missing checkpoint provenance at pilot row {index}")
+          if len({r["teacher_source"] for r in rows}) != 1:
+              raise SystemExit("Pilot mixed teacher checkpoint hashes")
+          print("Gen2 pilot passed: 20/20 labels, 21 dice outcomes, top-k=6.")
+          PY
+
+      - name: Label complete dataset with NardeAI Gen2
+        run: |
+          python tools/nardeai_teacher/label_dataset_search.py \
+            --nardeai-root NardeAI \
+            --checkpoint NardeAI/checkpoints/gen/gen2.pt \
+            --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
+            --output app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
+            --top-k 6 \
+            --batch-rows 10
+
+      - name: Preserve frozen original Alice64 snapshot
+        run: |
+          mkdir -p app/build/nardeai-student-models
+          cp models/alice/cosmos-narde-mlp-v2-logit.txt \
+            app/build/nardeai-student-models/alice64-baseline-v2-logit.txt
+          sha256sum app/build/nardeai-student-models/alice64-baseline-v2-logit.txt
+
+      - name: Train Nova64 and Orion128 from same Gen2 labels
+        run: |
+          python tools/nardeai_teacher/train_models.py \
+            --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
+            --output-dir app/build/nardeai-student-models \
+            --seed 20261208 \
+            --epochs 120 \
+            --patience 14 \
+            --batch-size 512 \
+            --device cpu
+
+      - name: Train Alice64 V2 from same Gen2 labels
+        run: |
+          python tools/nardeai_teacher/train_alice.py \
+            --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
+            --output-dir app/build/nardeai-student-models \
+            --seed 20261208 \
+            --epochs 120 \
+            --patience 14 \
+            --batch-size 512 \
+            --device cpu
+
+      - name: Validate all three model snapshots
+        run: |
+          python - <<'PY'
+          import math
+          from pathlib import Path
+          root = Path("app/build/nardeai-student-models")
+          specs = {
+              "cosmos-narde-mlp-64.txt": ("COSMOS_NARDE_MLP_NARDEAI_V1", 64),
+              "cosmos-narde-mlp-128.txt": ("COSMOS_NARDE_MLP_NARDEAI_V1", 128),
+              "cosmos-narde-mlp-alice64-v2-logit.txt": ("COSMOS_NARDE_MLP_V2", 64),
+          }
+          for filename, (header, width) in specs.items():
+              path = root / filename
+              lines = path.read_text(encoding="utf-8").strip().splitlines()
+              if lines[0] != header or int(lines[1]) != width:
+                  raise SystemExit(f"Wrong model header/width: {filename}")
+              offset = 3 if header == "COSMOS_NARDE_MLP_V2" else 2
+              if offset == 3 and lines[2] != "SIGMOID_LOGIT":
+                  raise SystemExit("Alice snapshot is not SIGMOID_LOGIT")
+              values = [float(x) for line in lines[offset:] for x in line.split(",")]
+              if not all(math.isfinite(x) for x in values):
+                  raise SystemExit(f"Non-finite model parameter: {filename}")
+              print(f"Validated {filename}: {len(lines)} lines")
+          for name in ("training_manifest.json", "alice64-training-manifest.json"):
+              if not (root / name).is_file():
+                  raise SystemExit(f"Missing training manifest: {name}")
+          print("All three model snapshots and manifests are present.")
+          PY
+
+      - name: Upload raw and Gen2-labelled dataset
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-gen2-labelled-dataset
+          path: |
+            app/build/nardeai-student-dataset/nardeai-student-positions.csv
+            app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv
+            app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv
+            app/build/nardeai-student-dataset/nardeai-student-dataset-report.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload three trained students and frozen baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-gen2-trained-students
+          path: app/build/nardeai-student-models/
+          if-no-files-found: warn
+          retention-days: 90
+
+  five-contestant-tournament:
+    name: 100 games per matchup, five contestants
+    needs: teacher-and-students
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout CosmosBackgammon
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Download trained model snapshots
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-gen2-trained-students
+          path: app/build/nardeai-student-models
+
+      - name: Validate tournament size
+        id: tournament_config
+        shell: bash
+        run: |
+          games="\${{ inputs.games_per_matchup || '100' }}"
+          if ! [[ "$games" =~ ^[0-9]+$ ]] || (( games < 2 || games % 2 != 0 )); then
+            echo "games_per_matchup must be a positive even integer" >&2
+            exit 1
+          fi
+          echo "pairs=$((games / 2))" >> "$GITHUB_OUTPUT"
+          echo "Each of ten pairings will play $games games; expected total: $((games * 10))."
+
+      - name: Preflight all five contestants and trained models
+        run: |
+          gradle testDebugUnitTest \
+            --tests ru.cosmosa27.backgammon.FiveContestantTournamentTest
+
+      - name: Run paired five-contestant tournament
+        run: |
+          gradle testDebugUnitTest \
+            --tests ru.cosmosa27.backgammon.FiveContestantTournamentTest \
+            "-Dcosmos.four.tournament.pairs=\${{ steps.tournament_config.outputs.pairs }}" \
+            "-Dcosmos.four.tournament.seed=20261209" \
+            "-Dcosmos.four.tournament.maxTurns=700"
+
+      - name: Upload final tournament report and model archive
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-gen2-final-tournament
+          path: |
+            app/build/nardeai-student-models/five-contestant-tournament-report.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-64.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-alice64-v2-logit.txt
+            app/build/nardeai-student-models/alice64-baseline-v2-logit.txt
+            app/build/nardeai-student-models/training_manifest.json
+            app/build/nardeai-student-models/alice64-training-manifest.json
+          if-no-files-found: warn
+          retention-days: 90

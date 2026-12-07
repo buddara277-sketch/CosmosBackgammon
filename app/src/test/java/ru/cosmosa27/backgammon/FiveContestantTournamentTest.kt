@@ -13,7 +13,7 @@ class FiveContestantTournamentTest {
         val directory = findRepositoryPath("app/build/nardeai-student-models")
         val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
         val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
-        val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
+        val aliceFile = findRepositoryPath("app/build/nardeai-student-models/cosmos-narde-mlp-alice64-v2-logit.txt")
 
         assertTrue("Frozen Neural64 model is missing: ${neural64File.absolutePath}", neural64File.isFile)
         assertTrue("Neural128 model is missing: ${neural128File.absolutePath}", neural128File.isFile)
@@ -51,7 +51,7 @@ class FiveContestantTournamentTest {
         val directory = findRepositoryPath("app/build/nardeai-student-models")
         val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
         val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
-        val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
+        val aliceFile = findRepositoryPath("app/build/nardeai-student-models/cosmos-narde-mlp-alice64-v2-logit.txt")
 
         assertTrue("Frozen Neural64 model is missing: ${neural64File.absolutePath}", neural64File.isFile)
         assertTrue("Neural128 model is missing: ${neural128File.absolutePath}", neural128File.isFile)
