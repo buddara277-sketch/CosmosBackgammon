@@ -8,22 +8,26 @@ import java.io.File
 
 /**
  * Paired round-robin: Bot1, Bot5, Nova64, Orion128 and Alice64.
- * Uses the exact frozen model snapshots packaged with the Android app.
+ * Prefer freshly trained workflow snapshots when supplied; otherwise use the
+ * exact frozen model snapshots packaged with the Android app.
  * Tests deserialize and infer only; they never train or rewrite model weights.
  */
 class FiveContestantTournamentTest {
-    private fun asset(name: String): File =
-        findRepositoryFile("app/src/main/assets/$name")
+    private fun modelFile(trainedName: String, packagedName: String): File {
+        val trained = findRepositoryFile("app/build/nardeai-student-models/$trainedName")
+        if (trained.isFile) return trained
+        return findRepositoryFile("app/src/main/assets/$packagedName")
+    }
 
     @Test
     fun allFiveContestantsLoadAndEvaluate() {
-        val novaFile = asset("nova64.txt")
-        val orionFile = asset("orion128.txt")
-        val aliceFile = asset("alice64.txt")
+        val novaFile = modelFile("cosmos-narde-mlp-64.txt", "nova64.txt")
+        val orionFile = modelFile("cosmos-narde-mlp-128.txt", "orion128.txt")
+        val aliceFile = modelFile("cosmos-narde-mlp-alice64-v2-logit.txt", "alice64.txt")
 
-        assertTrue("Nova64 packaged model is missing: ${novaFile.absolutePath}", novaFile.isFile)
-        assertTrue("Orion128 packaged model is missing: ${orionFile.absolutePath}", orionFile.isFile)
-        assertTrue("Alice64 packaged model is missing: ${aliceFile.absolutePath}", aliceFile.isFile)
+        assertTrue("Nova64 model is missing: ${novaFile.absolutePath}", novaFile.isFile)
+        assertTrue("Orion128 model is missing: ${orionFile.absolutePath}", orionFile.isFile)
+        assertTrue("Alice64 model is missing: ${aliceFile.absolutePath}", aliceFile.isFile)
 
         val evaluators: List<Pair<String, PositionValueEvaluator>> = listOf(
             "Nova64" to NeuralPositionEvaluator.deserialize(novaFile.readText()),
@@ -55,12 +59,14 @@ class FiveContestantTournamentTest {
         val pairs = System.getProperty("cosmos.four.tournament.pairs")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.four.tournament.pairs to run the five-contestant tournament", pairs > 0)
 
-        val novaFile = asset("nova64.txt")
-        val orionFile = asset("orion128.txt")
-        val aliceFile = asset("alice64.txt")
-        assertTrue("Nova64 packaged model is missing", novaFile.isFile)
-        assertTrue("Orion128 packaged model is missing", orionFile.isFile)
-        assertTrue("Alice64 packaged model is missing", aliceFile.isFile)
+        // The Gen2 workflow downloads its trained snapshots here. Ordinary APK
+        // validation falls back to the frozen, version-controlled Android assets.
+        val novaFile = modelFile("cosmos-narde-mlp-64.txt", "nova64.txt")
+        val orionFile = modelFile("cosmos-narde-mlp-128.txt", "orion128.txt")
+        val aliceFile = modelFile("cosmos-narde-mlp-alice64-v2-logit.txt", "alice64.txt")
+        assertTrue("Nova64 model is missing", novaFile.isFile)
+        assertTrue("Orion128 model is missing", orionFile.isFile)
+        assertTrue("Alice64 model is missing", aliceFile.isFile)
 
         val seed = System.getProperty("cosmos.four.tournament.seed")?.toIntOrNull() ?: 20261209
         val maxTurns = System.getProperty("cosmos.four.tournament.maxTurns")?.toIntOrNull() ?: 700
