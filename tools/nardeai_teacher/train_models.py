@@ -13,6 +13,7 @@ import argparse
 import csv
 import json
 import random
+import re
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,11 @@ from torch.utils.data import DataLoader, TensorDataset
 
 
 INPUTS = 194
+
+
+def is_supported_search_mode(value: str) -> bool:
+    """Accept only the explicitly supported NardeAI 2-ply / 3-ply labels."""
+    return bool(re.fullmatch(r"expecti_depth[12]_top\d+_all21_rolls", value))
 
 
 class CosmosValueNet(nn.Module):
@@ -87,14 +93,14 @@ def load_rows(path: Path, allow_static_teacher: bool) -> tuple[np.ndarray, np.nd
                 raise SystemExit(f"Unexpected target semantics at CSV line {line}")
             search_mode = (row.get("teacher_search") or "").strip()
             if search_mode:
-                if not search_mode.startswith("expecti_depth1_top") or not search_mode.endswith("_all21_rolls"):
-                    raise SystemExit(f"Unsupported teacher search mode at CSV line {line}: {search_mode}")
+                if not is_supported_search_mode(search_mode):
+                    raise SystemExit(f"Unsupported NardeAI teacher search mode at CSV line {line}: {search_mode}")
                 teacher_modes.add(search_mode)
             elif allow_static_teacher:
                 teacher_modes.add("static_value_network")
             else:
                 raise SystemExit(
-                    f"Missing 2-ply teacher_search at CSV line {line}. "
+                    f"Missing NardeAI teacher_search metadata at CSV line {line}. "
                     "Use label_dataset_search.py, or pass --allow-static-teacher explicitly."
                 )
             if not row["teacher_source"]:
