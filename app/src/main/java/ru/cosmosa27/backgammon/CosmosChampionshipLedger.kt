@@ -63,6 +63,7 @@ internal class CosmosChampionshipLedger private constructor(
         incumbentStats.currentReign += gamesInRound
         incumbentStats.gamesHeld += gamesInRound
         incumbentStats.longestReign = maxOf(incumbentStats.longestReign, incumbentStats.currentReign)
+        val previousReignAfterRound = incumbentStats.currentReign
 
         val result = if (winner == previous) {
             incumbentStats.successfulDefences++
@@ -82,7 +83,7 @@ internal class CosmosChampionshipLedger private constructor(
             previousChampion = previous,
             champion = winner,
             result = result,
-            previousChampionReignGames = incumbentStats.currentReign,
+            previousChampionReignGames = previousReignAfterRound,
             newChampionCurrentReignGames = stats.getValue(currentChampion).currentReign
         )
         events += event
