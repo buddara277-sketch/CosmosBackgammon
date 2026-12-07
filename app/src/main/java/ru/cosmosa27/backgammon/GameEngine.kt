@@ -44,6 +44,18 @@ class GameEngine(
     private var isDoubleRoll = false
     private var allowTwoFromHead = false
     private var secondPlayerFirstTurnPending = false
+
+    /** Immutable snapshots exposed to the optional human-training recorder. */
+    fun positionSnapshot(): Position = position
+
+    fun currentSide(): Side = if (whiteTurn) Side.WHITE else Side.BLACK
+
+    fun currentLegalPaths(): List<List<Move>> = turnPaths.map { it.toList() }
+
+    /** Opening-roll edge case: if the opening winner has no legal move, pass the turn. */
+    fun passOpeningTurnIfNoMoves() {
+        if (!gameOver && dice.isNotEmpty() && legalMoves().isEmpty()) endTurn()
+    }
     var awaitingOpeningRoll = true
         private set
 
