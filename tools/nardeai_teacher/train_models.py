@@ -56,6 +56,9 @@ def args_parser() -> argparse.Namespace:
     p.add_argument("--learning-rate", type=float, default=0.001)
     p.add_argument("--weight-decay", type=float, default=0.00001)
     p.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    p.add_argument("--widths", type=int, nargs="+", choices=(64, 128, 256),
+                   default=(64, 128, 256),
+                   help="Hidden widths to train; use 256 to train Aika256 only")
     p.add_argument("--allow-static-teacher", action="store_true",
                     help="Explicitly allow 1-ply static labels instead of the preferred 2-ply search teacher")
     p.add_argument("--no-mirror-augmentation", action="store_true",
@@ -305,7 +308,9 @@ def main() -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     results = []
-    for hidden in (64, 128, 256):
+    if len(set(args.widths)) != len(args.widths):
+        raise SystemExit("--widths must not contain duplicates")
+    for hidden in args.widths:
         results.append(train_one(hidden, xs, ys, train_idx, val_idx, test_idx, args))
 
     manifest = {
