@@ -3,6 +3,7 @@ name: Import trained AI models
 on:
   push:
     branches:
+      - main
       - integrate-five-ai-contestants
     paths:
       - .github/workflows/import-trained-models.yml
@@ -18,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: integrate-five-ai-contestants
+          ref: ${{ github.ref_name }}
       - name: Download the completed training artifact
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,5 +48,5 @@ jobs:
             echo "Model assets already up to date"
           else
             git commit -m "Add trained Orion Nova and Alice model weights"
-            git push origin integrate-five-ai-contestants
+            git push origin "$GITHUB_REF_NAME"
           fi
