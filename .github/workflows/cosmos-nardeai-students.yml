@@ -1,4 +1,4 @@
-name: Cosmos NardeAI gen3 teacher 64 and 128 student training
+name: Cosmos NardeAI gen3 teacher 64, 128 and 256 student training
 
 on:
   workflow_dispatch:
@@ -142,7 +142,7 @@ jobs:
             --top-k 3 \
             --batch-rows 10
 
-      - name: Train independent Cosmos 64 and Cosmos 128 models
+      - name: Train independent Cosmos 64, 128 and 256 models
         run: |
           python tools/nardeai_teacher/train_models.py \
             --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
@@ -159,7 +159,7 @@ jobs:
           import math
           from pathlib import Path
           root = Path("app/build/nardeai-student-models")
-          for width in (64, 128):
+          for width in (64, 128, 256):
               p = root / f"cosmos-narde-mlp-{width}.txt"
               lines = p.read_text(encoding="utf-8").strip().splitlines()
               if lines[0] != "COSMOS_NARDE_MLP_NARDEAI_V1" or int(lines[1]) != width:
@@ -212,14 +212,15 @@ jobs:
               report.write_text("\n".join(lines), encoding="utf-8")
           PY
 
-      - name: Upload Cosmos 64 and 128 weights and metrics
+      - name: Upload Cosmos 64, 128 and 256 weights and metrics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cosmos-nardeai-gen3-students-64-128
+          name: cosmos-nardeai-gen3-students-64-128-256
           path: |
             app/build/nardeai-student-models/cosmos-narde-mlp-64.txt
             app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-256.txt
             app/build/nardeai-student-models/training_manifest.json
             app/build/nardeai-student-models/training_report.txt
             app/build/nardeai-student-dataset/nardeai-student-dataset-report.txt
