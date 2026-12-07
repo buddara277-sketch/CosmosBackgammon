@@ -32,6 +32,9 @@ class MainActivity : Activity() {
     private var musicEnabled = true
     private var effectsEnabled = true
     private var hasActiveGame = false
+    private var trainingMode = false
+    private var trainingSession: HumanTrainingSession? = null
+    private var trainingSessionSaved = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,9 +141,28 @@ class MainActivity : Activity() {
             }
         }
         root.addView(levels, LinearLayout.LayoutParams(dp(300), dp(52)))
-        root.addView(actionButton(if (hasActiveGame && !game.gameOver) "ПРОДОЛЖИТЬ ИГРУ" else "ИГРАТЬ") {
+        root.addView(actionButton(if (hasActiveGame && !game.gameOver) "ПРОДОЛЖИТЬ ИГРУ" else "ИГРАТЬ ПРОТИВ БОТА") {
+            if (!hasActiveGame || game.gameOver) trainingMode = false
             startGame()
         }, LinearLayout.LayoutParams(dp(300), dp(54)))
+        root.addView(actionButton("ОБУЧЕНИЕ ИИ — 2 ИГРОКА") {
+            if (hasActiveGame && !game.gameOver) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Начать обучение?")
+                    .setMessage("Текущая партия будет оставлена. Начать новую партию, управляя обеими сторонами?")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Начать") { _, _ ->
+                        if (trainingMode) persistTrainingSession(false)
+                        hasActiveGame = false
+                        trainingMode = true
+                        startGame()
+                    }.show()
+            } else {
+                trainingMode = true
+                startGame()
+            }
+        }, LinearLayout.LayoutParams(dp(300), dp(52)))
+        root.addView(label("Записывает позиции, варианты и выбранные ходы для обучения", 11f, 0xFFC9AE8B.toInt()))
         root.addView(actionButton("СТАТИСТИКА") { showStatistics() }, LinearLayout.LayoutParams(dp(300), dp(52)))
         val audioButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -172,6 +194,7 @@ class MainActivity : Activity() {
         if (hasActiveGame && !game.gameOver) {
             when {
                 game.awaitingOpeningRoll -> rollForPlayer()
+                trainingMode -> refreshBoard()
                 !game.whiteTurn -> runBotTurn()
                 game.dice.isEmpty() -> startPlayerTurn()
                 else -> refreshBoard()
@@ -182,7 +205,14 @@ class MainActivity : Activity() {
         game.reset()
         hasActiveGame = true
         matchRecorded = false
-        // Первый бросок автоматически определяет, кто начинает партию.
+        if (trainingMode) {
+            trainingSession = HumanTrainingSession()
+            trainingSessionSaved = false
+        } else {
+            trainingSession = null
+            trainingSessionSaved = true
+        }
+        // Первый бросок определяет, кто начинает партию.
         rollForPlayer()
     }
 
@@ -214,7 +244,12 @@ class MainActivity : Activity() {
         playDice()
         (root.findViewWithTag<View>("board") as? BoardView)?.startDiceRoll()
         refreshBoard()
-        if (!game.whiteTurn && !game.gameOver) runBotTurn()
+        if (trainingMode) {
+            game.passOpeningTurnIfNoMoves()
+            refreshBoard()
+        } else if (!game.whiteTurn && !game.gameOver) {
+            runBotTurn()
+        }
     }
 
     private fun runBotTurn(session: Int = gameSessionId) {
@@ -270,6 +305,18 @@ class MainActivity : Activity() {
         matchRecorded = true
         hasActiveGame = false
         val result = game.result
+        if (trainingMode) {
+            persistTrainingSession(true)
+            AlertDialog.Builder(this)
+                .setTitle("Партия записана для обучения")
+                .setMessage(game.lastMessage + "\n\nЗаписано партий: " +
+                    getSharedPreferences("history", MODE_PRIVATE).getInt("trainingGamesRecorded", 0) +
+                    "\nДанные сохранены локально и не меняют игровые модели.")
+                .setPositiveButton("В главное меню") { _, _ -> showMenu() }
+                .setNegativeButton("Ещё партию") { _, _ -> startGame() }
+                .setCancelable(false).show()
+            return
+        }
         if (result?.winner == Side.WHITE) {
             wins++
             playerPoints += result.type.points
@@ -302,6 +349,51 @@ class MainActivity : Activity() {
             .putInt("playerPoints", playerPoints).putInt("botPoints", botPoints).apply()
     }
 
+    private fun persistTrainingSession(completedGame: Boolean) {
+        if (!trainingMode || trainingSessionSaved) return
+        val session = trainingSession ?: return
+        if (!session.hasData) {
+            trainingSessionSaved = true
+            return
+        }
+        try {
+            val result = game.result
+            val line = session.toJsonLine(
+                winner = if (completedGame) result?.winner else null,
+                resultType = if (completedGame) result?.type else null,
+                completedGame = completedGame
+            )
+            java.io.File(filesDir, "cosmos_ai_human_games.jsonl").appendText(line + "\\n", Charsets.UTF_8)
+            val prefs = getSharedPreferences("history", MODE_PRIVATE)
+            prefs.edit().putInt("trainingGamesRecorded", prefs.getInt("trainingGamesRecorded", 0) + 1).apply()
+            trainingSessionSaved = true
+            Toast.makeText(this, "Игровой опыт Cosmos AI сохранён", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Не удалось сохранить обучение: ${error.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun ensureTrainingTurnStarted() {
+        if (!trainingMode) return
+        val session = trainingSession ?: return
+        if (!session.hasOpenTurn) {
+            session.beginTurn(
+                position = game.positionSnapshot(),
+                side = game.currentSide(),
+                dice = game.dice.toList(),
+                legalPaths = game.currentLegalPaths()
+            )
+        }
+    }
+
+    private fun recordTrainingMove(path: List<Move>, sideBeforeMove: Side, wasWhiteTurn: Boolean) {
+        if (!trainingMode) return
+        trainingSession?.recordChosenMoves(path)
+        if (game.gameOver || game.whiteTurn != wasWhiteTurn) {
+            trainingSession?.completeTurn()
+        }
+    }
+
     private fun confirmExit() {
         if (game.gameOver) { showMenu(); return }
 
@@ -322,10 +414,15 @@ class MainActivity : Activity() {
             })
         }
         addAction("Продолжить игру") { dialog.dismiss() }
-        addAction("В меню") { dialog.dismiss(); showMenu() }
+        addAction("В меню") {
+            dialog.dismiss()
+            if (trainingMode) persistTrainingSession(false)
+            hasActiveGame = false
+            showMenu()
+        }
         addAction("Сдаться и выйти") {
             dialog.dismiss()
-            recordLoss()
+            if (trainingMode) persistTrainingSession(false) else recordLoss()
             hasActiveGame = false
             showMenu()
         }
@@ -880,12 +977,21 @@ class MainActivity : Activity() {
 
         }
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.action != MotionEvent.ACTION_UP || game.gameOver || !game.whiteTurn) return true
+            if (event.action != MotionEvent.ACTION_UP || game.gameOver ||
+                (!trainingMode && !game.whiteTurn)) return true
             if (isDiceAnimating || movingFrom != null) return true
             if (game.dice.isEmpty()) {
-                if (game.awaitingOpeningRoll) rollForPlayer()
+                if (game.awaitingOpeningRoll) {
+                    rollForPlayer()
+                } else if (trainingMode) {
+                    game.roll()
+                    playDice()
+                    startDiceRoll()
+                    refreshBoard()
+                }
                 return true
             }
+            val humanSide = game.currentSide()
             val col = if (event.x >= leftStart && event.x < leftStart + pointWidth * 6f) {
                 ((event.x - leftStart) / pointWidth).toInt().coerceIn(0, 5)
             } else if (event.x >= rightStart && event.x < rightStart + pointWidth * 6f) {
@@ -911,17 +1017,27 @@ class MainActivity : Activity() {
                 return true
             }
 
-            // Белые шашки снимаются в правый желоб.
-            if (selected >= 0 && rightOffHitArea.contains(event.x, event.y)) {
+            // Белые снимаются справа, чёрные — слева.
+            val offTrayTouched = if (humanSide == Side.WHITE) {
+                rightOffHitArea.contains(event.x, event.y) || rightGutter.contains(event.x, event.y)
+            } else {
+                leftGutter.contains(event.x, event.y)
+            }
+            if (selected >= 0 && offTrayTouched) {
                 val path = game.legalMovePath(selected, -1)
-                if (path.isNotEmpty() && game.moveTo(selected, -1)) {
-                    animateMovePath(path, Side.WHITE)
-                    selected = -1
-                    legalTargets = emptySet()
-                    finishIfNeeded()
-                    if (!game.whiteTurn && !game.gameOver) runBotTurn()
-                    invalidate()
-                    refreshBoard()
+                if (path.isNotEmpty()) {
+                    ensureTrainingTurnStarted()
+                    val wasWhiteTurn = game.whiteTurn
+                    if (game.moveTo(selected, -1)) {
+                        recordTrainingMove(path, humanSide, wasWhiteTurn)
+                        animateMovePath(path, humanSide)
+                        selected = -1
+                        legalTargets = emptySet()
+                        finishIfNeeded()
+                        if (!trainingMode && !game.whiteTurn && !game.gameOver) runBotTurn()
+                        invalidate()
+                        refreshBoard()
+                    }
                 }
                 return true
             }
@@ -933,12 +1049,17 @@ class MainActivity : Activity() {
             // если движок включил её в список legalTargets.
             if (selected >= 0 && index in legalTargets) {
                 val path = game.legalMovePath(selected, index)
-                if (path.isNotEmpty() && game.moveTo(selected, index)) {
-                    animateMovePath(path, Side.WHITE)
-                    selected = -1
-                    legalTargets = emptySet()
-                    finishIfNeeded()
-                    if (!game.whiteTurn && !game.gameOver) runBotTurn()
+                if (path.isNotEmpty()) {
+                    ensureTrainingTurnStarted()
+                    val wasWhiteTurn = game.whiteTurn
+                    if (game.moveTo(selected, index)) {
+                        recordTrainingMove(path, humanSide, wasWhiteTurn)
+                        animateMovePath(path, humanSide)
+                        selected = -1
+                        legalTargets = emptySet()
+                        finishIfNeeded()
+                        if (!trainingMode && !game.whiteTurn && !game.gameOver) runBotTurn()
+                    }
                 }
             } else if (selected >= 0) {
                 // Другая своя занятая точка не меняет выбранную шашку.
@@ -947,7 +1068,7 @@ class MainActivity : Activity() {
                     // Нажатие на пустую/чужую точку не отменяет выбор:
                     // просто оставляем выделение и ждём корректную цель.
                 }
-            } else if (game.points[index] > 0) {
+            } else if (game.points[index] * humanSide.sign > 0) {
                 selected = index
                 legalTargets = game.legalDestinations(selected).filter { it != selected }.toSet()
             }
