@@ -1,4 +1,4 @@
-name: Cosmos AI dispatcher: NardeAI training and short tournament
+name: "Cosmos AI dispatcher: NardeAI training and short tournament"
 
 on:
   workflow_dispatch:
