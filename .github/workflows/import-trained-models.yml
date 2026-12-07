@@ -1,0 +1,51 @@
+name: Import trained AI models
+
+on:
+  push:
+    branches:
+      - integrate-five-ai-contestants
+    paths:
+      - .github/workflows/import-trained-models.yml
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  import-models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: integrate-five-ai-contestants
+      - name: Download the completed training artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 47815914643 \
+            --repo buddara277-sketch/CosmosBackgammon \
+            --name cosmos-gen2-final-tournament \
+            --dir "$RUNNER_TEMP/cosmos-models"
+      - name: Install model snapshots into Android assets
+        run: |
+          mkdir -p app/src/main/assets
+          install -m 0644 "$RUNNER_TEMP/cosmos-models/cosmos-narde-mlp-128.txt" app/src/main/assets/orion128.txt
+          install -m 0644 "$RUNNER_TEMP/cosmos-models/cosmos-narde-mlp-64.txt" app/src/main/assets/nova64.txt
+          install -m 0644 "$RUNNER_TEMP/cosmos-models/cosmos-narde-mlp-alice64-v2-logit.txt" app/src/main/assets/alice64.txt
+          test -s app/src/main/assets/orion128.txt
+          test -s app/src/main/assets/nova64.txt
+          test -s app/src/main/assets/alice64.txt
+          printf 'Model assets installed:\n'
+          wc -c app/src/main/assets/*.txt
+      - name: Commit trained model assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/orion128.txt app/src/main/assets/nova64.txt app/src/main/assets/alice64.txt
+          if git diff --cached --quiet; then
+            echo "Model assets already up to date"
+          else
+            git commit -m "Add trained Orion Nova and Alice model weights"
+            git push origin integrate-five-ai-contestants
+          fi
