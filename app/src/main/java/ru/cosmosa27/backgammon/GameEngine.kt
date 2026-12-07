@@ -243,9 +243,20 @@ class GameEngine(
             endTurn()
             return null
         }
-        val chosen = Bot.chooseMove(
-            position, Side.BLACK, moves, dice, headMoves, difficulty, allowTwoFromHead
-        )
+        val level = difficulty.coerceIn(1, 5)
+        val chosen = when (level) {
+            1, 2, 3 -> if (NeuralContestants.isReady) {
+                NeuralContestants.chooseMove(
+                    position, Side.BLACK, moves, dice, headMoves, allowTwoFromHead, level
+                )
+            } else {
+                // Android assets are configured by MainActivity; this fallback keeps
+                // pure engine/unit-test usage independent from Android resources.
+                Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, level, allowTwoFromHead)
+            }
+            4 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 1, allowTwoFromHead)
+            else -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 5, allowTwoFromHead)
+        }
         apply(chosen)
         if (position.blackOff >= 15) {
             finishGame(Side.BLACK)

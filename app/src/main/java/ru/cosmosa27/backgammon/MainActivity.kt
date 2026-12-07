@@ -35,6 +35,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NeuralContestants.configure(assets)?.let { error ->
+            Toast.makeText(this, "Не удалось загрузить модели ИИ: $error", Toast.LENGTH_LONG).show()
+        }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         val prefs = getSharedPreferences("history", MODE_PRIVATE)
         wins = prefs.getInt("wins", 0)
@@ -99,7 +102,7 @@ class MainActivity : Activity() {
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("Сложность соперника", 16f))
         val levels = Spinner(this).apply {
-            val options = listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер")
+            val options = listOf("1 — Орион", "2 — Нова", "3 — Алиса", "4 — Бот", "5 — Ботик")
             adapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, options
             ) {
