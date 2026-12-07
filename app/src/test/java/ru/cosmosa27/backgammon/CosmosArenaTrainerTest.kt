@@ -42,6 +42,13 @@ class CosmosArenaTrainerTest {
     }
 
     @Test
+    fun teacherSupportsOpponentToMoveFromOtherPerspective() {
+        val value = LongNardeTeacherEvaluator(plies = 1)
+            .value(Position.initial(), Side.BLACK, Side.WHITE)
+        assertEquals(true, value in -1.0..1.0)
+    }
+
+    @Test
     fun teacherValueIsBoundedForInitialPosition() {
         val value = LongNardeTeacherEvaluator(plies = 1)
             .value(Position.initial(), Side.WHITE)
