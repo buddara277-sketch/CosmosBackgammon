@@ -59,6 +59,7 @@ class FiveContestantTournamentTest {
 
         assertTrue("Frozen Neural64 model is missing: ${neural64File.absolutePath}", neural64File.isFile)
         assertTrue("Neural128 model is missing: ${neural128File.absolutePath}", neural128File.isFile)
+        assertTrue("Aika256 model is missing: ${aika256File.absolutePath}", aika256File.isFile)
         assertTrue("Alice64 model is missing: ${aliceFile.absolutePath}", aliceFile.isFile)
 
         val seed = System.getProperty("cosmos.four.tournament.seed")?.toIntOrNull() ?: 20261209
