@@ -9,11 +9,10 @@ import java.io.File
 /** Paired round-robin: Bot1, Bot5, Nova64, Orion128, Aika256 and frozen Alice64. */
 class FiveContestantTournamentTest {
     @Test
-    fun allFiveContestantsLoadAndEvaluate() {
+    fun allSixContestantsLoadAndEvaluate() {
         val directory = findRepositoryPath("app/build/nardeai-student-models")
         val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
         val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
-        val aika256File = File(directory, "cosmos-narde-mlp-256.txt")
         val aika256File = File(directory, "cosmos-narde-mlp-256.txt")
         val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
 
@@ -48,13 +47,14 @@ class FiveContestantTournamentTest {
     }
 
     @Test
-    fun runFiveContestantTournamentWhenRequested() {
+    fun runSixContestantTournamentWhenRequested() {
         val pairs = System.getProperty("cosmos.four.tournament.pairs")?.toIntOrNull() ?: 0
-        assumeTrue("Set -Dcosmos.four.tournament.pairs to run the five-contestant tournament", pairs > 0)
+        assumeTrue("Set -Dcosmos.four.tournament.pairs to run the six-contestant tournament", pairs > 0)
 
         val directory = findRepositoryPath("app/build/nardeai-student-models")
         val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
         val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
+        val aika256File = File(directory, "cosmos-narde-mlp-256.txt")
         val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
 
         assertTrue("Frozen Neural64 model is missing: ${neural64File.absolutePath}", neural64File.isFile)
@@ -76,7 +76,7 @@ class FiveContestantTournamentTest {
         assertEquals("All fifteen pairings must be included", 15, report.matchups.size)
         assertEquals("Every paired game must finish", expectedGames, report.completedGames)
 
-        val reportFile = File(directory, "five-contestant-tournament-report.txt")
+        val reportFile = File(directory, "six-contestant-tournament-report.txt")
         reportFile.writeText(report.asText())
         println(report.asText())
         assertTrue("Tournament report must be saved", reportFile.isFile && reportFile.length() > 0)
