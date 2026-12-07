@@ -7,6 +7,9 @@ on:
     paths:
       - ".github/workflows/cosmos-gen2-dispatcher.yml"
       - "app/src/test/java/ru/cosmosa27/backgammon/FiveContestantTournamentTest.kt"
+      - "app/src/test/java/ru/cosmosa27/backgammon/MegaTeacherGameLogExporterTest.kt"
+      - "app/src/main/java/ru/cosmosa27/backgammon/MegaTeacherGameLogExporter.kt"
+      - "app/src/main/java/ru/cosmosa27/backgammon/TeacherDatasetExporter.kt"
       - "tools/nardeai_teacher/test_train_models.py"
   workflow_dispatch:
     inputs:
