@@ -148,3 +148,44 @@ baselines demonstrates strength without regressions.
 No model is automatically installed into the app or connected to the production
 bot by this pipeline. The separate Kotlin 128 V2 training workflow is manual-only
 so ordinary code pushes do not unexpectedly start expensive training.
+
+
+## 5. Train Alice64 V2 from the same teacher labels
+
+Alice has a different inference contract from the two V1 students: it consumes
+legacy binary-overflow features and emits a sigmoid logit
+(`COSMOS_NARDE_MLP_V2 / SIGMOID_LOGIT`). It must not load a NardeAI V1
+snapshot or overwrite the existing Alice weights.
+
+After the same Gen2-labelled CSV has been used for Nova64 and Orion128, train
+Alice separately with the identical split seed:
+
+```bash
+python tools/nardeai_teacher/train_alice.py \
+  --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
+  --output-dir app/build/nardeai-student-models \
+  --seed 20261208 \
+  --epochs 120 \
+  --patience 14 \
+  --batch-size 512 \
+  --device cpu
+```
+
+The adapter converts NardeAI's scaled overflow channels to Alice's binary
+overflow flags, preserving all other board features and borne-off counters.
+It trains `194 -> 64 -> 64 -> logit` with BCE-with-logits against
+`p=(equity+1)/2`, then exports the exact format parsed by
+`AliceEnsembleEvaluator.deserialize()`. This is a normalized teacher-equity
+mapping, not a calibrated probability of winning a complete game.
+
+The same sorted game IDs and split seed produce the same train/validation/test
+game partition used by `train_models.py`. Mirror augmentation is train-only.
+The script refuses to overwrite an existing Alice snapshot or manifest.
+
+Outputs:
+- `cosmos-narde-mlp-alice64-v2-logit.txt`
+- `alice64-training-manifest.json`
+
+All three snapshots remain experimental. Teacher-agreement loss alone does
+not prove playing strength; promotion requires a separate paired benchmark
+against frozen original snapshots and Bot 5.

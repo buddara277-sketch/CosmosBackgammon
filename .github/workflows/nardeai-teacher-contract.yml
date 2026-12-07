@@ -1,0 +1,45 @@
+name: NardeAI teacher adapters contract tests
+
+on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - 'tools/nardeai_teacher/**'
+      - '.github/workflows/nardeai-teacher-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nardeai-teacher-contract-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install CPU-only test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Run NardeAI student and Alice adapter contracts
+        env:
+          PYTHONPATH: tools/nardeai_teacher
+        run: |
+          python -m unittest tools.nardeai_teacher.test_train_models tools.nardeai_teacher.test_train_alice -v
+
+      - name: Compile NardeAI teacher scripts
+        run: python -m compileall -q tools/nardeai_teacher
