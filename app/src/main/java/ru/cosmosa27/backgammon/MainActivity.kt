@@ -100,7 +100,7 @@ class MainActivity : Activity() {
         selected = -1
         root = makeRoot()
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(label("Сложность соперника", 16f))
+        root.addView(label("Сложность бота (обычная игра)", 16f))
         val levels = Spinner(this).apply {
             val options = listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер")
             adapter = object : ArrayAdapter<String>(
@@ -309,9 +309,9 @@ class MainActivity : Activity() {
             persistTrainingSession(true)
             AlertDialog.Builder(this)
                 .setTitle("Партия записана для обучения")
-                .setMessage(game.lastMessage + "\n\nЗаписано партий: " +
-                    getSharedPreferences("history", MODE_PRIVATE).getInt("trainingGamesRecorded", 0) +
-                    "\nДанные сохранены локально и не меняют игровые модели.")
+                .setMessage(game.lastMessage + "\n\nЗаписано сессий: " +
+                    getSharedPreferences("history", MODE_PRIVATE).getInt("trainingSessionsRecorded", 0) +
+                    "\nДанные сохранены в cosmos_ai_human_games.jsonl во внутренней памяти приложения. Веса моделей не менялись.")
                 .setPositiveButton("В главное меню") { _, _ -> showMenu() }
                 .setNegativeButton("Ещё партию") { _, _ -> startGame() }
                 .setCancelable(false).show()
@@ -365,7 +365,7 @@ class MainActivity : Activity() {
             )
             java.io.File(filesDir, "cosmos_ai_human_games.jsonl").appendText(line + "\n", Charsets.UTF_8)
             val prefs = getSharedPreferences("history", MODE_PRIVATE)
-            prefs.edit().putInt("trainingGamesRecorded", prefs.getInt("trainingGamesRecorded", 0) + 1).apply()
+            prefs.edit().putInt("trainingSessionsRecorded", prefs.getInt("trainingSessionsRecorded", 0) + 1).apply()
             trainingSessionSaved = true
             Toast.makeText(this, "Игровой опыт Cosmos AI сохранён", Toast.LENGTH_SHORT).show()
         } catch (error: Exception) {
