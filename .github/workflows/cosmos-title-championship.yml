@@ -1,0 +1,164 @@
+name: Cosmos five-player title championship
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: cosmos-title-championship
+  cancel-in-progress: true
+
+jobs:
+  prepare-and-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout isolated championship branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/cosmos-ai-championship
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Restore preserved Nova64 and Orion128 weights
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-gen2-trained-students
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 47815914643
+          path: app/build/championship-inputs/models
+
+      - name: Restore the matching 3,000-position teacher-labelled dataset
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-gen2-labelled-dataset
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 47815914643
+          path: app/build/championship-inputs/dataset
+
+      - name: Preserve the existing 64/128 snapshots
+        run: |
+          mkdir -p app/build/nardeai-student-models
+          cp app/build/championship-inputs/models/cosmos-narde-mlp-64.txt app/build/nardeai-student-models/
+          cp app/build/championship-inputs/models/cosmos-narde-mlp-128.txt app/build/nardeai-student-models/
+          test -s models/alice/cosmos-narde-mlp-v2-logit.txt
+
+      - name: Verify the isolated trainer
+        run: python -m unittest tools/nardeai_teacher/test_train_models.py
+
+      - name: Train only the missing Aika256 model
+        run: |
+          python tools/nardeai_teacher/train_models.py \
+            --input app/build/championship-inputs/dataset/nardeai-teacher-labelled.csv \
+            --output-dir app/build/nardeai-student-models \
+            --seed 20261208 \
+            --epochs 120 \
+            --patience 14 \
+            --batch-size 512 \
+            --device cpu \
+            --widths 256
+
+      - name: Validate all four neural snapshots
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import math
+          root = Path("app/build/nardeai-student-models")
+          for width in (64, 128, 256):
+              path = root / f"cosmos-narde-mlp-{width}.txt"
+              lines = path.read_text(encoding="utf-8").strip().splitlines()
+              expected = 2 + width + 1 + width + 1 + 1 + 1
+              if lines[0] != "COSMOS_NARDE_MLP_NARDEAI_V1" or int(lines[1]) != width:
+                  raise SystemExit(f"Invalid model header: {path}")
+              if len(lines) != expected:
+                  raise SystemExit(f"Invalid model length: {path}: {len(lines)} != {expected}")
+              if not all(math.isfinite(float(value)) for line in lines[2:] for value in line.split(",")):
+                  raise SystemExit(f"Non-finite model parameter: {path}")
+              print(f"Validated {path.name}: {width} hidden units")
+          if not (root / "training_manifest.json").is_file():
+              raise SystemExit("Aika256 training manifest missing")
+          PY
+
+      - name: Create independent Alice-Train copy and train it
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.CosmosAliceTrainPreparationTest
+
+      - name: Validate championship ledger and Bot5 Pro
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.CosmosChampionshipLedgerTest
+          --tests ru.cosmosa27.backgammon.Bot5ProTest
+          --tests ru.cosmosa27.backgammon.AliceEnsembleEvaluatorTest
+
+      - name: One-round championship preflight (40 games)
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.CosmosTitleChampionshipTest
+          -Dcosmos.championship.rounds=1
+          -Dcosmos.championship.maxTurns=700
+
+      - name: Run the full 30-round championship (1,200 games)
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.CosmosTitleChampionshipTest
+          -Dcosmos.championship.rounds=30
+          -Dcosmos.championship.maxTurns=700
+
+      - name: Upload championship report and round-by-round progress
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-five-player-title-championship-report
+          path: |
+            app/build/cosmos-championship/cosmos-championship-report.txt
+            app/build/cosmos-championship/cosmos-championship-progress.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Preserve all championship model snapshots and metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-five-player-title-championship-models
+          path: |
+            app/build/nardeai-student-models/cosmos-narde-mlp-64.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-256.txt
+            app/build/nardeai-student-models/cosmos-alice-train.txt
+            app/build/nardeai-student-models/training_manifest.json
+          if-no-files-found: warn
+          retention-days: 90
