@@ -6,22 +6,26 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Paired round-robin: Bot1, Bot5, Nova64, Orion128 and Alice64. */
+/** Paired round-robin: Bot1, Bot5, Nova64, Orion128, Aika256 and frozen Alice64. */
 class FiveContestantTournamentTest {
     @Test
     fun allFiveContestantsLoadAndEvaluate() {
         val directory = findRepositoryPath("app/build/nardeai-student-models")
         val neural64File = File(directory, "cosmos-narde-mlp-64.txt")
         val neural128File = File(directory, "cosmos-narde-mlp-128.txt")
+        val aika256File = File(directory, "cosmos-narde-mlp-256.txt")
+        val aika256File = File(directory, "cosmos-narde-mlp-256.txt")
         val aliceFile = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
 
         assertTrue("Frozen Neural64 model is missing: ${neural64File.absolutePath}", neural64File.isFile)
         assertTrue("Neural128 model is missing: ${neural128File.absolutePath}", neural128File.isFile)
+        assertTrue("Aika256 model is missing: ${aika256File.absolutePath}", aika256File.isFile)
         assertTrue("Alice64 model is missing: ${aliceFile.absolutePath}", aliceFile.isFile)
 
         val evaluators: List<Pair<String, PositionValueEvaluator>> = listOf(
             "Nova64" to NeuralPositionEvaluator.deserialize(neural64File.readText()),
             "Orion128" to NeuralPositionEvaluator.deserialize(neural128File.readText()),
+            "Aika256" to NeuralPositionEvaluator.deserialize(aika256File.readText()),
             "Alice64" to AliceEnsembleEvaluator.deserialize(aliceFile.readText())
         )
         val initial = Position.initial()
@@ -40,7 +44,7 @@ class FiveContestantTournamentTest {
         val bot5Move = Bot.chooseMove(initial, Side.WHITE, legalMoves, dice, 0, 5)
         assertTrue("Bot 1 selected an illegal move", bot1Move in legalMoves)
         assertTrue("Bot 5 selected an illegal move", bot5Move in legalMoves)
-        println("FIVE_CONTESTANT_PREFLIGHT_PASS: Nova64, Orion128, Alice64, Bot1 and Bot5 loaded/evaluated")
+        println("SIX_CONTESTANT_PREFLIGHT_PASS: Nova64, Orion128, Aika256, frozen Alice64, Bot1 and Bot5 loaded/evaluated")
     }
 
     @Test
@@ -63,12 +67,13 @@ class FiveContestantTournamentTest {
             neural64Snapshot = neural64File.readText(),
             neural128Snapshot = neural128File.readText(),
             aliceSnapshot = aliceFile.readText(),
+            aika256Snapshot = aika256File.readText(),
             pairsPerMatchup = pairs,
             seed = seed,
             maxTurnsPerGame = maxTurns
         )
-        val expectedGames = pairs * 2 * 10
-        assertEquals("All ten pairings must be included", 10, report.matchups.size)
+        val expectedGames = pairs * 2 * 15
+        assertEquals("All fifteen pairings must be included", 15, report.matchups.size)
         assertEquals("Every paired game must finish", expectedGames, report.completedGames)
 
         val reportFile = File(directory, "five-contestant-tournament-report.txt")
