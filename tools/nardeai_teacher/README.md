@@ -1,150 +1,82 @@
 # NardeAI teacher bridge for Cosmos 64/128
 
-This is a separate offline pipeline for the experimental Cosmos 64- and 128-wide
-student networks. It does not modify the production bot, Bot 5, Alice's dataset,
-the Alice V2 model, or existing model snapshots.
-
-Keep the NardeAI checkout and checkpoint outside the Cosmos repository. Review
-the upstream repository's license and checkpoint terms before redistributing
-code, weights, or derived artifacts.
+This is a separate offline pipeline for experimental Cosmos 64- and 128-wide student networks. It does not modify the production bot, Bot 5, Alice's dataset, Alice V2, or existing model snapshots.
 
 ## Data flow
 
-1. Export a dedicated raw position CSV to
-   `app/build/nardeai-student-dataset/nardeai-student-positions.csv`.
-2. Label those positions with the NardeAI gen2 2-ply expectiminimax teacher.
-3. Train independent 64 and 128 MLPs from the same labelled CSV and the same
-   game-level train/validation/test split.
-4. Keep both generated snapshots separate from production assets until they
-   pass independent strength testing.
+1. Export a dedicated raw position CSV to app/build/nardeai-student-dataset/nardeai-student-positions.csv.
+2. Label those positions with the NardeAI gen2 checkpoint using either gen2 2-ply search or the stronger gen3 3-ply search.
+3. Train independent 64- and 128-wide MLPs with game-level train/validation/test splits.
+4. Keep both snapshots experimental until independent strength testing passes.
 
-The dedicated export has its own Gradle properties and output directory. It
-does not read or overwrite `alice-teacher-dataset`. It samples a balanced, deterministic mix of Cosmos Bot 3/4/5 matchups (with both colour assignments) and uses `game_id` for leakage-safe splits. The separate Alice exporter keeps its original default Bot 5 vs Bot 5 behaviour.
-The CSV's original `target` is only a temporary Cosmos search value; the
-NardeAI labeller overwrites it before student training.
+The exporter uses a balanced deterministic mix of Cosmos Bot 3/4/5 matchups with both colour assignments. Bot 5 is only one source of position diversity here; it is not the strength benchmark or the teacher. The separate Alice exporter retains its original Bot 5 vs Bot 5 behavior.
 
-## 1. Export student positions
+## 1. Export positions
 
-From the CosmosBackgammon repository root:
-
-```bash
-gradle testDebugUnitTest -Dcosmos.nardeai.student.dataset.positions=3000
-```
-
-Optional properties:
-
-- `cosmos.nardeai.student.dataset.seed` (default `20261209`)
-- `cosmos.nardeai.student.dataset.maxGames` (default `2000`)
-- `cosmos.nardeai.student.dataset.maxTurns` (default `700`)
-- `cosmos.nardeai.student.dataset.sampleEvery` (default `2`)
-
-This is an opt-in export test; ordinary test runs skip it. The generated
-position CSV and report are stored under
-`app/build/nardeai-student-dataset/`.
-
-PowerShell on Windows accepts the same Gradle property:
+From the repository root:
 
 ```powershell
-gradle testDebugUnitTest "-Dcosmos.nardeai.student.dataset.positions=3000"
+gradle testDebugUnitTest "-Dcosmos.nardeai.student.dataset.positions=1200"
 ```
+
+Optional properties control seed, maximum games, turns per game, and sampling interval. The dedicated exporter writes to app/build/nardeai-student-dataset/ and uses game_id for leakage-safe splits.
 
 ## 2. Prepare NardeAI
 
-Use a separate local NardeAI checkout and its gen2 raw MLP checkpoint. Install
-the optional dependencies in the Python environment used for labelling:
+Use a separate local NardeAI checkout and its gen2 raw MLP checkpoint. Install its optional RL dependencies in the Python environment used for labelling:
 
 ```bash
 cd ../NardeAI
 pip install -e ".[rl]"
 ```
 
-The labeller expects a raw 194-feature checkpoint. Transformer, CNN, and
-extended-feature checkpoints are not accepted by this adapter.
+The adapter expects a raw 194-feature checkpoint. Transformer, CNN, and extended-feature checkpoints need a separate adapter.
 
-## 3. Label with the preferred 2-ply teacher
+## 3. Label with the stronger gen3 teacher
 
-Run from the CosmosBackgammon repository root:
+NardeAI gen3 is the gen2 checkpoint searched at depth=2 and top_k=3. This is a 3-ply expectiminimax configuration. It is stronger than the gen2 2-ply default, but slower.
+
+Run a small pilot first:
 
 ```bash
-python tools/nardeai_teacher/label_dataset_search.py \
-  --nardeai-root ../NardeAI \
-  --checkpoint ../NardeAI/checkpoints/gen/gen2.pt \
-  --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
-  --output app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
-  --top-k 6 \
-  --max-rows 40
+python tools/nardeai_teacher/label_dataset_search.py --nardeai-root ../NardeAI --checkpoint ../NardeAI/checkpoints/gen/gen2.pt --input app/build/nardeai-student-dataset/nardeai-student-positions.csv --output app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv --depth 2 --top-k 3 --max-rows 40
 ```
 
-Inspect the pilot CSV before labelling the full dataset. If its rows are valid,
-repeat the command without `--max-rows 40` and use a new output file or overwrite
-the pilot output intentionally.
+After checking the pilot output, label the full CSV with the same depth and top-k settings, changing the output path to nardeai-teacher-labelled.csv and omitting --max-rows.
 
-The search labeller reconstructs each canonical board from the 194 features,
-evaluates all 21 distinct dice outcomes with exact probabilities, and queries
-NardeAI's expectiminimax agent (`depth=1`, `top_k=6`) for each rolled state.
-It records the mode in `teacher_search`. This is a gen2 2-ply search teacher;
-it is not the deeper gen3 system.
+Important implementation detail: the input rows are pre-roll positions. At depth=2 the adapter evaluates the pre-roll state directly through NardeAI's batched deepsearch at depth+1. Simply changing the NeuralAgent depth while continuing to call select_move_value() would silently return the 1-ply fallback value for depth>1. The adapter avoids that error and clears per-position caches to bound memory.
 
-The alternative `label_dataset.py` performs static 1-ply network evaluation.
-It is retained for comparison, but the trainer rejects static labels by default.
-To deliberately train on that weaker target, pass
-`--allow-static-teacher` to the trainer.
+For the faster gen2 baseline, use --depth 1 --top-k 6. The alternative label_dataset.py performs static 1-ply network evaluation and is rejected by default.
 
-## 4. Train independent 64 and 128 students
+The labeller records checkpoint SHA-256, feature encoding, target kind, and exact search mode in each output row. The trainer rejects mixed checkpoints or mixed search configurations.
+
+## 4. Train independent students
 
 ```bash
-python tools/nardeai_teacher/train_models.py \
-  --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
-  --output-dir app/build/nardeai-student-models \
-  --device cpu
+python tools/nardeai_teacher/train_models.py --input app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv --output-dir app/build/nardeai-student-models --device cpu
 ```
 
 Architectures:
 
-- 64: `194 -> 64 -> 64 -> tanh(1)`
-- 128: `194 -> 128 -> 128 -> tanh(1)`
+- 64: 194 -> 64 -> 64 -> tanh(1)
+- 128: 194 -> 128 -> 128 -> tanh(1)
 
-Both models use the same labelled rows and game-level split, but have separate
-initialization, optimizer state, and output weights. Train/validation/test are
-split by whole `game_id` groups, never by individual positions. The held-out
-test set is not used for early stopping.
+Both models use the same labelled rows and game-level split, but separate initialization and optimizer state. The held-out test set is not used for early stopping.
 
-The trainer checks that the file contains finite 194-feature rows, the expected
-NardeAI encoding marker, normalized-equity labels, one consistent teacher
-checkpoint, and one consistent teacher search mode. The search labeller records
-the checkpoint SHA-256 in `teacher_source`, so two different checkpoint files
-cannot silently be mixed. Mixed teacher modes or checkpoints are rejected.
-
-Training applies a zero-sum symmetry augmentation by rotating the board 12
-points, swapping own/opponent feature channels and borne-off counts, and
-negating the equity. Augmentation is applied only after the game-level split
-and only to the training partition; validation and test remain unaugmented.
-The manifest reports effective row counts and held-out mirror-symmetry error.
+Training applies zero-sum symmetry augmentation only to the training partition: rotate the board 12 points, swap own/opponent channels and borne-off counters, and negate equity.
 
 Outputs:
 
-- `cosmos-narde-mlp-64.txt`
-- `cosmos-narde-mlp-128.txt`
-- `training_manifest.json`
+- cosmos-narde-mlp-64.txt
+- cosmos-narde-mlp-128.txt
+- training_manifest.json
 
-Snapshots use `COSMOS_NARDE_MLP_NARDEAI_V1`. The Android loader reads that
-marker and applies NardeAI's scaled overflow feature. Existing
-`COSMOS_NARDE_MLP_V1` snapshots continue to use the original binary overflow
-encoder. No existing weights are overwritten.
+Snapshots use COSMOS_NARDE_MLP_NARDEAI_V1. The Android loader reads that marker and applies NardeAI's scaled overflow feature. Existing COSMOS_NARDE_MLP_V1 snapshots keep their original binary overflow encoder. No existing weights are overwritten.
 
-## Target meaning
+## Target and validation
 
-The teacher target is side-to-move equity in `[-1, 1]`, not calibrated win
-probability. The student uses a tanh output in the same range. Do not compare
-these metrics with V2 probability Brier scores.
+The teacher target is side-to-move equity in [-1, 1], not calibrated win probability. A low validation/test error measures agreement with the teacher; it does not prove stronger actual play.
 
-## Validation boundary
+Do not install the snapshots into production based on MSE alone. A separate paired strength evaluation against the NardeAI gen3 teacher and other independent strong references is required.
 
-A low validation/test MSE only measures agreement with the teacher. It does
-not prove the student is stronger than Cosmos Bot 5. Keep the student snapshots
-experimental until a separate paired tournament against frozen Bot 5 and other
-baselines demonstrates strength without regressions.
-
-No model is automatically installed into the app or connected to the production
-bot by this pipeline. The separate Kotlin 128 V2 training workflow is manual-only
-so ordinary code pushes do not unexpectedly start expensive training.
+No model is automatically installed into the app or connected to the production bot by this pipeline. The separate Kotlin 128 V2 training workflow remains manual-only.
