@@ -1,4 +1,4 @@
-name: Cosmos NardeAI 64 and 128 student training
+name: Cosmos NardeAI gen3 teacher 64 and 128 student training
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ jobs:
       - name: Checkout CosmosBackgammon
         uses: actions/checkout@v4
         with:
-          ref: experimental/nardeai-128-training
+          ref: ${{ github.ref }}
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -98,14 +98,15 @@ jobs:
           print(f"Export validated: {len(rows)} positions, {len(games)} games, phases={sorted(phases)}")
           PY
 
-      - name: Run 2-ply NardeAI teacher pilot
+      - name: Run NardeAI gen3 (3-ply) teacher pilot
         run: |
           python tools/nardeai_teacher/label_dataset_search.py \
             --nardeai-root NardeAI \
             --checkpoint NardeAI/checkpoints/gen/gen2.pt \
             --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
             --output app/build/nardeai-student-dataset/nardeai-teacher-pilot.csv \
-            --top-k 6 \
+            --depth 2 \
+            --top-k 3 \
             --max-rows 20
 
       - name: Validate pilot labels
@@ -129,14 +130,15 @@ jobs:
           print("Pilot labels validated: 20/20, gen2 expecti depth=1, top-k=6, all 21 rolls.")
           PY
 
-      - name: Label full dataset with NardeAI gen2 2-ply search
+      - name: Label full dataset with NardeAI gen3 3-ply search
         run: |
           python tools/nardeai_teacher/label_dataset_search.py \
             --nardeai-root NardeAI \
             --checkpoint NardeAI/checkpoints/gen/gen2.pt \
             --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
             --output app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv \
-            --top-k 6 \
+            --depth 2 \
+            --top-k 3 \
             --batch-rows 10
 
       - name: Train independent Cosmos 64 and Cosmos 128 models
@@ -213,7 +215,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cosmos-nardeai-students-64-128
+          name: cosmos-nardeai-gen3-students-64-128
           path: |
             app/build/nardeai-student-models/cosmos-narde-mlp-64.txt
             app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
