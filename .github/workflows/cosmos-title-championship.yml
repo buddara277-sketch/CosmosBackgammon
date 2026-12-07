@@ -1,6 +1,7 @@
 name: Cosmos five-player title championship
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/cosmos-ai-championship
