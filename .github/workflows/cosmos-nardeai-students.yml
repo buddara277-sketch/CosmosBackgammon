@@ -125,9 +125,9 @@ jobs:
                   raise SystemExit(f"Invalid equity on pilot row {i}: {value}")
               if row["teacher_encoding"] != "nardeai_raw_194_v1":
                   raise SystemExit(f"Unexpected encoding on pilot row {i}")
-              if row["teacher_search"] != "expecti_depth1_top6_all21_rolls":
+              if row["teacher_search"] != "expecti_depth2_top3_all21_rolls":
                   raise SystemExit(f"Unexpected search mode on pilot row {i}")
-          print("Pilot labels validated: 20/20, gen2 expecti depth=1, top-k=6, all 21 rolls.")
+          print("Pilot labels validated: 20/20, NardeAI gen3 expecti depth=2, top-k=3, all 21 rolls.")
           PY
 
       - name: Label full dataset with NardeAI gen3 3-ply search
