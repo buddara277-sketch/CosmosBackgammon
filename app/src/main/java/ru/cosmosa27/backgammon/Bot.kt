@@ -29,18 +29,6 @@ object Bot {
     )
 
     private var opponentStyle = OpponentStyle()
-    @Volatile private var orionEvaluator: NeuralPositionEvaluator? = null
-
-    /** Installs the verified Orion128 snapshot for the optional AI difficulty. */
-    internal fun configureNeuralEvaluator(evaluator: NeuralPositionEvaluator) {
-        require(evaluator.hiddenSize() == 128) { "Orion AI level requires a 128-unit model" }
-        orionEvaluator = evaluator
-    }
-
-    internal fun clearNeuralEvaluator() {
-        orionEvaluator = null
-    }
-
     /** Вызывается движком после каждого пользовательского шага. */
     fun observeOpponentMove(positionBefore: Position, side: Side, move: Move) {
         opponentStyle.observedMoves++
@@ -105,11 +93,9 @@ object Bot {
             }
         }
 
-        // 6. Orion128 оценивает завершённые варианты текущего броска.
-        // После завершения хода оцениваем позицию с точки зрения следующей стороны
-        // к ходу и меняем знак, чтобы максимизировать преимущество текущего игрока.
+        // 6. Orion128: greedy 1-ply оценка позиции после каждого легального первого хода.
         if (level == 6) {
-            val evaluator = orionEvaluator ?: return ExpertSearch.chooseMove(
+            val evaluator = NeuralModelProvider.currentOrNull() ?: return ExpertSearch.chooseMove(
                 position = position,
                 side = side,
                 dice = dice,
@@ -117,22 +103,21 @@ object Bot {
                 allowTwoFromHead = allowTwoFromHead,
                 legalFirstMoves = moves
             )
-            val candidates = completeTurnBeam(
-                position = position,
-                side = side,
-                dice = dice,
-                headMoves = headMoves,
-                allowTwoFromHead = allowTwoFromHead,
-                width = 96
-            ).filter { it.path.firstOrNull() in moves }
-            if (candidates.isEmpty()) return moves.first()
-            return candidates.maxByOrNull { node ->
-                when {
-                    node.position.off(side) >= 15 -> 2.0
-                    node.position.off(side.opponent()) >= 15 -> -2.0
-                    else -> -evaluator.diagnosticValue(node.position, side.opponent())
+            var best = moves.first()
+            var bestScore = Double.NEGATIVE_INFINITY
+            for (move in moves) {
+                val next = Rules.apply(position, side, move)
+                val score = when {
+                    next.off(side) >= 15 -> 2.0
+                    next.off(side.opponent()) >= 15 -> -2.0
+                    else -> -evaluator.diagnosticValue(next, side.opponent())
                 }
-            }?.path?.firstOrNull() ?: moves.first()
+                if (score > bestScore) {
+                    bestScore = score
+                    best = move
+                }
+            }
+            return best
         }
 
         // 5. Эксперт использует отдельный поиск полных последовательностей.
