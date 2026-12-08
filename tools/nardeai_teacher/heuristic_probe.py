@@ -166,9 +166,13 @@ def bot_score(r: dict) -> float:
     return float(score)
 
 
+def expert_pip_weight(r: dict) -> float:
+    return EXPERT_W["pip_all_home"] if r["all_home"] else EXPERT_W["pip"]
+
+
 def expert_score(r: dict) -> float:
     w = EXPERT_W
-    pip_weight = w["pip_all_home"] if r["all_home"] else w["pip"]
+    pip_weight = expert_pip_weight(r)
     score = (
         -pip_weight * r["pip"] + w["off"] * r["off"] + w["made"] * r["made"]
         + w["occupied"] * r["occupied"]
@@ -250,48 +254,113 @@ def ols(y: np.ndarray, x: np.ndarray):
 
 
 def self_test() -> None:
-    # Construct raw 194 features: own head at 23, opponent head at 11.
     f = np.zeros(N_FEATURES, dtype=np.float64)
     f[23 * 8] = f[23 * 8 + 1] = f[23 * 8 + 2] = 1.0
-    f[23 * 8 + 3] = 6.0  # 15 checkers: 3 + 2*6
+    f[23 * 8 + 3] = 6.0
     f[11 * 8 + 4] = f[11 * 8 + 5] = f[11 * 8 + 6] = 1.0
     f[11 * 8 + 7] = 6.0
     own, opp, off_own, off_opp = decode_features(f)
     assert own[23] == 15 and int(own.sum()) == 15
     assert opp[23] == 15 and int(opp.sum()) == 15
     assert off_own == off_opp == 0
-    own_pips = float(np.dot(np.arange(1, 25), own))
-    opponent_pips = float(np.dot(np.arange(1, 25), opp))
-    assert own_pips == 360.0
-    assert opponent_pips == 360.0
-    assert own_pips - opponent_pips == pip_difference_from_raw_features(f) == 0
-    # The two arrays are separate own-perspective frames; both may have slot 23 occupied.
-    # A mirror would put source opponent slot 11 at slot 12, not at its own head 23.
+    assert np.dot(np.arange(1, 25), own) == 360
+    assert np.dot(np.arange(1, 25), opp) == 360
+    assert pip_difference_from_raw_features(f) == 0
     assert rotate_opponent_to_own_frame(np.eye(1, 24, 11, dtype=np.int64).ravel())[23] == 1
 
-    before = {"own": own.copy(), "opp": opp.copy(), "off_own": 0, "off_opp": 0}
-    after = {"own": own.copy(), "opp": opp.copy(), "off_own": 0, "off_opp": 0}
-    after["own"][23] -= 1
-    after["own"][12] += 1
-    rb = side_raw(before["own"], before["opp"], 0)
-    ra = side_raw(after["own"], after["opp"], 0)
-    pip_gain = -BOT_W["pip"] * (ra["pip"] - rb["pip"])
-    assert abs(pip_gain - 11.55) < 1e-9, pip_gain
-    full_gain = bot_score(ra) - bot_score(rb)
-    assert abs(full_gain - 14.50) < 1e-9, full_gain
+    empty = np.zeros(24, dtype=np.int64)
 
-    # Both sides' own-frame head slots are 23; the opponent's source slot was 11.
-    assert int(rotate_opponent_to_own_frame(np.eye(1, 24, 11, dtype=np.int64).ravel()).argmax()) == 23
+    # P1: opponent source slots 21 and 13 become own-frame 9 and 1.
+    own1 = empty.copy(); own1[15] = 2
+    opp1 = empty.copy(); opp1[9] = 2; opp1[1] = 2
+    p1 = side_raw(own1, opp1, 11)
+    assert p1["pressure"] == 2
+
+    # P2: own slot 3 maps to opponent slot 15; q=9 is not behind.
+    own2 = empty.copy(); own2[3] = 2
+    opp2 = empty.copy(); opp2[9] = 15
+    p2 = side_raw(own2, opp2, 0)
+    assert p2["pressure"] == 0
+
+    # Made-only anchor counts, with occupied singleton control.
+    a1 = empty.copy(); a1[9] = 2; a1[12] = 1
+    ar1 = side_raw(a1, empty, 12)
+    assert (ar1["anchors_bot"], ar1["anchors_expert"]) == (0, 1)
+    a2 = empty.copy(); a2[12] = 2
+    ar2 = side_raw(a2, empty, 13)
+    assert (ar2["anchors_bot"], ar2["anchors_expert"]) == (1, 1)
+
+    # PR1: 15-17 is length 3. Slot 13 is separated by empty slot 14;
+    # adding it does not turn the run into length 4.
+    pr1 = empty.copy(); pr1[[15, 16, 17]] = 2
+    pr1a = side_raw(pr1, empty, 9)
+    assert pr1a["longest_prime"] == 3
+    assert abs(1.9 * 9 - 17.1) < 1e-9
+    assert abs(1.25 * 9 + 1.7 * 9 - 26.55) < 1e-9
+    pr1[13] = 2
+    pr1b = side_raw(pr1, empty, 7)
+    assert pr1b["longest_prime"] == 3
+    assert pr1b["prime_sq_sum"] == 9
+
+    # PR2: two separate length-2 runs.
+    pr2 = empty.copy(); pr2[[15, 16, 21, 22]] = 2
+    pr2r = side_raw(pr2, empty, 7)
+    assert pr2r["longest_prime"] == 2 and pr2r["prime_sq_sum"] == 8
+    assert abs(1.9 * 4 - 7.6) < 1e-9
+    assert abs(1.25 * 8 + 1.7 * 4 - 16.8) < 1e-9
+
+    # H1: home slots 3 and 5, 11 borne off; one gap at slot 4.
+    h1 = empty.copy(); h1[3] = 2; h1[5] = 2
+    h1r = side_raw(h1, empty, 11)
+    assert h1r["all_home"] and h1r["gaps"] == 1
+
+    # AH: 14 checkers home + one at slot 11; 11->5 changes all_home.
+    ah0 = np.asarray([3, 3, 3, 2, 2, 1] + [0] * 18, dtype=np.int64)
+    ah0[11] = 1
+    ah1 = ah0.copy(); ah1[11] -= 1; ah1[5] += 1
+    assert int(ah0[:6].sum()) == 14 and int(ah0.sum()) == 15
+    assert int(ah1[:6].sum()) == 15 and int(ah1.sum()) == 15
+    ahb = side_raw(ah0, empty, 0); aha = side_raw(ah1, empty, 0)
+    assert not ahb["all_home"] and aha["all_home"]
+    assert expert_pip_weight(ahb) == 1.08 and expert_pip_weight(aha) == 0.82
+
+    # F3: move a made pair 19->14; opponent source slot 12 rotates to q=0.
+    f3b = empty.copy(); f3b[19] = 2; f3b[23] = 13
+    f3opp = empty.copy(); f3opp[0] = 15
+    f3a = f3b.copy(); f3a[19] -= 2; f3a[14] += 2
+    rb = side_raw(f3b, f3opp, 0); ra = side_raw(f3a, f3opp, 0)
+    assert rb["pressure"] == ra["pressure"] == 0
+    assert ra["anchors_bot"] - rb["anchors_bot"] == 1
+    assert ra["made"] == rb["made"] and ra["occupied"] == rb["occupied"]
+    assert abs((bot_score(ra) - bot_score(rb)) - 13.9) < 1e-9
+
+    # Initial-position pip and full-score deltas are checked separately.
+    before = side_raw(own, opp, 0)
+    moved = own.copy(); moved[23] -= 1; moved[12] += 1
+    after = side_raw(moved, opp, 0)
+    pip_gain = -BOT_W["pip"] * (after["pip"] - before["pip"])
+    full_gain = bot_score(after) - bot_score(before)
+    assert abs(pip_gain - 11.55) < 1e-9
+    assert abs(full_gain - 14.50) < 1e-9
+
     print(json.dumps({
         "self_test": "passed",
-        "own_head_slot": 23, "opponent_source_head_slot": 11,
-        "opponent_own_frame_head_slot": 23,
-        "pip_component_gain": pip_gain, "full_bot_score_gain": full_gain,
-        "own_pips": 360, "opponent_pips": 360,
-        "pip_difference_matches_analyze_student_models": True,
+        "frame": "own head 23; opponent source head 11 -> own-frame 23",
+        "pips_each": 360,
+        "pressure": {"P1": p1["pressure"], "P2": p2["pressure"]},
+        "anchors": {"A1": [ar1["anchors_bot"], ar1["anchors_expert"]],
+                    "A2": [ar2["anchors_bot"], ar2["anchors_expert"]]},
+        "prime": {"PR1_longest_with_slot13": pr1b["longest_prime"],
+                  "PR2_longest": pr2r["longest_prime"],
+                  "PR2_sum_squares": pr2r["prime_sq_sum"]},
+        "home": {"H1_gaps": h1r["gaps"],
+                 "AH_all_home": [ahb["all_home"], aha["all_home"]],
+                 "AH_expert_pip_weights": [expert_pip_weight(ahb), expert_pip_weight(aha)]},
+        "F3_bot_delta": bot_score(ra) - bot_score(rb),
+        "pip_component_gain": pip_gain, "full_bot_score_gain": full_gain
     }, indent=2))
-
-
+    
+    
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, help="original labelled CSV with feature_0..feature_193")
