@@ -55,59 +55,59 @@ class BotStrengthBenchmarkTest {
         }
 
         try {
-        val overall = levels.associateWith { Totals() }.toMutableMap()
-        println("")
-        println("========== COSMOS BOT STRENGTH BENCHMARK ==========")
-        println("Levels: $levels")
-        println("Paired dice sequences per matchup: $pairs")
-        println("Each pair = 2 games, same dice, colors swapped.")
-        println("")
+            val overall = levels.associateWith { Totals() }.toMutableMap()
+            println("")
+            println("========== COSMOS BOT STRENGTH BENCHMARK ==========")
+            println("Levels: $levels")
+            println("Paired dice sequences per matchup: $pairs")
+            println("Each pair = 2 games, same dice, colors swapped.")
+            println("")
 
-        for (i in levels.indices) {
-            for (j in i + 1 until levels.size) {
-                val a = levels[i]
-                val b = levels[j]
-                val aStats = Totals()
-                val bStats = Totals()
+            for (i in levels.indices) {
+                for (j in i + 1 until levels.size) {
+                    val a = levels[i]
+                    val b = levels[j]
+                    val aStats = Totals()
+                    val bStats = Totals()
 
-                repeat(pairs) { pair ->
-                    val seed = 20261205L + a * 100_000L + b * 1_000L + pair
-                    val dice = diceSequence(seed)
+                    repeat(pairs) { pair ->
+                        val seed = 20261205L + a * 100_000L + b * 1_000L + pair
+                        val dice = diceSequence(seed)
 
-                    val first = playGame(a, b, dice)
-                    record(first, a, b, aStats, bStats, overall)
+                        val first = playGame(a, b, dice)
+                        record(first, a, b, aStats, bStats, overall)
 
-                    val second = playGame(b, a, dice)
-                    record(second, b, a, bStats, aStats, overall)
+                        val second = playGame(b, a, dice)
+                        record(second, b, a, bStats, aStats, overall)
+                    }
+
+                    val totalGames = aStats.games + bStats.games
+                    val averageTurns = if (totalGames == 0) 0.0
+                        else (aStats.turns + bStats.turns).toDouble() / totalGames
+                    println(
+                        "Level $a vs $b: " +
+                            "$a=${aStats.wins}/${aStats.games} (${percent(aStats.winRate)}%), " +
+                            "mars=${aStats.mars}; " +
+                            "$b=${bStats.wins}/${bStats.games} (${percent(bStats.winRate)}%), " +
+                            "mars=${bStats.mars}; avg turns=${"%.1f".format(averageTurns)}"
+                    )
                 }
+            }
 
-                val totalGames = aStats.games + bStats.games
-                val averageTurns = if (totalGames == 0) 0.0
-                    else (aStats.turns + bStats.turns).toDouble() / totalGames
+            println("")
+            println("OVERALL (all opponents; not an Elo rating):")
+            for (level in levels) {
+                val t = overall.getValue(level)
+                val average = if (t.games == 0) 0.0 else t.turns.toDouble() / t.games
                 println(
-                    "Level $a vs $b: " +
-                        "$a=${aStats.wins}/${aStats.games} (${percent(aStats.winRate)}%), " +
-                        "mars=${aStats.mars}; " +
-                        "$b=${bStats.wins}/${bStats.games} (${percent(bStats.winRate)}%), " +
-                        "mars=${bStats.mars}; avg turns=${"%.1f".format(averageTurns)}"
+                    "Level $level: ${t.wins}W-${t.losses}L, " +
+                        "win=${percent(t.winRate)}%, mars=${t.mars}, " +
+                        "points=${t.points}, avg turns=${"%.1f".format(average)}"
                 )
             }
-        }
-
-        println("")
-        println("OVERALL (all opponents; not an Elo rating):")
-        for (level in levels) {
-            val t = overall.getValue(level)
-            val average = if (t.games == 0) 0.0 else t.turns.toDouble() / t.games
-            println(
-                "Level $level: ${t.wins}W-${t.losses}L, " +
-                    "win=${percent(t.winRate)}%, mars=${t.mars}, " +
-                    "points=${t.points}, avg turns=${"%.1f".format(average)}"
-            )
-        }
-        println("===================================================")
-        println("NOTE: $pairs paired samples per matchup are an initial diagnostic, not a statistically conclusive strength rating.")
-        println("")
+            println("===================================================")
+            println("NOTE: $pairs paired samples per matchup are an initial diagnostic, not a statistically conclusive strength rating.")
+            println("")
         } finally {
             NeuralModelProvider.injectForTesting(null)
         }
