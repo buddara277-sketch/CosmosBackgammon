@@ -77,33 +77,38 @@ internal class AliceEnsembleEvaluator private constructor(
         appendLine(b3 / 2f)
     }
 
+    /** Silent inference path for deterministic diagnostics; avoids per-position PERF output. */
+    internal fun diagnosticValue(position: Position, perspective: Side): Double {
+        val input = NeuralPositionEvaluator.encode(position, perspective)
+        val first = FloatArray(width)
+        for (i in 0 until width) {
+            var sum = b1[i]
+            for (j in 0 until INPUTS) sum += w1[i][j] * input[j]
+            first[i] = max(0f, sum)
+        }
+
+        val second = FloatArray(width)
+        for (i in 0 until width) {
+            var sum = b2[i]
+            for (j in 0 until width) sum += w2[i][j] * first[j]
+            second[i] = max(0f, sum)
+        }
+
+        var logit = b3
+        for (i in 0 until width) logit += w3[i] * second[i]
+        val probability = if (logit >= 0f) {
+            1.0 / (1.0 + exp(-logit.toDouble()))
+        } else {
+            val e = exp(logit.toDouble())
+            e / (1.0 + e)
+        }
+        return 2.0 * probability - 1.0
+    }
+
     override fun value(position: Position, sideToMove: Side): Double {
         val startedAt = System.nanoTime()
         try {
-            val input = NeuralPositionEvaluator.encode(position, sideToMove)
-            val first = FloatArray(width)
-            for (i in 0 until width) {
-                var sum = b1[i]
-                for (j in 0 until INPUTS) sum += w1[i][j] * input[j]
-                first[i] = max(0f, sum)
-            }
-    
-            val second = FloatArray(width)
-            for (i in 0 until width) {
-                var sum = b2[i]
-                for (j in 0 until width) sum += w2[i][j] * first[j]
-                second[i] = max(0f, sum)
-            }
-    
-            var logit = b3
-            for (i in 0 until width) logit += w3[i] * second[i]
-            val probability = if (logit >= 0f) {
-                1.0 / (1.0 + exp(-logit.toDouble()))
-            } else {
-                val e = exp(logit.toDouble())
-                e / (1.0 + e)
-            }
-                return 2.0 * probability - 1.0
+            return diagnosticValue(position, sideToMove)
         } finally {
             println("PERF AliceEnsembleEvaluator.value ns=${System.nanoTime() - startedAt}")
         }
