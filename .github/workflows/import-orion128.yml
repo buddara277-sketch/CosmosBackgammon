@@ -1,0 +1,45 @@
+name: Import verified Orion128 asset
+
+on:
+  push:
+    branches:
+      - feature/orion128-ai-level6
+    paths:
+      - .github/workflows/import-orion128.yml
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  import-model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/orion128-ai-level6
+          fetch-depth: 0
+
+      - name: Download the verified training artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/orion128"
+          gh run download 47815914643 \
+            --repo "$GITHUB_REPOSITORY" \
+            --name cosmos-gen2-trained-students \
+            --dir "$RUNNER_TEMP/orion128"
+
+      - name: Verify and install exact Orion128 snapshot
+        run: |
+          test -f "$RUNNER_TEMP/orion128/cosmos-narde-mlp-128.txt"
+          test "$(head -n 1 "$RUNNER_TEMP/orion128/cosmos-narde-mlp-128.txt")" = "COSMOS_NARDE_MLP_NARDEAI_V1"
+          echo "c071c9884b35a3699d94395b2d7431013dbffa7a0d64a9072cf0713868ad098c  $RUNNER_TEMP/orion128/cosmos-narde-mlp-128.txt" | sha256sum --check
+          mkdir -p app/src/main/assets
+          cp "$RUNNER_TEMP/orion128/cosmos-narde-mlp-128.txt" app/src/main/assets/orion128.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/orion128.txt
+          git commit -m "Add verified Orion128 model asset"
+          git push origin HEAD:feature/orion128-ai-level6
