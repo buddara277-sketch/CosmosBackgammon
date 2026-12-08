@@ -49,15 +49,8 @@ class MainActivity : Activity() {
             setMusicEnabled(musicEnabled)
             setEffectsEnabled(effectsEnabled)
         }
-        orion128Ready = runCatching {
-            assets.open("orion128.txt").bufferedReader().use { reader ->
-                Bot.configureNeuralEvaluator(NeuralPositionEvaluator.deserialize(reader.readText()))
-            }
-            true
-        }.getOrElse {
-            Bot.clearNeuralEvaluator()
-            false
-        }
+        NeuralModelProvider.initialize(this)
+        orion128Ready = NeuralModelProvider.currentOrNull() != null
         showMenu()
     }
 
