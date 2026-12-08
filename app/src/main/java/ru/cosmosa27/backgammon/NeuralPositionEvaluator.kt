@@ -146,8 +146,11 @@ internal class NeuralPositionEvaluator(
 
     /** Value in [-1, 1], from the perspective of the side to move. */
     /** Silent inference path for deterministic diagnostics; avoids per-position PERF output. */
-    internal fun diagnosticValue(position: Position, perspective: Side): Double =
-        valueFeatures(encodePosition(position, perspective))
+    internal fun diagnosticValue(position: Position, perspective: Side): Double = when {
+        position.off(perspective) >= 15 -> 1.0
+        position.off(perspective.opponent()) >= 15 -> -1.0
+        else -> valueFeatures(encodePosition(position, perspective))
+    }
 
     override fun value(position: Position, sideToMove: Side): Double {
         val startedAt = System.nanoTime()
