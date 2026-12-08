@@ -43,6 +43,11 @@ jobs:
         with:
           gradle-version: 8.9
 
+      - name: Build and run rules sanity test (no games)
+        run: >
+          gradle assembleDebug testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.RulesTest
+
       - name: Restore prepared Alice64 championship models
         uses: actions/download-artifact@v4
         with:
@@ -60,13 +65,6 @@ jobs:
           grep -q 'COVERAGE_WEIGHT = 30.0' app/src/main/java/ru/cosmosa27/backgammon/Bot5ProSearch.kt
           grep -q 'BLOCKADE_WEIGHT = 20.0' app/src/main/java/ru/cosmosa27/backgammon/Bot5ProSearch.kt
           grep -q 'SAFETY_WEIGHT = 10.0' app/src/main/java/ru/cosmosa27/backgammon/Bot5ProSearch.kt
-
-      - name: One-round championship preflight (40 games)
-        run: >
-          gradle testDebugUnitTest
-          --tests ru.cosmosa27.backgammon.CosmosTitleChampionshipTest
-          -Dcosmos.championship.rounds=1
-          -Dcosmos.championship.maxTurns=700
 
       - name: Run full 30-round championship (1,200 games)
         run: >
