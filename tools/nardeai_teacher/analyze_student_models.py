@@ -109,8 +109,8 @@ def position_coverage(features: np.ndarray) -> tuple[int, int]:
     """Return max stack and signed pip difference (side-to-move minus opponent).
 
     Canonical own head is point 23 and own movement is toward point 0.
-    Own distance is point+1; the opponent moves in reverse, so its distance
-    is 24-point.
+    The opponent's canonical coordinates are rotated by 12 points relative
+    to the side-to-move, so its distance is ((point+12) mod 24)+1.
     """
     own_counts, opponent_counts = [], []
     for point in range(24):
@@ -124,7 +124,7 @@ def position_coverage(features: np.ndarray) -> tuple[int, int]:
         raise SystemExit("A CSV row violates the 15-checker conservation invariant")
 
     own_pips = sum((point + 1) * count for point, count in enumerate(own_counts))
-    opponent_pips = sum((24 - point) * count for point, count in enumerate(opponent_counts))
+    opponent_pips = sum(((point + 12) % 24 + 1) * count for point, count in enumerate(opponent_counts))
     return max(own_counts + opponent_counts), own_pips - opponent_pips
 
 
@@ -384,7 +384,7 @@ def main() -> int:
             "phase_metrics": "held-out test split only; additionally grouped by teacher_equity sign",
             "teacher_equity_std": "population standard deviation (ddof=0)",
             "pip_difference": "side-to-move pips minus opponent pips; positive means side-to-move is farther from bearing off",
-            "pip_distance": "own canonical point+1; opponent 24-point",
+            "pip_distance": "own canonical point+1; opponent ((point+12) mod 24)+1",
             "equity_bins": [item[0] for item in EQUITY_BINS],
             "pip_difference_bins": [f"[{a},{b - 1}]" for a, b in zip(PIP_EDGES[:-1], PIP_EDGES[1:])],
         },
