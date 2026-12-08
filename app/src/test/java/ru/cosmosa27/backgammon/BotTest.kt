@@ -26,7 +26,7 @@ class BotTest {
         val legal = Rules.legalMoves(position, Side.BLACK, dice, 0)
         assertTrue(legal.isNotEmpty())
 
-        for (difficulty in 1..5) {
+        for (difficulty in 1..6) {
             val chosen = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty)
             assertTrue("Уровень $difficulty выбрал недопустимый ход на дубле", chosen in legal)
         }
@@ -52,7 +52,7 @@ class BotTest {
         val dice = listOf(2, 5)
         val legal = Rules.legalMoves(position, Side.BLACK, dice, 0)
 
-        for (difficulty in 3..5) {
+        for (difficulty in 3..6) {
             val first = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty)
             val second = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty)
             assertEquals("Уровень $difficulty должен давать повторяемый выбор", first, second)
@@ -166,7 +166,7 @@ class BotTest {
     @Test
     fun orionLevelSixTakesAnImmediateWinningBearOff() {
         val evaluator = NeuralPositionEvaluator(hidden = 128, seed = 7129, nardeAiCompatibleEncoding = true)
-        Bot.configureNeuralEvaluator(evaluator)
+        NeuralModelProvider.injectForTesting(evaluator)
         try {
             val board = MutableList(24) { 0 }
             board[12] = -15
@@ -180,7 +180,7 @@ class BotTest {
             assertTrue("The winning bear-off must be a legal candidate", legal.any { it.from == 23 && it.to == -1 })
             assertEquals("Orion128 must take an immediate game-winning bear-off", -1, chosen.to)
         } finally {
-            Bot.clearNeuralEvaluator()
+            NeuralModelProvider.injectForTesting(null)
         }
     }
 
