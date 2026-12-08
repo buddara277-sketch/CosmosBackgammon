@@ -1,0 +1,135 @@
+name: Cosmos Alice64 championship preparation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: cosmos-alice64-preparation
+  cancel-in-progress: false
+
+jobs:
+  prepare-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout selected championship branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Restore preserved Nova64 and Orion128 weights
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-gen2-trained-students
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 47815914643
+          path: app/build/championship-inputs/models
+
+      - name: Restore the matching teacher-labelled dataset
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-gen2-labelled-dataset
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 47815914643
+          path: app/build/championship-inputs/dataset
+
+      - name: Preserve Nova64 and Orion128; keep Alice64 frozen
+        run: |
+          mkdir -p app/build/nardeai-student-models
+          cp app/build/championship-inputs/models/cosmos-narde-mlp-64.txt app/build/nardeai-student-models/
+          cp app/build/championship-inputs/models/cosmos-narde-mlp-128.txt app/build/nardeai-student-models/
+          test -s models/alice/cosmos-narde-mlp-v2-logit.txt
+
+      - name: Verify isolated trainer
+        run: python -m unittest tools/nardeai_teacher/test_train_models.py
+
+      - name: Train only the missing Aika256 model
+        run: |
+          python tools/nardeai_teacher/train_models.py \
+            --input app/build/championship-inputs/dataset/nardeai-teacher-labelled.csv \
+            --output-dir app/build/nardeai-student-models \
+            --seed 20261208 \
+            --epochs 120 \
+            --patience 14 \
+            --batch-size 512 \
+            --device cpu \
+            --widths 256
+
+      - name: Validate Nova64, Orion128, Aika256 and frozen Alice64
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import math
+          root = Path("app/build/nardeai-student-models")
+          for width in (64, 128, 256):
+              path = root / f"cosmos-narde-mlp-{width}.txt"
+              lines = path.read_text(encoding="utf-8").strip().splitlines()
+              expected = 2 + width + 1 + width + 1 + 1 + 1
+              if lines[0] != "COSMOS_NARDE_MLP_NARDEAI_V1" or int(lines[1]) != width:
+                  raise SystemExit(f"Invalid model header: {path}")
+              if len(lines) != expected:
+                  raise SystemExit(f"Invalid model length: {path}: {len(lines)} != {expected}")
+              if not all(math.isfinite(float(value)) for line in lines[2:] for value in line.split(",")):
+                  raise SystemExit(f"Non-finite model parameter: {path}")
+              print(f"Validated {path.name}: {width} hidden units")
+          alice = Path("models/alice/cosmos-narde-mlp-v2-logit.txt")
+          lines = alice.read_text(encoding="utf-8").strip().splitlines()
+          if lines[0] != "COSMOS_NARDE_MLP_V2" or lines[1] != "64" or lines[2] != "SIGMOID_LOGIT":
+              raise SystemExit("Alice64 snapshot format mismatch")
+          if not (root / "training_manifest.json").is_file():
+              raise SystemExit("Aika256 training manifest missing")
+          PY
+
+      - name: Verify Bot5 Pro contract, Alice64 evaluator and five-player ledger
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.Bot5ProTest
+          --tests ru.cosmosa27.backgammon.AliceEnsembleEvaluatorTest
+          --tests ru.cosmosa27.backgammon.CosmosChampionshipLedgerTest
+
+      - name: Preserve all five-player championship inputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-alice64-championship-models
+          path: |
+            app/build/nardeai-student-models/cosmos-narde-mlp-64.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
+            app/build/nardeai-student-models/cosmos-narde-mlp-256.txt
+            app/build/nardeai-student-models/training_manifest.json
+          if-no-files-found: warn
+          retention-days: 90
