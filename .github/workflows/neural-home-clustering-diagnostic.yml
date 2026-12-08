@@ -1,0 +1,114 @@
+name: Diagnose neural home clustering
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neural-home-clustering-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout diagnostic branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Checkout pinned NardeAI teacher
+        uses: actions/checkout@v4
+        with:
+          repository: ruslan-shikh/NardeAI
+          ref: ae846a3df76e985c9e0341583407afbd3386c54a
+          path: NardeAI
+          persist-credentials: false
+
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./NardeAI
+
+      - name: Export diagnostic positions from Cosmos bots
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.NardeAiStudentDatasetExporterTest
+          "-Dcosmos.nardeai.student.dataset.positions=1200"
+          "-Dcosmos.nardeai.student.dataset.seed=20261209"
+          "-Dcosmos.nardeai.student.dataset.maxGames=2000"
+          "-Dcosmos.nardeai.student.dataset.maxTurns=700"
+          "-Dcosmos.nardeai.student.dataset.sampleEvery=2"
+
+      - name: Verify exported positions
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          p = Path("app/build/nardeai-student-dataset/nardeai-student-positions.csv")
+          with p.open(newline="", encoding="utf-8") as f:
+              rows = list(csv.DictReader(f))
+          if len(rows) < 100:
+              raise SystemExit(f"Too few exported positions: {len(rows)}")
+          required = {f"feature_{i}" for i in range(194)}
+          if not required.issubset(rows[0]):
+              raise SystemExit("Export is missing one or more of the 194 feature columns")
+          print(f"PASS: {len(rows)} positions exported from Cosmos Bot 3/4/5 mix.")
+          PY
+
+      - name: Diagnose teacher choices and top-k pruning
+        run: |
+          python tools/nardeai_teacher/diagnose_home_clustering.py \
+            --nardeai-root NardeAI \
+            --checkpoint NardeAI/checkpoints/gen/gen2.pt \
+            --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
+            --output-dir app/build/nardeai-student-dataset/home-clustering-diagnostic \
+            --depth 2 \
+            --top-k 3 \
+            --max-positions 4 \
+            --rolls-per-position 2 \
+            --mirror \
+            --audit-pruned
+
+      - name: Upload diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neural-home-clustering-diagnostic
+          path: |
+            app/build/nardeai-student-dataset/home-clustering-diagnostic/nardeai-home-clustering-moves.csv
+            app/build/nardeai-student-dataset/home-clustering-diagnostic/nardeai-home-clustering-summary.json
+            app/build/nardeai-student-dataset/nardeai-student-dataset-report.txt
+            app/build/nardeai-student-dataset/nardeai-student-positions.csv
+          if-no-files-found: warn
+          retention-days: 30
