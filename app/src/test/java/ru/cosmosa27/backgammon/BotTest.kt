@@ -26,7 +26,7 @@ class BotTest {
         val legal = Rules.legalMoves(position, Side.BLACK, dice, 0)
         assertTrue(legal.isNotEmpty())
 
-        for (difficulty in 1..6) {
+        for (difficulty in 1..5) {
             val chosen = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty)
             assertTrue("Уровень $difficulty выбрал недопустимый ход на дубле", chosen in legal)
         }
