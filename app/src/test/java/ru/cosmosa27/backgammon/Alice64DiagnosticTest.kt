@@ -90,7 +90,7 @@ class Alice64DiagnosticTest {
             (0 until 24).maxOf { kotlin.math.abs(position.points[it]) }
         }
         val pipAdvantages = trajectory.positions.map { (position, side) ->
-            pipCount(position, side.opponent()) - pipCount(position, side)
+            (pipCount(position, side.opponent()) - pipCount(position, side)).toDouble()
         }
         val calmIndices = maxStacks.indices.filter { maxStacks[it] < 5 }
         val crowdedIndices = maxStacks.indices.filter { maxStacks[it] >= 5 }
