@@ -37,10 +37,10 @@ internal object Bot5ProSearch {
     }
 
     // Fixed strategy contract. Do not tune per opponent or during a championship.
-    private const val PROGRESS_WEIGHT = 40.0
-    private const val COVERAGE_WEIGHT = 30.0
-    private const val BLOCKADE_WEIGHT = 20.0
-    private const val SAFETY_WEIGHT = 10.0
+    internal const val PROGRESS_WEIGHT = 40.0
+    internal const val COVERAGE_WEIGHT = 30.0
+    internal const val BLOCKADE_WEIGHT = 20.0
+    internal const val SAFETY_WEIGHT = 10.0
 
     // 120 ms is a bounded mobile budget; iterative deepening keeps a completed result.
     private const val THINK_TIME_NANOS = 120_000_000L
