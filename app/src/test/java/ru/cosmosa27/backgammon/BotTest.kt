@@ -119,6 +119,23 @@ class BotTest {
     }
 
     @Test
+    fun bundledOrionSnapshotUsesNardeAiOverflowEncoding() {
+        val evaluator = javaClass.getResourceAsStream("/orion128.txt")?.bufferedReader()?.use {
+            NeuralPositionEvaluator.deserialize(it.readText())
+        } ?: error("Orion128 JVM test resource is missing")
+
+        assertEquals(128, evaluator.hiddenSize())
+        val points = MutableList(24) { 0 }
+        points[Side.WHITE.head] = 4
+        val position = Position(points)
+        val modelFeatures = evaluator.encodePosition(position, Side.WHITE)
+        val legacyFeatures = NeuralPositionEvaluator.encode(position, Side.WHITE)
+
+        assertEquals(0.5f, modelFeatures[3], 0.0001f)
+        assertEquals(1.0f, legacyFeatures[3], 0.0001f)
+    }
+
+    @Test
     fun orionLevelSixFallsBackToExpertAndStillReturnsLegalMove() {
         NeuralModelProvider.injectForTesting(null)
         val position = Position.initial()
