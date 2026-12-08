@@ -98,7 +98,7 @@ python tools/nardeai_teacher/diagnose_home_clustering.py \
   --depth 2 --top-k 3
 ```
 
-The default pilot samples 8 positions and 3 dice outcomes per position. To evaluate all 21 dice outcomes per sampled position, use `--rolls-per-position 21`. To search candidates that the teacher would normally discard at the root top-k stage as well, add `--audit-pruned`; this is substantially slower but is the direct test of whether root pruning discards a strategically better move.
+The default pilot samples 8 positions and 3 dice outcomes per position. Add `--mirror` to repeat every case with the exact half-board/colour mirror. To evaluate all 21 dice outcomes per sampled position, use `--rolls-per-position 21`. To search candidates that the teacher would normally discard at the root top-k stage as well, add `--audit-pruned`; this is substantially slower but is the direct test of whether root pruning discards a strategically better move.
 
 Outputs:
 - `nardeai-home-clustering-moves.csv`: one row per legal move, with 1-ply rank, top-k inclusion, search equity, pip/rear-checker progress, home-point growth, and stack deltas.
