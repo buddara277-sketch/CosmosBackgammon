@@ -16,18 +16,23 @@ object Rules {
         headMoves: Int,
         allowTwoFromHead: Boolean = false
     ): List<List<Move>> {
-        if (dice.isEmpty()) return emptyList()
-        val all = sequences(position, side, dice, headMoves, allowTwoFromHead)
-        val maxLength = all.maxOfOrNull { it.size } ?: 0
-        if (maxLength == 0) return emptyList()
-        var best = all.filter { it.size == maxLength }
-        if (maxLength == 1 && dice.distinct().size == 2) {
-            val high = dice.maxOrNull()!!
-            val highPaths = best.filter { it.firstOrNull()?.die == high }
-            if (highPaths.isNotEmpty()) best = highPaths
-        }
+        val startedAt = System.nanoTime()
+        try {
+            if (dice.isEmpty()) return emptyList()
+            val all = sequences(position, side, dice, headMoves, allowTwoFromHead)
+            val maxLength = all.maxOfOrNull { it.size } ?: 0
+            if (maxLength == 0) return emptyList()
+            var best = all.filter { it.size == maxLength }
+            if (maxLength == 1 && dice.distinct().size == 2) {
+                val high = dice.maxOrNull()!!
+                val highPaths = best.filter { it.firstOrNull()?.die == high }
+                if (highPaths.isNotEmpty()) best = highPaths
+            }
 
-        return best
+            return best
+        } finally {
+            println("PERF Rules.legalMovePaths ns=${System.nanoTime() - startedAt}")
+        }
     }
 
     /** Первые элементарные шаги остаются доступны боту; интерфейс может показать конечные точки всего маршрута. */

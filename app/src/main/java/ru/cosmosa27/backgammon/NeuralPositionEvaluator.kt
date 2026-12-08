@@ -143,8 +143,14 @@ internal class NeuralPositionEvaluator(
         }
 
     /** Value in [-1, 1], from the perspective of the side to move. */
-    override fun value(position: Position, sideToMove: Side): Double =
-        valueFeatures(encodePosition(position, sideToMove))
+    override fun value(position: Position, sideToMove: Side): Double {
+        val startedAt = System.nanoTime()
+        try {
+            return valueFeatures(encodePosition(position, sideToMove))
+        } finally {
+            println("PERF NeuralPositionEvaluator.value ns=${System.nanoTime() - startedAt}")
+        }
+    }
 
     internal fun valueFeatures(input: FloatArray): Double =
         forward(input).value.toDouble()
