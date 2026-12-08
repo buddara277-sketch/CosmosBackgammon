@@ -5,6 +5,20 @@ import org.junit.Test
 
 class Bot5ProTest {
     @Test
+    fun keepsTheFixedFortyThirtyTwentyTenStrategyContract() {
+        assertTrue(Bot5ProSearch.PROGRESS_WEIGHT == 40.0)
+        assertTrue(Bot5ProSearch.COVERAGE_WEIGHT == 30.0)
+        assertTrue(Bot5ProSearch.BLOCKADE_WEIGHT == 20.0)
+        assertTrue(Bot5ProSearch.SAFETY_WEIGHT == 10.0)
+        assertTrue(
+            Bot5ProSearch.PROGRESS_WEIGHT +
+                Bot5ProSearch.COVERAGE_WEIGHT +
+                Bot5ProSearch.BLOCKADE_WEIGHT +
+                Bot5ProSearch.SAFETY_WEIGHT == 100.0
+        )
+    }
+
+    @Test
     fun selectsOnlyLegalOpeningMove() {
         val position = Position.initial()
         val side = Side.WHITE
