@@ -251,17 +251,23 @@ def main() -> int:
                         score = -float(search._V(child, args.depth))
                     candidate_deep[i] = score
     
-                if candidate_deep:
-                    searched_best = max(candidate_deep, key=candidate_deep.get)
-                else:
-                    searched_best = root_order[0]
                 actual_best = max(root_top, key=lambda i: candidate_deep.get(i, base_my_equity[i]))
                 best_progress = max(
                     range(len(children)),
-                    key=lambda i: candidate_metrics(
-                        before,
-                        board_metrics(children[i].flip().points, children[i].flip().off_me),
-                    )["rear_advance"],
+                    key=lambda i: (
+                        candidate_metrics(
+                            before,
+                            board_metrics(children[i].flip().points, children[i].flip().off_me),
+                        )["rear_checker_progress"],
+                        candidate_metrics(
+                            before,
+                            board_metrics(children[i].flip().points, children[i].flip().off_me),
+                        )["rear_advance"],
+                        candidate_metrics(
+                            before,
+                            board_metrics(children[i].flip().points, children[i].flip().off_me),
+                        )["pip_gain"],
+                    ),
                 )
     
                 for i, (move, child) in enumerate(zip(moves, children)):
@@ -316,6 +322,7 @@ def main() -> int:
             if s["game_id"] == r["game_id"]
             and s["turn"] == r["turn"]
             and s["dice"] == r["dice"]
+            and s["mirror_case"] == r["mirror_case"]
             and s["in_root_top_k"]
             and s["root_depth_search_equity"] != ""
         )
