@@ -217,14 +217,21 @@ def load_dataset(path: Path) -> list[dict]:
             try:
                 features = np.asarray([float(raw[f"feature_{i}"]) for i in range(N_FEATURES)],
                                       dtype=np.float64)
+                if not np.isfinite(features).all():
+                    raise ValueError("non-finite feature value")
                 own, opp, off_own, off_opp = decode_features(features)
                 equity = float(raw["teacher_equity"])
+                if not np.isfinite(equity) or not -1.00001 <= equity <= 1.00001:
+                    raise ValueError(f"teacher_equity outside [-1,1]: {equity}")
             except (TypeError, ValueError) as exc:
                 raise SystemExit(f"Invalid dataset row {index}: {exc}") from exc
+            phase = phase_name(raw["phase"])
+            if phase not in PHASES:
+                raise SystemExit(f"Unknown phase in dataset row {index}: {raw['phase']!r}")
             rows.append({
                 "game_id": raw.get("game_id", ""),
                 "row_index": index,
-                "phase": phase_name(raw["phase"]),
+                "phase": phase,
                 "teacher_equity": equity,
                 "own": own, "opp": opp, "off_own": off_own, "off_opp": off_opp,
             })
