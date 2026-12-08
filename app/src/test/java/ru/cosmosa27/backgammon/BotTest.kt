@@ -131,8 +131,8 @@ class BotTest {
         val modelFeatures = evaluator.encodePosition(position, Side.WHITE)
         val legacyFeatures = NeuralPositionEvaluator.encode(position, Side.WHITE)
 
-        assertEquals(0.5f, modelFeatures[3], 0.0001f)
-        assertEquals(1.0f, legacyFeatures[3], 0.0001f)
+        assertEquals(0.5f, modelFeatures[187], 0.0001f)
+        assertEquals(1.0f, legacyFeatures[187], 0.0001f)
     }
 
     @Test
