@@ -30,8 +30,7 @@ internal object CosmosTitleChampionship {
         val nova64: NeuralPositionEvaluator,
         val orion128: NeuralPositionEvaluator,
         val alice64: AliceEnsembleEvaluator,
-        val aika256: NeuralPositionEvaluator,
-
+        val aika256: NeuralPositionEvaluator
     )
 
     data class GameResult(
@@ -140,8 +139,7 @@ internal object CosmosTitleChampionship {
             nova64 = NeuralPositionEvaluator.deserialize(snapshots.getValue(Agent.NOVA64)),
             orion128 = NeuralPositionEvaluator.deserialize(snapshots.getValue(Agent.ORION128)),
             alice64 = AliceEnsembleEvaluator.deserialize(alice64Snapshot),
-            aika256 = NeuralPositionEvaluator.deserialize(snapshots.getValue(Agent.AIKA256)),
-
+            aika256 = NeuralPositionEvaluator.deserialize(snapshots.getValue(Agent.AIKA256))
         )
 
         // This fixed test suite and judge are created once. They never train or change
