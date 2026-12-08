@@ -13,7 +13,7 @@ class BotTest {
         val legal = Rules.legalMoves(position, Side.BLACK, dice, 0)
         assertTrue(legal.isNotEmpty())
 
-        for (difficulty in 1..5) {
+        for (difficulty in 1..6) {
             val chosen = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty)
             assertTrue("Уровень $difficulty выбрал недопустимый ход", chosen in legal)
         }
@@ -119,9 +119,19 @@ class BotTest {
     }
 
     @Test
+    fun orionLevelSixFallsBackToExpertAndStillReturnsLegalMove() {
+        NeuralModelProvider.injectForTesting(null)
+        val position = Position.initial()
+        val dice = listOf(2, 5)
+        val legal = Rules.legalMoves(position, Side.BLACK, dice, 0)
+        val chosen = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty = 6)
+        assertTrue("Fallback must return a legal move", chosen in legal)
+    }
+
+    @Test
     fun orionLevelSixSelectsARepeatableLegalFirstMove() {
         val evaluator = NeuralPositionEvaluator(hidden = 128, seed = 7128, nardeAiCompatibleEncoding = true)
-        Bot.configureNeuralEvaluator(evaluator)
+        NeuralModelProvider.injectForTesting(evaluator)
         try {
             val position = Position.initial()
             val dice = listOf(2, 5)
@@ -132,7 +142,7 @@ class BotTest {
             assertTrue("Orion128 must select a legal first move", first in legal)
             assertEquals("Orion128 must be deterministic for a fixed position and roll", first, second)
         } finally {
-            Bot.clearNeuralEvaluator()
+            NeuralModelProvider.injectForTesting(null)
         }
     }
 
