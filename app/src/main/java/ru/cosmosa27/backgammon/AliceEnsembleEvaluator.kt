@@ -78,8 +78,12 @@ internal class AliceEnsembleEvaluator private constructor(
     }
 
     /** Silent inference path for deterministic diagnostics; avoids per-position PERF output. */
-    internal fun diagnosticValue(position: Position, perspective: Side): Double {
-        val input = NeuralPositionEvaluator.encode(position, perspective)
+    internal fun diagnosticValue(position: Position, perspective: Side): Double =
+        diagnosticValueFromInput(NeuralPositionEvaluator.encode(position, perspective))
+
+    /** Runs the exact Alice forward pass against an explicitly supplied 194-feature vector. */
+    internal fun diagnosticValueFromInput(input: FloatArray): Double {
+        require(input.size == INPUTS) { "Alice expects $INPUTS input features, got ${input.size}" }
         val first = FloatArray(width)
         for (i in 0 until width) {
             var sum = b1[i]
