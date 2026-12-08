@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+      - feature/orion128-ai-level6
   workflow_dispatch:
 jobs:
   build:
@@ -17,7 +18,11 @@ jobs:
         with:
           gradle-version: 8.9
       - name: Run rules tests and paired bot strength tournament
+        if: github.ref == 'refs/heads/main'
         run: gradle testDebugUnitTest -Dcosmos.bot.benchmark.pairs=2
+      - name: Run focused Orion128 PR-1 tests
+        if: github.ref == 'refs/heads/feature/orion128-ai-level6'
+        run: gradle testDebugUnitTest --tests 'ru.cosmosa27.backgammon.BotTest' --tests 'ru.cosmosa27.backgammon.NeuralPositionEvaluatorTest' --tests 'ru.cosmosa27.backgammon.NardeAiFeatureCompatibilityTest'
       - name: Build debug APK
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
