@@ -136,6 +136,20 @@ class BotTest {
     }
 
     @Test
+    fun terminalPositionsHaveExtremeValuesFromTheCorrectPerspective() {
+        val evaluator = javaClass.getResourceAsStream("/orion128.txt")?.bufferedReader()?.use {
+            NeuralPositionEvaluator.deserialize(it.readText())
+        } ?: error("Orion128 JVM test resource is missing")
+
+        val emptyBoard = MutableList(24) { 0 }
+        val whiteWon = Position(emptyBoard, whiteOff = 15, blackOff = 0)
+        val blackWon = Position(emptyBoard, whiteOff = 0, blackOff = 15)
+
+        assertTrue(evaluator.diagnosticValue(whiteWon, Side.WHITE) > 0.9)
+        assertTrue(evaluator.diagnosticValue(blackWon, Side.WHITE) < -0.9)
+    }
+
+    @Test
     fun orionLevelSixFallsBackToExpertAndStillReturnsLegalMove() {
         NeuralModelProvider.injectForTesting(null)
         val position = Position.initial()
