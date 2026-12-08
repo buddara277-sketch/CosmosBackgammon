@@ -32,7 +32,7 @@ class BotBearOffChoiceTest {
         // A 14-checker stack on point 2 and one checker on point 5.
         board[22] = 14
         board[19] = 1
-        board[0] = -15
+        board[12] = -15
         return Position(board)
     }
 
@@ -56,14 +56,6 @@ class BotBearOffChoiceTest {
                 chosen in legal)
             if (difficulty >= 2) {
                 assertEquals(
-                    "Level $difficulty must take the order-critical bear-off first",
-                    -1,
-                    chosen.to
-                )
-            }
-
-            if (difficulty >= 2) {
-                assertEquals(
                     "Level $difficulty should prefer an available bear-off in the baseline position",
                     -1,
                     chosen.to
@@ -83,8 +75,16 @@ class BotBearOffChoiceTest {
             firstMoves.any { it.from == 19 && it.to == -1 && it.die == 5 })
         assertTrue("The three should allow an internal move from point 5 to point 2",
             firstMoves.any { it.from == 19 && it.to == 22 && it.die == 3 })
-        assertTrue("A path should also allow moving the point-5 checker inward before the bear-off",
-            firstMoves.any { it.from == 19 && it.to == 22 && it.die == 3 })
+        assertTrue("The maximal paths must preserve both different orders",
+            paths.any { it == listOf(
+                Move(19, -1, 5),
+                Move(22, -1, 3)
+            ) })
+        assertTrue("Moving inward first must leave only one bear-off in this roll",
+            paths.any { it == listOf(
+                Move(19, 22, 3),
+                Move(22, -1, 5)
+            ) })
 
         val legal = Rules.legalMoves(position, Side.WHITE, dice, headMoves = 0)
         // API invariant: legalMoves() is defined as the distinct first moves of maximal legal paths.
@@ -98,6 +98,13 @@ class BotBearOffChoiceTest {
             )
             assertTrue("Level $difficulty selected a move outside the common legal list",
                 chosen in legal)
+            if (difficulty >= 2) {
+                assertEquals(
+                    "Level $difficulty must choose the order-critical bear-off first",
+                    -1,
+                    chosen.to
+                )
+            }
         }
     }
 
