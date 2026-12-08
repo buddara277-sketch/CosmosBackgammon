@@ -131,6 +131,5 @@ jobs:
             app/build/nardeai-student-models/cosmos-narde-mlp-128.txt
             app/build/nardeai-student-models/cosmos-narde-mlp-256.txt
             app/build/nardeai-student-models/training_manifest.json
-            models/alice/cosmos-narde-mlp-v2-logit.txt
           if-no-files-found: warn
           retention-days: 90
