@@ -34,17 +34,27 @@ class BotStrengthBenchmarkTest {
         val pairs = (
             System.getProperty("cosmos.bot.benchmark.pairs")
                 ?: System.getenv("COSMOS_BOT_BENCHMARK_PAIRS")
-                ?: "2"
+                ?: "10"
             ).toInt().coerceIn(1, 100)
 
         val levels = (
             System.getProperty("cosmos.bot.benchmark.levels")
                 ?: System.getenv("COSMOS_BOT_BENCHMARK_LEVELS")
-                ?: "1,2,3,4,5"
+                ?: "5,6"
             ).split(",").mapNotNull { it.trim().toIntOrNull() }
-            .filter { it in 1..5 }.distinct().sorted()
+            .filter { it in 1..6 }.distinct().sorted()
         require(levels.size >= 2) { "At least two valid levels are required" }
 
+        if (6 in levels) {
+            val snapshot = javaClass.getResourceAsStream("/orion128.txt")?.bufferedReader()?.use {
+                it.readText()
+            } ?: error("Orion128 model resource is missing")
+            NeuralModelProvider.injectForTesting(NeuralPositionEvaluator.deserialize(snapshot))
+        } else {
+            NeuralModelProvider.injectForTesting(null)
+        }
+
+        try {
         val overall = levels.associateWith { Totals() }.toMutableMap()
         println("")
         println("========== COSMOS BOT STRENGTH BENCHMARK ==========")
@@ -98,6 +108,9 @@ class BotStrengthBenchmarkTest {
         println("===================================================")
         println("NOTE: $pairs paired samples per matchup are an initial diagnostic, not a statistically conclusive strength rating.")
         println("")
+        } finally {
+            NeuralModelProvider.injectForTesting(null)
+        }
     }
 
     private fun record(
