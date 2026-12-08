@@ -49,6 +49,8 @@ def parse_args() -> argparse.Namespace:
                    help="Number of dice outcomes sampled per position; 21 means every outcome")
     p.add_argument("--audit-pruned", action="store_true",
                    help="Also search root candidates excluded by top-k; slower, but tests pruning directly")
+    p.add_argument("--mirror", action="store_true",
+                   help="Repeat every sampled case with the exact half-board/colour mirror")
     p.add_argument("--seed", type=int, default=20261209)
     return p.parse_args()
 
@@ -126,17 +128,20 @@ def candidate_metrics(before: dict[str, int], after: dict[str, int]) -> dict[str
     home_stack_delta = after["home_stack_excess"] - before["home_stack_excess"]
     stack_delta = after["stack_excess"] - before["stack_excess"]
     occupied_delta = after["occupied_points"] - before["occupied_points"]
+    rear_count_delta = after["rear_count"] - before["rear_count"]
+    rear_checker_progress = rear_advance > 0 or rear_count_delta < 0
     return {
         "pip_gain": pip_gain,
         "rear_advance": rear_advance,
-        "rear_count_delta": after["rear_count"] - before["rear_count"],
+        "rear_count_delta": rear_count_delta,
+        "rear_checker_progress": rear_checker_progress,
         "home_checkers_delta": after["home_checkers"] - before["home_checkers"],
         "home_made_delta": home_made_delta,
         "home_stack_excess_delta": home_stack_delta,
         "total_stack_excess_delta": stack_delta,
         "occupied_points_delta": occupied_delta,
         "home_tower_without_rear_advance": (
-            (home_made_delta > 0 or home_stack_delta > 0) and rear_advance <= 0
+            (home_made_delta > 0 or home_stack_delta > 0) and not rear_checker_progress
         ),
     }
 
@@ -205,77 +210,82 @@ def main() -> int:
             off_opp=off_opp,
             turn_index=turn_index,
         )
-        before = board_metrics(pre_roll.points, pre_roll.off_me)
+        base_states = [(False, pre_roll)]
+        if args.mirror:
+            base_states.append((True, pre_roll.flip()))
         rolls = rng.sample(dice_pool, min(args.rolls_per_position, len(dice_pool)))
 
-        for pips, probability in rolls:
-            rolled = pre_roll.with_dice(pips)
-            moves = legal_moves(rolled)
-            children = [apply_move(rolled, move) for move in moves]
-            # This is exactly the 1-ply ordering used by NeuralAgent / deepsearch.
-            base_opponent_equity = agent._child_values(children)
-            base_my_equity = [-float(v) for v in base_opponent_equity]
-            root_order = sorted(
-                range(len(children)),
-                key=lambda i: base_my_equity[i],
-                reverse=True,
-            )
-            root_top = set(root_order[: min(args.top_k, len(root_order))])
-
-            if search is not None:
-                search._vmemo.clear()
-                search._vcache.clear()
-
-            candidate_deep: dict[int, float] = {}
-            indices_to_search = (
-                range(len(children)) if args.audit_pruned else sorted(root_top)
-            )
-            for i in indices_to_search:
-                child = children[i]
-                if is_terminal(child):
-                    score = result(child).points / 2.0
-                elif args.depth == 1:
-                    # Match NeuralAgent._my_equity_after(): opponent's 21-roll reply.
-                    score = float(agent._my_equity_after(child))
+        for is_mirror, sampled_state in base_states:
+            before = board_metrics(sampled_state.points, sampled_state.off_me)
+            for pips, probability in rolls:
+                rolled = sampled_state.with_dice(pips)
+                moves = legal_moves(rolled)
+                children = [apply_move(rolled, move) for move in moves]
+                # This is exactly the 1-ply ordering used by NeuralAgent / deepsearch.
+                base_opponent_equity = agent._child_values(children)
+                base_my_equity = [-float(v) for v in base_opponent_equity]
+                root_order = sorted(
+                    range(len(children)),
+                    key=lambda i: base_my_equity[i],
+                    reverse=True,
+                )
+                root_top = set(root_order[: min(args.top_k, len(root_order))])
+    
+                if search is not None:
+                    search._vmemo.clear()
+                    search._vcache.clear()
+    
+                candidate_deep: dict[int, float] = {}
+                indices_to_search = (
+                    range(len(children)) if args.audit_pruned else sorted(root_top)
+                )
+                for i in indices_to_search:
+                    child = children[i]
+                    if is_terminal(child):
+                        score = result(child).points / 2.0
+                    elif args.depth == 1:
+                        # Match NeuralAgent._my_equity_after(): opponent's 21-roll reply.
+                        score = float(agent._my_equity_after(child))
+                    else:
+                        # Child is already from the opponent's perspective.
+                        score = -float(search._V(child, args.depth))
+                    candidate_deep[i] = score
+    
+                if candidate_deep:
+                    searched_best = max(candidate_deep, key=candidate_deep.get)
                 else:
-                    # Child is already from the opponent's perspective.
-                    score = -float(search._V(child, args.depth))
-                candidate_deep[i] = score
-
-            if candidate_deep:
-                searched_best = max(candidate_deep, key=candidate_deep.get)
-            else:
-                searched_best = root_order[0]
-            actual_best = max(root_top, key=lambda i: candidate_deep.get(i, base_my_equity[i]))
-            best_progress = max(
-                range(len(children)),
-                key=lambda i: candidate_metrics(
-                    before,
-                    board_metrics(children[i].flip().points, children[i].flip().off_me),
-                )["rear_advance"],
-            )
-
-            for i, (move, child) in enumerate(zip(moves, children)):
-                after_self = child.flip()
-                after = board_metrics(after_self.points, after_self.off_me)
-                metrics = candidate_metrics(before, after)
-                records.append({
-                    "game_id": row.get("game_id", ""),
-                    "turn": row.get("turn", ""),
-                    "side": row.get("side", ""),
-                    "dice": "-".join(map(str, pips)),
-                    "roll_probability": probability,
-                    "move_index": i,
-                    "move": move_notation(move),
-                    "root_1ply_rank": root_order.index(i) + 1,
-                    "in_root_top_k": i in root_top,
-                    "root_1ply_equity": base_my_equity[i],
-                    "root_depth_search_equity": candidate_deep.get(i, ""),
-                    "teacher_selected": i == actual_best,
-                    "best_rear_progress_candidate": i == best_progress,
-                    **metrics,
-                })
-            cases += 1
+                    searched_best = root_order[0]
+                actual_best = max(root_top, key=lambda i: candidate_deep.get(i, base_my_equity[i]))
+                best_progress = max(
+                    range(len(children)),
+                    key=lambda i: candidate_metrics(
+                        before,
+                        board_metrics(children[i].flip().points, children[i].flip().off_me),
+                    )["rear_advance"],
+                )
+    
+                for i, (move, child) in enumerate(zip(moves, children)):
+                    after_self = child.flip()
+                    after = board_metrics(after_self.points, after_self.off_me)
+                    metrics = candidate_metrics(before, after)
+                    records.append({
+                        "game_id": row.get("game_id", ""),
+                        "turn": row.get("turn", ""),
+                        "side": row.get("side", ""),
+                        "mirror_case": is_mirror,
+                        "dice": "-".join(map(str, pips)),
+                        "roll_probability": probability,
+                        "move_index": i,
+                        "move": move_notation(move),
+                        "root_1ply_rank": root_order.index(i) + 1,
+                        "in_root_top_k": i in root_top,
+                        "root_1ply_equity": base_my_equity[i],
+                        "root_depth_search_equity": candidate_deep.get(i, ""),
+                        "teacher_selected": i == actual_best,
+                        "best_rear_progress_candidate": i == best_progress,
+                        **metrics,
+                    })
+                cases += 1
 
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path = out_dir / "nardeai-home-clustering-moves.csv"
@@ -288,7 +298,7 @@ def main() -> int:
 
     selected = [r for r in records if r["teacher_selected"]]
     selected_towers = [r for r in selected if r["home_tower_without_rear_advance"]]
-    selected_rear = [r for r in selected if r["rear_advance"] > 0]
+    selected_rear = [r for r in selected if r["rear_checker_progress"]]
     topk_excludes_rear = [
         r for r in records
         if r["best_rear_progress_candidate"] and not r["in_root_top_k"]
@@ -320,11 +330,12 @@ def main() -> int:
         "audit_pruned": args.audit_pruned,
         "seed": args.seed,
         "sampled_positions": len(chosen_rows),
+        "mirror_cases_enabled": args.mirror,
         "position_roll_cases": cases,
         "candidate_moves": len(records),
         "selected_moves": len(selected),
         "selected_home_tower_without_rear_advance": len(selected_towers),
-        "selected_moves_with_rear_advance": len(selected_rear),
+        "selected_moves_with_rear_checker_progress": len(selected_rear),
         "selected_tower_without_rear_advance_rate": (
             len(selected_towers) / len(selected) if selected else 0.0
         ),
