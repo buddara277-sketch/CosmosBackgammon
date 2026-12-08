@@ -29,6 +29,17 @@ object Bot {
     )
 
     private var opponentStyle = OpponentStyle()
+    @Volatile private var orionEvaluator: NeuralPositionEvaluator? = null
+
+    /** Installs the verified Orion128 snapshot for the optional AI difficulty. */
+    internal fun configureNeuralEvaluator(evaluator: NeuralPositionEvaluator) {
+        require(evaluator.hiddenSize() == 128) { "Orion AI level requires a 128-unit model" }
+        orionEvaluator = evaluator
+    }
+
+    internal fun clearNeuralEvaluator() {
+        orionEvaluator = null
+    }
 
     /** Вызывается движком после каждого пользовательского шага. */
     fun observeOpponentMove(positionBefore: Position, side: Side, move: Move) {
@@ -72,7 +83,7 @@ object Bot {
         random: Random = Random.Default
     ): Move {
         require(moves.isNotEmpty())
-        val level = difficulty.coerceIn(1, 5)
+        val level = difficulty.coerceIn(1, 6)
 
         // 1. Новичок: простая тактика — иногда освобождает голову и строит пункты,
         // но выбирает случайно среди нескольких неплохих вариантов.
@@ -92,6 +103,36 @@ object Bot {
                     moveShapeBonus(position, next, side, move) +
                     random.nextDouble(-2.5, 2.5)
             }
+        }
+
+        // 6. Orion128 оценивает завершённые варианты текущего броска.
+        // После завершения хода оцениваем позицию с точки зрения следующей стороны
+        // к ходу и меняем знак, чтобы максимизировать преимущество текущего игрока.
+        if (level == 6) {
+            val evaluator = orionEvaluator ?: return ExpertSearch.chooseMove(
+                position = position,
+                side = side,
+                dice = dice,
+                headMoves = headMoves,
+                allowTwoFromHead = allowTwoFromHead,
+                legalFirstMoves = moves
+            )
+            val candidates = completeTurnBeam(
+                position = position,
+                side = side,
+                dice = dice,
+                headMoves = headMoves,
+                allowTwoFromHead = allowTwoFromHead,
+                width = 96
+            ).filter { it.path.firstOrNull() in moves }
+            if (candidates.isEmpty()) return moves.first()
+            return candidates.maxByOrNull { node ->
+                when {
+                    node.position.off(side) >= 15 -> 2.0
+                    node.position.off(side.opponent()) >= 15 -> -2.0
+                    else -> -evaluator.diagnosticValue(node.position, side.opponent())
+                }
+            }?.path?.firstOrNull() ?: moves.first()
         }
 
         // 5. Эксперт использует отдельный поиск полных последовательностей.
