@@ -118,4 +118,43 @@ class BotTest {
         assertEquals("Гроссмейстер должен завершить партию при доступном выигрыше", -1, chosen.to)
     }
 
+    @Test
+    fun orionLevelSixSelectsARepeatableLegalFirstMove() {
+        val evaluator = NeuralPositionEvaluator(hidden = 128, seed = 7128, nardeAiCompatibleEncoding = true)
+        Bot.configureNeuralEvaluator(evaluator)
+        try {
+            val position = Position.initial()
+            val dice = listOf(2, 5)
+            val legal = Rules.legalMoves(position, Side.BLACK, dice, 0)
+            val first = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty = 6)
+            val second = Bot.chooseMove(position, Side.BLACK, legal, dice, 0, difficulty = 6)
+
+            assertTrue("Orion128 must select a legal first move", first in legal)
+            assertEquals("Orion128 must be deterministic for a fixed position and roll", first, second)
+        } finally {
+            Bot.clearNeuralEvaluator()
+        }
+    }
+
+    @Test
+    fun orionLevelSixTakesAnImmediateWinningBearOff() {
+        val evaluator = NeuralPositionEvaluator(hidden = 128, seed = 7129, nardeAiCompatibleEncoding = true)
+        Bot.configureNeuralEvaluator(evaluator)
+        try {
+            val board = MutableList(24) { 0 }
+            board[12] = -15
+            board[23] = 1
+            val position = Position(board, whiteOff = 14)
+            val dice = listOf(1, 2)
+            val legal = Rules.legalMoves(position, Side.WHITE, dice, 0)
+
+            val chosen = Bot.chooseMove(position, Side.WHITE, legal, dice, 0, difficulty = 6)
+
+            assertTrue("The winning bear-off must be a legal candidate", legal.any { it.from == 23 && it.to == -1 })
+            assertEquals("Orion128 must take an immediate game-winning bear-off", -1, chosen.to)
+        } finally {
+            Bot.clearNeuralEvaluator()
+        }
+    }
+
 }
