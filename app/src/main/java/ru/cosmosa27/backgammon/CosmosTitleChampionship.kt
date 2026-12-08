@@ -21,9 +21,9 @@ internal object CosmosTitleChampionship {
     private val contestants = listOf(
         Agent.BOT5_PRO,
         Agent.ORION128,
-        Agent.ALICE64,
         Agent.NOVA64,
-        Agent.AIKA256
+        Agent.AIKA256,
+        Agent.ALICE64
     )
 
     data class Models(
