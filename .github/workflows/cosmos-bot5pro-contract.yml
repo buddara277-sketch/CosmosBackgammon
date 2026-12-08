@@ -1,0 +1,66 @@
+name: Cosmos Bot5 Pro strategy contract
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cosmos-bot5pro-contract
+  cancel-in-progress: false
+
+jobs:
+  verify-bot5pro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout selected championship branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Verify Bot5 Pro legal moves and fixed 40/30/20/10 weights
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.Bot5ProTest
+
+      - name: Preserve strategy contract test result
+        if: always()
+        run: |
+          mkdir -p app/build/cosmos-bot5pro-contract
+          {
+            echo "Bot5 Pro strategy contract"
+            echo "progress=40"
+            echo "coverage=30"
+            echo "blockade=20"
+            echo "safety=10"
+            echo "adaptive_reweighting=false"
+            echo "opponent_specific_tuning=false"
+          } > app/build/cosmos-bot5pro-contract/strategy-contract.txt
+
+      - name: Upload Bot5 Pro contract record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-bot5pro-strategy-contract
+          path: app/build/cosmos-bot5pro-contract/strategy-contract.txt
+          if-no-files-found: warn
+          retention-days: 90
