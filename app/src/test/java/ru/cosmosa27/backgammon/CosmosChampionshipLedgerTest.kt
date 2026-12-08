@@ -13,6 +13,9 @@ class CosmosChampionshipLedgerTest {
         assertEquals(40, CosmosChampionshipLedger.GAMES_PER_ROUND)
         assertEquals(30, CosmosChampionshipLedger.TOTAL_ROUNDS)
         assertEquals(5, CosmosChampionshipLedger.CONTESTANTS.size)
+        assertTrue(CosmosChampionshipLedger.CONTESTANTS.contains("Alice64"))
+        assertFalse(CosmosChampionshipLedger.CONTESTANTS.contains("Alice-Train"))
+        assertTrue(CosmosChampionshipLedger.CONTESTANTS.contains("Bot5 Pro"))
 
         ledger.recordRound(40, 40, "Orion128")
         ledger.recordRound(80, 40, "Orion128")
