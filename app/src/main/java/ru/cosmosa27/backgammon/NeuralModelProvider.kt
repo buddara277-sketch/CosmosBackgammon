@@ -35,7 +35,7 @@ object NeuralModelProvider {
         }
     }
 
-    fun currentOrNull(): NeuralPositionEvaluator? = orion
+    internal fun currentOrNull(): NeuralPositionEvaluator? = orion
 
     /** Только для unit-тестов. */
     internal fun injectForTesting(evaluator: NeuralPositionEvaluator?) {
