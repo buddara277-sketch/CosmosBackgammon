@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout selected championship branch
         uses: actions/checkout@v4
+        with:
+          ref: feature/cosmos-alice64-bot5pro-championship
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
