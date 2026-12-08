@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private var musicEnabled = true
     private var effectsEnabled = true
     private var hasActiveGame = false
+    private var orion128Ready = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +49,8 @@ class MainActivity : Activity() {
             setMusicEnabled(musicEnabled)
             setEffectsEnabled(effectsEnabled)
         }
+        NeuralModelProvider.initialize(this)
+        orion128Ready = NeuralModelProvider.currentOrNull() != null
         showMenu()
     }
 
@@ -99,7 +102,10 @@ class MainActivity : Activity() {
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("Сложность соперника", 16f))
         val levels = Spinner(this).apply {
-            val options = listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер")
+            val options = buildList {
+                addAll(listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер"))
+                if (orion128Ready) add("6 — AI (Orion128)")
+            }
             adapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, options
             ) {
@@ -129,7 +135,7 @@ class MainActivity : Activity() {
                 cornerRadius = dp(6).toFloat()
                 setStroke(dp(1), 0xFFC49A61.toInt())
             }
-            setSelection((game.difficulty - 1).coerceIn(0, 4))
+            setSelection((game.difficulty - 1).coerceIn(0, options.lastIndex))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {

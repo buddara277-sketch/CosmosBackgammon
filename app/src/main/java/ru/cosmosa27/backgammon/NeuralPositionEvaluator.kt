@@ -11,7 +11,7 @@ import kotlin.random.Random
  * Координаты канонизируются относительно оцениваемой стороны:
  * её голова всегда находится в точке 23, а направление движения — к 0.
  *
- * Это экспериментальный модуль. Он не подключён к Bot и не влияет на игру.
+ * Используется ботом на уровне 6 (Orion128); при отсутствии модели включается экспертный fallback.
  */
 internal class NeuralPositionEvaluator(
     private val hidden: Int = 128,
@@ -120,6 +120,8 @@ internal class NeuralPositionEvaluator(
     private val w2 = Array(hidden) { FloatArray(hidden) }
     private val b2 = FloatArray(hidden)
     private val w3 = FloatArray(hidden)
+
+    internal fun hiddenSize(): Int = hidden
     private var b3 = 0f
 
     init {
@@ -144,8 +146,11 @@ internal class NeuralPositionEvaluator(
 
     /** Value in [-1, 1], from the perspective of the side to move. */
     /** Silent inference path for deterministic diagnostics; avoids per-position PERF output. */
-    internal fun diagnosticValue(position: Position, perspective: Side): Double =
-        valueFeatures(encodePosition(position, perspective))
+    internal fun diagnosticValue(position: Position, perspective: Side): Double = when {
+        position.off(perspective) >= 15 -> 1.0
+        position.off(perspective.opponent()) >= 15 -> -1.0
+        else -> valueFeatures(encodePosition(position, perspective))
+    }
 
     override fun value(position: Position, sideToMove: Side): Double {
         val startedAt = System.nanoTime()

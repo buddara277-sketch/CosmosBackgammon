@@ -3,12 +3,13 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /**
- * Пять лёгких офлайн-уровней:
+ * Шесть офлайн-уровней:
  * 1 — случайный легальный ход;
  * 2 — однократные эвристики безопасности и продвижения;
  * 3 — поиск полного собственного броска;
  * 4 — вероятностная оценка ответа соперника по всем 21 броскам;
  * 5 — гроссмейстерский профиль: стратегическая оценка, вероятности и ограниченный многоходовый поиск.
+ * 6 — Orion128: жадная нейросетевая оценка позиции после первого легального хода.
  *
  * Все переходы позиции выполняются только через Rules.
  */
@@ -29,7 +30,6 @@ object Bot {
     )
 
     private var opponentStyle = OpponentStyle()
-
     /** Вызывается движком после каждого пользовательского шага. */
     fun observeOpponentMove(positionBefore: Position, side: Side, move: Move) {
         opponentStyle.observedMoves++
@@ -72,7 +72,7 @@ object Bot {
         random: Random = Random.Default
     ): Move {
         require(moves.isNotEmpty())
-        val level = difficulty.coerceIn(1, 5)
+        val level = difficulty.coerceIn(1, 6)
 
         // 1. Новичок: простая тактика — иногда освобождает голову и строит пункты,
         // но выбирает случайно среди нескольких неплохих вариантов.
@@ -92,6 +92,33 @@ object Bot {
                     moveShapeBonus(position, next, side, move) +
                     random.nextDouble(-2.5, 2.5)
             }
+        }
+
+        // 6. Orion128: greedy 1-ply оценка позиции после каждого легального первого хода.
+        if (level == 6) {
+            val evaluator = NeuralModelProvider.currentOrNull() ?: return ExpertSearch.chooseMove(
+                position = position,
+                side = side,
+                dice = dice,
+                headMoves = headMoves,
+                allowTwoFromHead = allowTwoFromHead,
+                legalFirstMoves = moves
+            )
+            var best = moves.first()
+            var bestScore = Double.NEGATIVE_INFINITY
+            for (move in moves) {
+                val next = Rules.apply(position, side, move)
+                val score = when {
+                    next.off(side) >= 15 -> 2.0
+                    next.off(side.opponent()) >= 15 -> -2.0
+                    else -> -evaluator.diagnosticValue(next, side.opponent())
+                }
+                if (score > bestScore) {
+                    bestScore = score
+                    best = move
+                }
+            }
+            return best
         }
 
         // 5. Эксперт использует отдельный поиск полных последовательностей.

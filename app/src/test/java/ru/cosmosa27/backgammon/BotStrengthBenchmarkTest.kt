@@ -34,70 +34,83 @@ class BotStrengthBenchmarkTest {
         val pairs = (
             System.getProperty("cosmos.bot.benchmark.pairs")
                 ?: System.getenv("COSMOS_BOT_BENCHMARK_PAIRS")
-                ?: "2"
+                ?: "10"
             ).toInt().coerceIn(1, 100)
 
         val levels = (
             System.getProperty("cosmos.bot.benchmark.levels")
                 ?: System.getenv("COSMOS_BOT_BENCHMARK_LEVELS")
-                ?: "1,2,3,4,5"
+                ?: "5,6"
             ).split(",").mapNotNull { it.trim().toIntOrNull() }
-            .filter { it in 1..5 }.distinct().sorted()
+            .filter { it in 1..6 }.distinct().sorted()
         require(levels.size >= 2) { "At least two valid levels are required" }
 
-        val overall = levels.associateWith { Totals() }.toMutableMap()
-        println("")
-        println("========== COSMOS BOT STRENGTH BENCHMARK ==========")
-        println("Levels: $levels")
-        println("Paired dice sequences per matchup: $pairs")
-        println("Each pair = 2 games, same dice, colors swapped.")
-        println("")
+        if (6 in levels) {
+            val snapshot = javaClass.getResourceAsStream("/orion128.txt")?.bufferedReader()?.use {
+                it.readText()
+            } ?: error("Orion128 model resource is missing")
+            NeuralModelProvider.injectForTesting(NeuralPositionEvaluator.deserialize(snapshot))
+        } else {
+            NeuralModelProvider.injectForTesting(null)
+        }
 
-        for (i in levels.indices) {
-            for (j in i + 1 until levels.size) {
-                val a = levels[i]
-                val b = levels[j]
-                val aStats = Totals()
-                val bStats = Totals()
+        try {
+            val overall = levels.associateWith { Totals() }.toMutableMap()
+            println("")
+            println("========== COSMOS BOT STRENGTH BENCHMARK ==========")
+            println("Levels: $levels")
+            println("Paired dice sequences per matchup: $pairs")
+            println("Each pair = 2 games, same dice, colors swapped.")
+            println("")
 
-                repeat(pairs) { pair ->
-                    val seed = 20261205L + a * 100_000L + b * 1_000L + pair
-                    val dice = diceSequence(seed)
+            for (i in levels.indices) {
+                for (j in i + 1 until levels.size) {
+                    val a = levels[i]
+                    val b = levels[j]
+                    val aStats = Totals()
+                    val bStats = Totals()
 
-                    val first = playGame(a, b, dice)
-                    record(first, a, b, aStats, bStats, overall)
+                    repeat(pairs) { pair ->
+                        val seed = 20261205L + a * 100_000L + b * 1_000L + pair
+                        val dice = diceSequence(seed)
 
-                    val second = playGame(b, a, dice)
-                    record(second, b, a, bStats, aStats, overall)
+                        val first = playGame(a, b, dice)
+                        record(first, a, b, aStats, bStats, overall)
+
+                        val second = playGame(b, a, dice)
+                        record(second, b, a, bStats, aStats, overall)
+                    }
+
+                    val totalGames = aStats.games + bStats.games
+                    val averageTurns = if (totalGames == 0) 0.0
+                        else (aStats.turns + bStats.turns).toDouble() / totalGames
+                    println(
+                        "Level $a vs $b: " +
+                            "$a=${aStats.wins}/${aStats.games} (${percent(aStats.winRate)}%), " +
+                            "mars=${aStats.mars}; " +
+                            "$b=${bStats.wins}/${bStats.games} (${percent(bStats.winRate)}%), " +
+                            "mars=${bStats.mars}; avg turns=${"%.1f".format(averageTurns)}"
+                    )
                 }
+            }
 
-                val totalGames = aStats.games + bStats.games
-                val averageTurns = if (totalGames == 0) 0.0
-                    else (aStats.turns + bStats.turns).toDouble() / totalGames
+            println("")
+            println("OVERALL (all opponents; not an Elo rating):")
+            for (level in levels) {
+                val t = overall.getValue(level)
+                val average = if (t.games == 0) 0.0 else t.turns.toDouble() / t.games
                 println(
-                    "Level $a vs $b: " +
-                        "$a=${aStats.wins}/${aStats.games} (${percent(aStats.winRate)}%), " +
-                        "mars=${aStats.mars}; " +
-                        "$b=${bStats.wins}/${bStats.games} (${percent(bStats.winRate)}%), " +
-                        "mars=${bStats.mars}; avg turns=${"%.1f".format(averageTurns)}"
+                    "Level $level: ${t.wins}W-${t.losses}L, " +
+                        "win=${percent(t.winRate)}%, mars=${t.mars}, " +
+                        "points=${t.points}, avg turns=${"%.1f".format(average)}"
                 )
             }
+            println("===================================================")
+            println("NOTE: $pairs paired samples per matchup are an initial diagnostic, not a statistically conclusive strength rating.")
+            println("")
+        } finally {
+            NeuralModelProvider.injectForTesting(null)
         }
-
-        println("")
-        println("OVERALL (all opponents; not an Elo rating):")
-        for (level in levels) {
-            val t = overall.getValue(level)
-            val average = if (t.games == 0) 0.0 else t.turns.toDouble() / t.games
-            println(
-                "Level $level: ${t.wins}W-${t.losses}L, " +
-                    "win=${percent(t.winRate)}%, mars=${t.mars}, " +
-                    "points=${t.points}, avg turns=${"%.1f".format(average)}"
-            )
-        }
-        println("===================================================")
-        println("NOTE: $pairs paired samples per matchup are an initial diagnostic, not a statistically conclusive strength rating.")
-        println("")
     }
 
     private fun record(
