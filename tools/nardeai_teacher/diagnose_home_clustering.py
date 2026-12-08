@@ -235,7 +235,8 @@ def main() -> int:
                 if is_terminal(child):
                     score = result(child).points / 2.0
                 elif args.depth == 1:
-                    score = base_my_equity[i]
+                    # Match NeuralAgent._my_equity_after(): opponent's 21-roll reply.
+                    score = float(agent._my_equity_after(child))
                 else:
                     # Child is already from the opponent's perspective.
                     score = -float(search._V(child, args.depth))
