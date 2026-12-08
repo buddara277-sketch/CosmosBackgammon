@@ -3,24 +3,25 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /**
- * Five-player title championship. Bot5 and frozen Alice64 are judge baselines only.
- * Contestants never train or mutate during the 1,200-game title series.
+ * Five-player title championship: Bot5 Pro, Orion128, Nova64, Aika256 and Alice64.
+ * Alice64 is a full contestant. No contestant is trained or mutated during the
+ * 1,200-game title series; Bot5 Pro retains its immutable 40/30/20/10 contract.
  */
 internal object CosmosTitleChampionship {
     enum class Agent(val title: String) {
         BOT5_PRO("Bot5 Pro"),
         ORION128("Orion128"),
-        ALICE_TRAIN("Alice-Train"),
+
         NOVA64("Nova64"),
         AIKA256("Aika256"),
         BOT5_BASELINE("Bot5"),
-        ALICE64_BASELINE("Alice64")
+        ALICE64("Alice64")
     }
 
     private val contestants = listOf(
         Agent.BOT5_PRO,
         Agent.ORION128,
-        Agent.ALICE_TRAIN,
+        Agent.ALICE64,
         Agent.NOVA64,
         Agent.AIKA256
     )
@@ -28,9 +29,9 @@ internal object CosmosTitleChampionship {
     data class Models(
         val nova64: NeuralPositionEvaluator,
         val orion128: NeuralPositionEvaluator,
-        val aliceTrain: NeuralPositionEvaluator,
+        val alice64: AliceEnsembleEvaluator,
         val aika256: NeuralPositionEvaluator,
-        val frozenAlice64: AliceEnsembleEvaluator
+
     )
 
     data class GameResult(
@@ -90,7 +91,6 @@ internal object CosmosTitleChampionship {
             appendLine()
             appendLine("EXTERNAL_BASELINES_NOT_IN_STANDINGS")
             appendLine("Bot5\t" + judgeScores[Agent.BOT5_BASELINE])
-            appendLine("Alice64\t" + judgeScores[Agent.ALICE64_BASELINE])
             appendLine()
             appendLine("ROUND_RESULTS")
             for (round in rounds) {
@@ -121,7 +121,7 @@ internal object CosmosTitleChampionship {
 
     fun run(
         snapshots: Map<Agent, String>,
-        frozenAliceSnapshot: String,
+        alice64Snapshot: String,
         rounds: Int = CosmosChampionshipLedger.TOTAL_ROUNDS,
         seed: Int = 20261209,
         maxTurnsPerGame: Int = 700,
@@ -130,7 +130,7 @@ internal object CosmosTitleChampionship {
         require(rounds in 1..CosmosChampionshipLedger.TOTAL_ROUNDS)
         require(maxTurnsPerGame > 0)
         val required = setOf(
-            Agent.NOVA64, Agent.ORION128, Agent.ALICE_TRAIN, Agent.AIKA256
+            Agent.NOVA64, Agent.ORION128, Agent.AIKA256
         )
         require(snapshots.keys.containsAll(required)) {
             "Missing neural snapshots: ${required - snapshots.keys}"
@@ -139,9 +139,9 @@ internal object CosmosTitleChampionship {
         val models = Models(
             nova64 = NeuralPositionEvaluator.deserialize(snapshots.getValue(Agent.NOVA64)),
             orion128 = NeuralPositionEvaluator.deserialize(snapshots.getValue(Agent.ORION128)),
-            aliceTrain = NeuralPositionEvaluator.deserialize(snapshots.getValue(Agent.ALICE_TRAIN)),
+            alice64 = AliceEnsembleEvaluator.deserialize(alice64Snapshot),
             aika256 = NeuralPositionEvaluator.deserialize(snapshots.getValue(Agent.AIKA256)),
-            frozenAlice64 = AliceEnsembleEvaluator.deserialize(frozenAliceSnapshot)
+
         )
 
         // This fixed test suite and judge are created once. They never train or change
@@ -371,9 +371,9 @@ internal object CosmosTitleChampionship {
             position, side, dice, headMoves, allowTwoFromHead,
             legalMoves, models.orion128, depth = 1
         )
-        Agent.ALICE_TRAIN -> NeuralExpectiminimax.chooseMove(
+        Agent.ALICE64 -> NeuralExpectiminimax.chooseMove(
             position, side, dice, headMoves, allowTwoFromHead,
-            legalMoves, models.aliceTrain, depth = 1
+            legalMoves, models.alice64, depth = 1
         )
         Agent.AIKA256 -> NeuralExpectiminimax.chooseMove(
             position, side, dice, headMoves, allowTwoFromHead,
@@ -383,16 +383,13 @@ internal object CosmosTitleChampionship {
             position, side, legalMoves, dice, headMoves, 5,
             allowTwoFromHead, random
         )
-        Agent.ALICE64_BASELINE -> NeuralExpectiminimax.chooseMove(
-            position, side, dice, headMoves, allowTwoFromHead,
-            legalMoves, models.frozenAlice64, depth = 1
-        )
+
     }
 
     private fun evaluateIndependentJudge(models: Models, seed: Int): Map<Agent, Double> {
         val suite = buildJudgeSuite(seed)
         val rolls = NeuralExpectiminimax.allDiceOutcomes
-        val agents = contestants + listOf(Agent.BOT5_BASELINE, Agent.ALICE64_BASELINE)
+        val agents = contestants + Agent.BOT5_BASELINE
         val scores = linkedMapOf<Agent, Double>()
 
         for (agent in agents) {
