@@ -64,9 +64,9 @@ jobs:
         run: >
           gradle testDebugUnitTest
           --tests ru.cosmosa27.backgammon.NardeAiStudentDatasetExporterTest
-          "-Dcosmos.nardeai.student.dataset.positions=1200"
+          "-Dcosmos.nardeai.student.dataset.positions=120"
           "-Dcosmos.nardeai.student.dataset.seed=20261209"
-          "-Dcosmos.nardeai.student.dataset.maxGames=2000"
+          "-Dcosmos.nardeai.student.dataset.maxGames=100"
           "-Dcosmos.nardeai.student.dataset.maxTurns=700"
           "-Dcosmos.nardeai.student.dataset.sampleEvery=2"
 
