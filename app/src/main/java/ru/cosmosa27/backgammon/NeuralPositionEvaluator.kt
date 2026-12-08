@@ -120,6 +120,8 @@ internal class NeuralPositionEvaluator(
     private val w2 = Array(hidden) { FloatArray(hidden) }
     private val b2 = FloatArray(hidden)
     private val w3 = FloatArray(hidden)
+
+    internal fun hiddenSize(): Int = hidden
     private var b3 = 0f
 
     init {
