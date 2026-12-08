@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - feature/cosmos-alice64-bot5pro-championship
   workflow_dispatch:
 jobs:
   build:
@@ -17,7 +20,7 @@ jobs:
         with:
           gradle-version: 8.9
       - name: Run rules tests and paired bot strength tournament
-        run: gradle testDebugUnitTest -Dcosmos.bot.benchmark.pairs=2
+        run: gradle testDebugUnitTest -Dcosmos.bot.benchmark.pairs=10 -Dcosmos.bot.benchmark.levels=5,6
       - name: Build debug APK
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
