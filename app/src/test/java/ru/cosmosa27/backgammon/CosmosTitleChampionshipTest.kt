@@ -13,14 +13,14 @@ class CosmosTitleChampionshipTest {
         val files = mapOf(
             CosmosTitleChampionship.Agent.NOVA64 to File(modelDirectory, "cosmos-narde-mlp-64.txt"),
             CosmosTitleChampionship.Agent.ORION128 to File(modelDirectory, "cosmos-narde-mlp-128.txt"),
-            CosmosTitleChampionship.Agent.ALICE_TRAIN to File(modelDirectory, "cosmos-alice-train.txt"),
+
             CosmosTitleChampionship.Agent.AIKA256 to File(modelDirectory, "cosmos-narde-mlp-256.txt")
         )
         for ((agent, file) in files) {
             assertTrue("${agent.title} snapshot is missing: ${file.absolutePath}", file.isFile)
         }
 
-        val frozenAlice = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
+        val alice64 = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
         val snapshots = files.mapValues { (_, file) -> file.readText() }
         val rounds = System.getProperty("cosmos.championship.rounds")?.toIntOrNull() ?: 30
         val maxTurns = System.getProperty("cosmos.championship.maxTurns")?.toIntOrNull() ?: 700
@@ -29,7 +29,7 @@ class CosmosTitleChampionshipTest {
 
         val report = CosmosTitleChampionship.run(
             snapshots = snapshots,
-            frozenAliceSnapshot = frozenAlice.readText(),
+            alice64Snapshot = alice64.readText(),
             rounds = rounds,
             seed = 20261209,
             maxTurnsPerGame = maxTurns,
@@ -42,7 +42,9 @@ class CosmosTitleChampionshipTest {
         assertEquals(rounds, report.rounds.size)
         assertEquals(5, CosmosChampionshipLedger.CONTESTANTS.size)
         assertTrue(report.judgeScores.containsKey(CosmosTitleChampionship.Agent.BOT5_BASELINE))
-        assertTrue(report.judgeScores.containsKey(CosmosTitleChampionship.Agent.ALICE64_BASELINE))
+        assertTrue(report.judgeScores.containsKey(CosmosTitleChampionship.Agent.ALICE64))
+        assertTrue(report.asText().contains("Alice64"))
+        assertTrue(!report.asText().contains("Alice-Train"))
 
         val reportFile = File(outputDirectory, "cosmos-championship-report.txt")
         reportFile.writeText(report.asText())
