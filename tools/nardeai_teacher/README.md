@@ -87,21 +87,15 @@ The diagnostic compares legal full-turn alternatives using the same pinned Narde
 
 This is read-only with respect to models and datasets: it writes only a CSV and JSON report under the chosen output directory. It does not train, alter checkpoints, or modify game logic.
 
-First export a position CSV if one is not already available, then run from the CosmosBackgammon repository root:
+No local CSV or NardeAI checkout is required. The dedicated GitHub Actions workflow creates the position dataset from the Cosmos bots, checks it, runs the diagnostic against the pinned NardeAI checkpoint, and uploads the reports as a workflow artifact.
 
-```bash
-python tools/nardeai_teacher/diagnose_home_clustering.py \
-  --nardeai-root ../NardeAI \
-  --checkpoint ../NardeAI/checkpoints/gen/gen2.pt \
-  --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
-  --output-dir app/build/nardeai-student-dataset/home-clustering-diagnostic \
-  --depth 2 --top-k 3
-```
+Open [Diagnose neural home clustering](../../actions/workflows/neural-home-clustering-diagnostic.yml), select the `diagnostic/neural-home-clustering` branch, and click **Run workflow**. The workflow is manual-only; adding it does not start a run automatically.
 
-The default pilot samples 8 positions and 3 dice outcomes per position. Add `--mirror` to repeat every case with the exact half-board/colour mirror. To evaluate all 21 dice outcomes per sampled position, use `--rolls-per-position 21`. To search candidates that the teacher would normally discard at the root top-k stage as well, add `--audit-pruned`; this is substantially slower but is the direct test of whether root pruning discards a strategically better move.
+The workflow exports 1,200 pre-roll positions, samples 4 positions and 2 dice outcomes each, mirrors both colours, and audits candidates pruned by root top-k. It does not train models, change checkpoints, build an APK, or alter production game logic.
 
-Outputs:
-- `nardeai-home-clustering-moves.csv`: one row per legal move, with 1-ply rank, top-k inclusion, search equity, pip/rear-checker progress, home-point growth, and stack deltas.
-- `nardeai-home-clustering-summary.json`: aggregate selected-move rates and root-pruning indicators.
+Artifacts:
+- `nardeai-home-clustering-moves.csv`: legal move alternatives, teacher ranks/scores, rear-checker progress, home-point growth, and stack deltas.
+- `nardeai-home-clustering-summary.json`: aggregate diagnostic metrics.
+- `nardeai-student-positions.csv` and exporter report: exact source positions used for reproducibility.
 
-Interpretation: a tower-building move selected without rear-checker progress is a diagnostic signal, not proof of a teacher defect by itself. A pruned candidate only demonstrates a top-k failure if `--audit-pruned` shows that its deeper equity exceeds the best candidate retained by top-k. Review several positions and their mirrored colour cases before changing training labels or search policy.
+Interpretation: a tower-building move selected without rear-checker progress is a diagnostic signal, not proof of a teacher defect by itself. A pruned candidate demonstrates a top-k failure only if `--audit-pruned` shows that its deeper equity exceeds the best candidate retained by top-k. Review several positions and their mirrored colour cases before changing training labels or search policy.
