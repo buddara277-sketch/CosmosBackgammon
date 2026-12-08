@@ -23,14 +23,14 @@ class BotBearOffChoiceTest {
         board[21] = 3
         board[22] = 3
         board[23] = 3
-        board[0] = -15
+        board[12] = -15
         return Position(board)
     }
 
     private fun homeTowerPosition(): Position {
         val board = MutableList(24) { 0 }
-        // A 14-checker stack on point 6 and one checker on point 5.
-        board[18] = 14
+        // A 14-checker stack on point 2 and one checker on point 5.
+        board[22] = 14
         board[19] = 1
         board[0] = -15
         return Position(board)
@@ -39,7 +39,7 @@ class BotBearOffChoiceTest {
     @Test
     fun spreadHomePositionExposesBothBearOffAndInternalMovesToEveryLevel() {
         val position = spreadHomePosition()
-        val dice = listOf(5, 3)
+        val dice = listOf(6, 5)
         val legal = Rules.legalMoves(position, Side.WHITE, dice, headMoves = 0)
 
         assertTrue("Rules must expose bear-off candidates", legal.any { it.to == -1 })
@@ -54,6 +54,13 @@ class BotBearOffChoiceTest {
             )
             assertTrue("Level $difficulty selected a move outside the common legal list",
                 chosen in legal)
+            if (difficulty >= 2) {
+                assertEquals(
+                    "Level $difficulty must take the order-critical bear-off first",
+                    -1,
+                    chosen.to
+                )
+            }
 
             if (difficulty >= 2) {
                 assertEquals(
@@ -68,18 +75,19 @@ class BotBearOffChoiceTest {
     @Test
     fun homeTowerPositionKeepsBothBearOffAndStackReliefCandidatesInLegalTurnPaths() {
         val position = homeTowerPosition()
-        val dice = listOf(1, 6)
+        val dice = listOf(3, 5)
         val paths = Rules.legalMovePaths(position, Side.WHITE, dice, headMoves = 0)
         val firstMoves = paths.mapNotNull { it.firstOrNull() }.toSet()
 
-        assertTrue("The six should allow bearing off from point 6",
-            firstMoves.any { it.from == 18 && it.to == -1 && it.die == 6 })
-        assertTrue("The one should allow an internal move from point 5 to point 4",
-            firstMoves.any { it.from == 19 && it.to == 20 && it.die == 1 })
-        assertTrue("A path should also allow an internal move from point 6 before the bear-off",
-            firstMoves.any { it.from == 18 && it.to == 19 && it.die == 1 })
+        assertTrue("The five should allow bearing off from point 5",
+            firstMoves.any { it.from == 19 && it.to == -1 && it.die == 5 })
+        assertTrue("The three should allow an internal move from point 5 to point 2",
+            firstMoves.any { it.from == 19 && it.to == 22 && it.die == 3 })
+        assertTrue("A path should also allow moving the point-5 checker inward before the bear-off",
+            firstMoves.any { it.from == 19 && it.to == 22 && it.die == 3 })
 
         val legal = Rules.legalMoves(position, Side.WHITE, dice, headMoves = 0)
+        // API invariant: legalMoves() is defined as the distinct first moves of maximal legal paths.
         assertEquals(firstMoves, legal.toSet())
 
         for (difficulty in 1..5) {
