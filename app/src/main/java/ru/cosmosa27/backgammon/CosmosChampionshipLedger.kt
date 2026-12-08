@@ -142,7 +142,7 @@ internal class CosmosChampionshipLedger private constructor(
 
     companion object {
         val CONTESTANTS = linkedSetOf(
-            "Bot5 Pro", "Orion128", "Alice-Train", "Nova64", "Aika256"
+            "Bot5 Pro", "Orion128", "Alice64", "Nova64", "Aika256"
         )
         const val GAMES_PER_MATCHUP = 10
         const val CHALLENGERS_PER_ROUND = 4
