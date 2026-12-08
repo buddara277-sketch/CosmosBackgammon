@@ -80,3 +80,28 @@ The teacher target is side-to-move equity in [-1, 1], not calibrated win probabi
 Do not install the snapshots into production based on MSE alone. A separate paired strength evaluation against the NardeAI gen3 teacher and other independent strong references is required.
 
 No model is automatically installed into the app or connected to the production bot by this pipeline. The separate Kotlin 128 V2 training workflow remains manual-only.
+
+## 5. Diagnose home clustering before changing the teacher
+
+The diagnostic compares legal full-turn alternatives using the same pinned NardeAI value checkpoint and search configuration as the labeller. It reports whether the teacher selects home-point/stack growth without moving the furthest-back checker, and whether root top-k pruning excludes the strongest rear-progress candidate.
+
+This is read-only with respect to models and datasets: it writes only a CSV and JSON report under the chosen output directory. It does not train, alter checkpoints, or modify game logic.
+
+First export a position CSV if one is not already available, then run from the CosmosBackgammon repository root:
+
+```bash
+python tools/nardeai_teacher/diagnose_home_clustering.py \
+  --nardeai-root ../NardeAI \
+  --checkpoint ../NardeAI/checkpoints/gen/gen2.pt \
+  --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
+  --output-dir app/build/nardeai-student-dataset/home-clustering-diagnostic \
+  --depth 2 --top-k 3
+```
+
+The default pilot samples 8 positions and 3 dice outcomes per position. To evaluate all 21 dice outcomes per sampled position, use `--rolls-per-position 21`. To search candidates that the teacher would normally discard at the root top-k stage as well, add `--audit-pruned`; this is substantially slower but is the direct test of whether root pruning discards a strategically better move.
+
+Outputs:
+- `nardeai-home-clustering-moves.csv`: one row per legal move, with 1-ply rank, top-k inclusion, search equity, pip/rear-checker progress, home-point growth, and stack deltas.
+- `nardeai-home-clustering-summary.json`: aggregate selected-move rates and root-pruning indicators.
+
+Interpretation: a tower-building move selected without rear-checker progress is a diagnostic signal, not proof of a teacher defect by itself. A pruned candidate only demonstrates a top-k failure if `--audit-pruned` shows that its deeper equity exceeds the best candidate retained by top-k. Review several positions and their mirrored colour cases before changing training labels or search policy.
