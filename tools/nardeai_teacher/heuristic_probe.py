@@ -68,9 +68,20 @@ def decode_features(features: np.ndarray) -> tuple[np.ndarray, np.ndarray, int, 
     for arr, off, label in ((own, off_own, "own"), (opp, off_opp, "opponent")):
         if np.any(arr < 0) or int(arr.sum()) + off != 15:
             raise ValueError(f"{label} checker conservation failed: board={arr.sum()}, off={off}")
-    if np.any((own > 0) & (opp > 0)):
-        raise ValueError("both sides occupy the same canonical point")
+    # own and opp are deliberately in separate side-relative frames.
+    # Their indices may overlap; they are not a shared physical board array.
     return own, opp, off_own, off_opp
+
+
+def pip_difference_from_raw_features(features: np.ndarray) -> int:
+    """Match analyze_student_models.position_coverage() exactly."""
+    own_pips = 0
+    opponent_pips = 0
+    for point in range(24):
+        base = point * 8
+        own_pips += (point + 1) * decode_count(features, base)
+        opponent_pips += (((point + 12) % 24) + 1) * decode_count(features, base + 4)
+    return own_pips - opponent_pips
 
 
 def prime_run_lengths(made: np.ndarray) -> list[int]:
@@ -242,8 +253,12 @@ def self_test() -> None:
     assert own[23] == 15 and int(own.sum()) == 15
     assert opp[23] == 15 and int(opp.sum()) == 15
     assert off_own == off_opp == 0
-    assert float(np.dot(np.arange(1, 25), own)) == 360.0
-    assert float(np.dot(np.arange(1, 25), opp)) == 360.0
+    own_pips = float(np.dot(np.arange(1, 25), own))
+    opponent_pips = float(np.dot(np.arange(1, 25), opp))
+    assert own_pips == 360.0
+    assert opponent_pips == 360.0
+    assert own_pips - opponent_pips == pip_difference_from_raw_features(f) == 0
+    # The two arrays are separate own-perspective frames; both may have slot 23 occupied.
     # A mirror would put source opponent slot 11 at slot 12, not at its own head 23.
     assert rotate_opponent_to_own_frame(np.eye(1, 24, 11, dtype=np.int64).ravel())[23] == 1
 
@@ -266,6 +281,7 @@ def self_test() -> None:
         "opponent_own_frame_head_slot": 23,
         "pip_component_gain": pip_gain, "full_bot_score_gain": full_gain,
         "own_pips": 360, "opponent_pips": 360,
+        "pip_difference_matches_analyze_student_models": True,
     }, indent=2))
 
 
