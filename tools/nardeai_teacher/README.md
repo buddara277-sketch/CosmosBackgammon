@@ -91,7 +91,7 @@ No local CSV or NardeAI checkout is required. The dedicated GitHub Actions workf
 
 Open [Diagnose neural home clustering](../../actions/workflows/neural-home-clustering-diagnostic.yml), select the `diagnostic/neural-home-clustering` branch, and click **Run workflow**. The workflow is manual-only; adding it does not start a run automatically.
 
-The workflow exports 1,200 pre-roll positions, samples 4 positions and 2 dice outcomes each, mirrors both colours, and audits candidates pruned by root top-k. It does not train models, change checkpoints, build an APK, or alter production game logic.
+The workflow exports up to 120 pre-roll positions, samples 4 positions and 2 dice outcomes each, mirrors both colours, and audits candidates pruned by root top-k. It does not train models, change checkpoints, build an APK, or alter production game logic.
 
 Artifacts:
 - `nardeai-home-clustering-moves.csv`: legal move alternatives, teacher ranks/scores, rear-checker progress, home-point growth, and stack deltas.
