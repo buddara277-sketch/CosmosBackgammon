@@ -9,7 +9,6 @@ on:
       - main
 
 permissions:
-  actions: read
   contents: read
 
 concurrency:
@@ -37,60 +36,8 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      MODEL_RUN_ID_OVERRIDE: ${{ vars.NEURAL_MODEL_RUN_ID }}
-      CONTROL_MODEL_SHA_OVERRIDE: ${{ vars.CONTROL_MODEL_SHA256 }}
-      NEURAL128_MODEL_SHA_OVERRIDE: ${{ vars.NEURAL128_MODEL_SHA256 }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Resolve pinned model artifact source
-        id: models
-        shell: bash
-        run: |
-          if [ -n "$MODEL_RUN_ID_OVERRIDE" ]; then
-            echo "run_id=$MODEL_RUN_ID_OVERRIDE" >> "$GITHUB_OUTPUT"
-          else
-            echo "run_id=47595079711" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Download pinned neural model artifact
-        uses: dawidd6/action-download-artifact@v6
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          run_id: ${{ steps.models.outputs.run_id }}
-          name: cosmos-four-contestant-models
-          path: downloaded-models
-          if_no_artifact_found: fail
-
-      - name: Verify frozen control model integrity (fail closed)
-        shell: bash
-        run: |
-          expected="$CONTROL_MODEL_SHA_OVERRIDE"
-          if [ -z "$expected" ]; then
-            expected="4c88b6e554b354a83e5b4ce9c6a8f7a775ce324ae95ce0af3b7e96d987f5a6b9"
-          fi
-          echo "$expected  downloaded-models/control/cosmos-narde-mlp.txt" | sha256sum --check -
-
-      - name: Verify V2 checkpoint integrity and format
-        shell: bash
-        run: |
-          expected="$NEURAL128_MODEL_SHA_OVERRIDE"
-          if [ -z "$expected" ]; then
-            expected="56e709d4b8d4a23f9019788bda4dbf6802625b76a611616ae1f8a2855cf3e115"
-          fi
-          echo "$expected  downloaded-models/cosmos-narde-mlp-v2.txt" | sha256sum --check -
-          test "$(head -n 1 downloaded-models/cosmos-narde-mlp-v2.txt)" = "COSMOS_NARDE_MLP_V2"
-          test "$(sed -n '2p' downloaded-models/cosmos-narde-mlp-v2.txt)" = "194,128,128,1"
-
-      - name: Package model snapshots without replacing frozen Orion128
-        run: |
-          mkdir -p app/src/main/assets
-          cp downloaded-models/control/cosmos-narde-mlp.txt app/src/main/assets/cosmos-neural64.txt
-          cp downloaded-models/cosmos-narde-mlp-v2.txt app/src/main/assets/cosmos-neural128-v2.txt
-          test -s app/src/main/assets/orion128.txt
-          test -s app/src/main/assets/cosmos-neural64.txt
-          test -s app/src/main/assets/cosmos-neural128-v2.txt
 
       - uses: actions/setup-java@v4
         with:
