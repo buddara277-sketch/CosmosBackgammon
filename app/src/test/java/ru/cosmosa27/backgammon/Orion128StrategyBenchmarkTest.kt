@@ -52,8 +52,8 @@ class Orion128StrategyBenchmarkTest {
         val games = (System.getProperty("cosmos.orion.ab.games")
             ?: System.getenv("COSMOS_ORION_AB_GAMES")
             ?: "20").toInt()
-        require(games in 2..20 && games % 2 == 0) {
-            "games_per_pair must be an even number from 2 to 20"
+        require(games in 2..100 && games % 2 == 0) {
+            "games_per_pair must be an even number from 2 to 100"
         }
         val seedBase = (System.getProperty("cosmos.orion.ab.seedBase")
             ?: System.getenv("COSMOS_ORION_AB_SEED_BASE")
