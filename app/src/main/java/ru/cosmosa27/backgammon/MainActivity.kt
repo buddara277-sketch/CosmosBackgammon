@@ -866,7 +866,11 @@ class MainActivity : Activity() {
         private fun drawDice(c: Canvas, cx: Float, cy: Float) {
             // Отображаем исходные значения броска, а использованные кости гасим на своих местах.
             val visibleDice = if (isDiceAnimating) diceAnimationValues
-                else if (game.dice.isNotEmpty()) game.lastRolledDice else emptyList()
+                else if (game.dice.isNotEmpty()) {
+                    // Обычный бросок показывает только ещё не использованные значения.
+                    // Дубль сохраняет четыре исходных места, чтобы гасить кости по одной.
+                    if (game.lastRolledDice.size == 4) game.lastRolledDice else game.dice.toList()
+                } else emptyList()
             if (visibleDice.isEmpty()) return
 
             val shown = visibleDice.take(4)
