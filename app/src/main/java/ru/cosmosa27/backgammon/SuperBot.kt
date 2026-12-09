@@ -172,7 +172,7 @@ internal object SuperBot {
                         iterationValue = value
                         iterationBest = path
                     }
-                    if (iterationValue >= WIN_SCORE) break
+                    if (iterationValue >= MAX_TERMINAL_SCORE) break
                 }
                 if (iterationBest != null) {
                     bestPath = iterationBest
