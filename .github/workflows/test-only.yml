@@ -26,4 +26,6 @@ jobs:
         run: |
           gradle testDebugUnitTest \
             --tests ru.cosmosa27.backgammon.Orion128MoveSignTest \
+            --tests ru.cosmosa27.backgammon.Orion128FullTurnSearchTest \
+            --tests ru.cosmosa27.backgammon.BotBearOffChoiceTest \
             --tests ru.cosmosa27.backgammon.GameEngineTest
