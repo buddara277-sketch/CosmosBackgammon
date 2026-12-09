@@ -2,13 +2,16 @@ package ru.cosmosa27.backgammon
 
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
+import java.util.Locale
 import java.util.Random
 
 /**
- * Автоматический турнир ботов на production Rules и Bot, без UI.
- * Каждая пара уровней играет две партии с одной последовательностью костей,
- * меняясь цветами. Число пар задаётся свойством cosmos.bot.benchmark.pairs
- * или переменной COSMOS_BOT_BENCHMARK_PAIRS.
+ * Deterministic paired benchmark for production Rules and Bot, without UI.
+ *
+ * Explicit matchups use "5v6,6v5". Each matchup plays the requested number
+ * of games; consecutive games use the same dice seed with colours swapped.
+ * With no matchup property, the legacy round-robin 1v2..4v5 is retained.
  */
 class BotStrengthBenchmarkTest {
 
@@ -16,6 +19,7 @@ class BotStrengthBenchmarkTest {
         val winnerLevel: Int,
         val points: Int,
         val mars: Boolean,
+        val oin: Boolean,
         val turns: Int
     )
 
@@ -23,6 +27,7 @@ class BotStrengthBenchmarkTest {
         var wins: Int = 0,
         var losses: Int = 0,
         var mars: Int = 0,
+        var oins: Int = 0,
         var points: Int = 0,
         var turns: Long = 0
     ) {
@@ -30,94 +35,163 @@ class BotStrengthBenchmarkTest {
         val winRate: Double get() = if (games == 0) 0.0 else wins.toDouble() / games
     }
 
+    private data class MatchupReport(
+        val firstLevel: Int,
+        val secondLevel: Int,
+        val games: Int,
+        val seeds: List<Long>,
+        val first: Totals,
+        val second: Totals
+    )
+
     @Test
-    fun runPairedRoundRobinBenchmark() {
-        val requestedPairs = (
-            System.getProperty("cosmos.bot.benchmark.pairs")
-                ?: System.getenv("COSMOS_BOT_BENCHMARK_PAIRS")
-                ?: "0"
-            ).toIntOrNull() ?: 0
+    fun runRequestedMatchups() {
+        val newGames = System.getProperty("cosmos.bot.benchmark.games")
+            ?: System.getenv("COSMOS_BOT_BENCHMARK_GAMES")
+        val legacyPairs = System.getProperty("cosmos.bot.benchmark.pairs")
+            ?.toIntOrNull()
+        val requestedGames = newGames?.toIntOrNull()
+            ?: legacyPairs?.times(2)
+            ?: 0
+
         assumeTrue(
-            "Long bot tournament is opt-in. Set -Dcosmos.bot.benchmark.pairs=N to run it.",
-            requestedPairs > 0
+            "Bot tournament is opt-in. Set cosmos.bot.benchmark.games=N.",
+            requestedGames > 0
         )
-        require(requestedPairs in 1..100) { "Benchmark pairs must be between 1 and 100" }
-        val pairs = requestedPairs
+        require(requestedGames in 1..200) {
+            "Games per matchup must be between 1 and 200"
+        }
 
-        val levels = (
-            System.getProperty("cosmos.bot.benchmark.levels")
-                ?: System.getenv("COSMOS_BOT_BENCHMARK_LEVELS")
-                ?: "5,6"
-            ).split(",").mapNotNull { it.trim().toIntOrNull() }
-            .filter { it in 1..6 }.distinct().sorted()
-        require(levels.size >= 2) { "At least two valid levels are required" }
+        val rawMatchups = System.getProperty("cosmos.bot.benchmark.levels")
+            ?: System.getenv("COSMOS_BOT_BENCHMARK_LEVELS")
+        val matchups = parseMatchups(rawMatchups)
+        val seedBase = (
+            System.getProperty("cosmos.bot.benchmark.seedBase")
+                ?: System.getenv("COSMOS_BOT_BENCHMARK_SEED_BASE")
+            )?.toLongOrNull()
 
-        if (6 in levels) {
-            val snapshot = javaClass.getResourceAsStream("/orion128.txt")?.bufferedReader()?.use {
-                it.readText()
-            } ?: error("Orion128 model resource is missing")
-            NeuralModelProvider.injectForTesting(NeuralPositionEvaluator.deserialize(snapshot))
+        if (matchups.any { it.first == 6 || it.second == 6 }) {
+            val snapshot = javaClass.getResourceAsStream("/orion128.txt")
+                ?.bufferedReader()?.use { it.readText() }
+                ?: error("Orion128 control model resource /orion128.txt is missing; level 6 must not fall back silently")
+            require(snapshot.lineSequence().firstOrNull() == "COSMOS_NARDE_MLP_NARDEAI_V1") {
+                "Unexpected Orion128 control model format"
+            }
+            val evaluator = NeuralPositionEvaluator.deserialize(snapshot)
+            require(evaluator.hiddenSize() == 128) {
+                "Orion128 control model must contain 128 hidden units"
+            }
+            NeuralModelProvider.injectForTesting(evaluator)
         } else {
             NeuralModelProvider.injectForTesting(null)
         }
 
         try {
-            val overall = levels.associateWith { Totals() }.toMutableMap()
-            println("")
+            val allLevels = matchups.flatMap { listOf(it.first, it.second) }.distinct()
+            val overall = allLevels.associateWith { Totals() }.toMutableMap()
+            val reports = mutableListOf<MatchupReport>()
+
+            println()
             println("========== COSMOS BOT STRENGTH BENCHMARK ==========")
-            println("Levels: $levels")
-            println("Paired dice sequences per matchup: $pairs")
-            println("Each pair = 2 games, same dice, colors swapped.")
-            println("")
+            println("Matchups: ${matchups.joinToString { "${it.first}v${it.second}" }}")
+            println("Games per matchup: $requestedGames")
+            println("Seed mode: ${if (seedBase == null) "legacy fixed seeds" else "seedBase=$seedBase, seedBase+i per paired sequence"}")
+            println("Each adjacent pair uses the same dice sequence with colours swapped.")
+            println()
 
-            for (i in levels.indices) {
-                for (j in i + 1 until levels.size) {
-                    val a = levels[i]
-                    val b = levels[j]
-                    val aStats = Totals()
-                    val bStats = Totals()
+            for ((a, b) in matchups) {
+                val aStats = Totals()
+                val bStats = Totals()
+                val seeds = mutableListOf<Long>()
+                var gamesPlayed = 0
+                var sampleIndex = 0
 
-                    repeat(pairs) { pair ->
-                        val seed = 20261205L + a * 100_000L + b * 1_000L + pair
-                        val dice = diceSequence(seed)
+                while (gamesPlayed < requestedGames) {
+                    val seed = seedBase?.plus(sampleIndex.toLong())
+                        ?: (20261205L + a * 100_000L + b * 1_000L + sampleIndex)
+                    seeds += seed
+                    val dice = diceSequence(seed)
 
+                    if (gamesPlayed < requestedGames) {
                         val first = playGame(a, b, dice)
                         record(first, a, b, aStats, bStats, overall)
-
+                        gamesPlayed++
+                    }
+                    if (gamesPlayed < requestedGames) {
                         val second = playGame(b, a, dice)
                         record(second, b, a, bStats, aStats, overall)
+                        gamesPlayed++
                     }
-
-                    val totalGames = aStats.games + bStats.games
-                    val averageTurns = if (totalGames == 0) 0.0
-                        else (aStats.turns + bStats.turns).toDouble() / totalGames
-                    println(
-                        "Level $a vs $b: " +
-                            "$a=${aStats.wins}/${aStats.games} (${percent(aStats.winRate)}%), " +
-                            "mars=${aStats.mars}; " +
-                            "$b=${bStats.wins}/${bStats.games} (${percent(bStats.winRate)}%), " +
-                            "mars=${bStats.mars}; avg turns=${"%.1f".format(averageTurns)}"
-                    )
+                    sampleIndex++
                 }
+
+                val totalGames = aStats.games + bStats.games
+                val averageTurns = if (totalGames == 0) 0.0
+                    else (aStats.turns + bStats.turns).toDouble() / totalGames
+                println(
+                    "Level $a vs $b: " +
+                        "$a=${aStats.wins}/${aStats.games}, score=${aStats.points}, " +
+                        "mars=${aStats.mars}, oins=${aStats.oins}; " +
+                        "$b=${bStats.wins}/${bStats.games}, score=${bStats.points}, " +
+                        "mars=${bStats.mars}, oins=${bStats.oins}; " +
+                        "avg turns=${format(averageTurns)}"
+                )
+                reports += MatchupReport(a, b, totalGames, seeds, aStats, bStats)
             }
 
-            println("")
-            println("OVERALL (all opponents; not an Elo rating):")
-            for (level in levels) {
-                val t = overall.getValue(level)
-                val average = if (t.games == 0) 0.0 else t.turns.toDouble() / t.games
+            println()
+            println("OVERALL (not an Elo rating):")
+            for (level in allLevels) {
+                val stats = overall.getValue(level)
+                val average = if (stats.games == 0) 0.0
+                    else stats.turns.toDouble() / stats.games
                 println(
-                    "Level $level: ${t.wins}W-${t.losses}L, " +
-                        "win=${percent(t.winRate)}%, mars=${t.mars}, " +
-                        "points=${t.points}, avg turns=${"%.1f".format(average)}"
+                    "Level $level: ${stats.wins}W-${stats.losses}L, " +
+                        "score=${stats.points}, mars=${stats.mars}, " +
+                        "oins=${stats.oins}, avg turns=${format(average)}"
                 )
             }
+
+            val reportFile = File(
+                System.getProperty("cosmos.bot.benchmark.report")
+                    ?: "app/build/reports/bot-benchmark/benchmark-report.json"
+            )
+            reportFile.parentFile?.mkdirs()
+            reportFile.writeText(toJson(reports, seedBase), Charsets.UTF_8)
+            println()
+            println("JSON report: ${reportFile.absolutePath}")
+            println("NOTE: this is a deterministic diagnostic sample, not a statistically conclusive rating.")
             println("===================================================")
-            println("NOTE: $pairs paired samples per matchup are an initial diagnostic, not a statistically conclusive strength rating.")
-            println("")
         } finally {
             NeuralModelProvider.injectForTesting(null)
         }
+    }
+
+    private fun parseMatchups(raw: String?): List<Pair<Int, Int>> {
+        if (raw.isNullOrBlank()) {
+            return buildList {
+                for (first in 1..5) {
+                    for (second in first + 1..5) add(first to second)
+                }
+            }
+        }
+
+        val parsed = raw.split(",").map { token ->
+            val parts = token.trim().lowercase().split("v")
+            require(parts.size == 2) {
+                "Invalid matchup '$token'; expected format such as 5v6"
+            }
+            val first = parts[0].trim().toIntOrNull()
+                ?: error("Invalid first level in matchup '$token'")
+            val second = parts[1].trim().toIntOrNull()
+                ?: error("Invalid second level in matchup '$token'")
+            require(first in 1..6 && second in 1..6 && first != second) {
+                "Matchup levels must be different values from 1 to 6: '$token'"
+            }
+            first to second
+        }
+        require(parsed.isNotEmpty()) { "No valid benchmark matchups requested" }
+        return parsed.distinct()
     }
 
     private fun record(
@@ -136,6 +210,7 @@ class BotStrengthBenchmarkTest {
 
         winnerStats.wins++
         winnerStats.mars += if (outcome.mars) 1 else 0
+        winnerStats.oins += if (outcome.oin) 1 else 0
         winnerStats.points += outcome.points
         winnerStats.turns += outcome.turns
         loserStats.losses++
@@ -143,6 +218,7 @@ class BotStrengthBenchmarkTest {
 
         winnerOverall.wins++
         winnerOverall.mars += if (outcome.mars) 1 else 0
+        winnerOverall.oins += if (outcome.oin) 1 else 0
         winnerOverall.points += outcome.points
         winnerOverall.turns += outcome.turns
         loserOverall.losses++
@@ -230,10 +306,12 @@ class BotStrengthBenchmarkTest {
 
                 if (position.off(side) == 15) {
                     val result = Rules.classifyResult(position, side.opponent())
+                    val points = result.points
                     return Outcome(
                         winnerLevel = level,
-                        points = result.points,
-                        mars = result.points > 1,
+                        points = points,
+                        mars = points == 2,
+                        oin = points >= 3,
                         turns = completedTurns + 1
                     )
                 }
@@ -253,5 +331,30 @@ class BotStrengthBenchmarkTest {
         }
     }
 
-    private fun percent(value: Double): String = "%.1f".format(value * 100.0)
+    private fun toJson(reports: List<MatchupReport>, seedBase: Long?): String {
+        val matchupsJson = reports.joinToString(",\n") { report ->
+            """{
+  "matchup": "${report.firstLevel}v${report.secondLevel}",
+  "games": ${report.games},
+  "seeds": [${report.seeds.joinToString(",")}],
+  "first": ${totalsJson(report.firstLevel, report.first)},
+  "second": ${totalsJson(report.secondLevel, report.second)}
+}"""
+        }
+        return """{
+  "seedBase": ${seedBase?.toString() ?: "null"},
+  "matchups": [
+$matchupsJson
+  ]
+}
+"""
+    }
+
+    private fun totalsJson(level: Int, stats: Totals): String {
+        val averageTurns = if (stats.games == 0) 0.0
+            else stats.turns.toDouble() / stats.games
+        return """{"level":$level,"wins":${stats.wins},"losses":${stats.losses},"scorePoints":${stats.points},"mars":${stats.mars},"oins":${stats.oins},"averageTurns":${format(averageTurns)}}"""
+    }
+
+    private fun format(value: Double): String = String.format(Locale.US, "%.2f", value)
 }
