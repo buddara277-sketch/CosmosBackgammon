@@ -27,3 +27,10 @@ jobs:
         run: gradle testDebugUnitTest
       - name: Assemble Android debug APK
         run: gradle assembleDebug
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: superbot-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
