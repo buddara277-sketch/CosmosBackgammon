@@ -219,4 +219,24 @@ class GameEngineTest {
         assertFalse(engine.whiteTurn)
     }
 
+
+    @Test fun firstPlayerActionCanBeUndoneIncludingBothDiceInACombinedRoute() {
+        val engine = GameEngine { 6 to 5 }
+        engine.openingRoll()
+        assertTrue(engine.whiteTurn)
+
+        val initialPoints = engine.points.toList()
+        assertTrue("The combined 6+5 route should be legal", engine.moveTo(0, 11))
+        assertTrue(engine.canUndoFirstMove)
+        assertEquals(2, Bot.opponentStyleSamples())
+
+        assertTrue(engine.undoFirstPlayerMove())
+        assertEquals(initialPoints, engine.points.toList())
+        assertEquals(listOf(6, 5), engine.dice)
+        assertTrue(engine.usedDice.isEmpty())
+        assertTrue(engine.whiteTurn)
+        assertFalse(engine.canUndoFirstMove)
+        assertEquals("Undo must also reverse the bot's opponent-style observations",
+            0, Bot.opponentStyleSamples())
+    }
 }

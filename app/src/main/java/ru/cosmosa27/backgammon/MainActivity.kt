@@ -398,6 +398,7 @@ class MainActivity : Activity() {
         private var leftOffHitArea = RectF()
         private var rightOffHitArea = RectF()
         private var legalTargets = emptySet<Int>()
+        private val undoButtonRect = RectF()
 
         init {
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
@@ -418,7 +419,7 @@ class MainActivity : Activity() {
 
         fun startDiceRoll() {
             diceAnimator?.cancel()
-            diceAnimationValues = game.lastRolledDice.take(2).ifEmpty { game.dice.take(2) }
+            diceAnimationValues = game.lastRolledDice.take(4).ifEmpty { game.dice.take(4) }
             if (diceAnimationValues.isEmpty()) return
             isDiceAnimating = true
             diceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -599,8 +600,37 @@ class MainActivity : Activity() {
             canvas.drawRect(inner.centerX() - barWidth / 2f, inner.top, inner.centerX() + barWidth / 2f, inner.bottom, p)
             p.style = Paint.Style.FILL
             drawDice(canvas, inner.centerX(), middle)
+            drawUndoButton(canvas, inner)
             drawMovingChecker(canvas)
 
+        }
+
+        private fun drawUndoButton(c: Canvas, inner: RectF) {
+            undoButtonRect.setEmpty()
+            if (!game.canUndoFirstMove || game.gameOver) return
+
+            // Компактная кнопка находится в верхней части центральной планки и не перекрывает пункты.
+            val buttonSize = dp(34).toFloat()
+            val rect = RectF(
+                inner.centerX() - buttonSize / 2f,
+                inner.top + dp(8).toFloat(),
+                inner.centerX() + buttonSize / 2f,
+                inner.top + dp(8).toFloat() + buttonSize
+            )
+            undoButtonRect.set(rect)
+            p.color = 0xCC25170F.toInt()
+            c.drawRoundRect(rect, dp(8).toFloat(), dp(8).toFloat(), p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1.5f).toFloat()
+            p.color = 0xFFE0BD86.toInt()
+            c.drawRoundRect(rect, dp(8).toFloat(), dp(8).toFloat(), p)
+            p.style = Paint.Style.FILL
+            p.color = 0xFFFFE6B8.toInt()
+            p.textAlign = Paint.Align.CENTER
+            p.textSize = dp(23).toFloat()
+            p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            c.drawText("↶", rect.centerX(), rect.centerY() + dp(8).toFloat(), p)
+            p.textAlign = Paint.Align.LEFT
         }
 
         private fun drawOffTray(c: Canvas, area: RectF, stored: Int, light: Boolean, highlight: Boolean = false) {
@@ -834,16 +864,27 @@ class MainActivity : Activity() {
         }
 
         private fun drawDice(c: Canvas, cx: Float, cy: Float) {
-            val size = min(width * 0.068f, height * 0.14f).coerceAtLeast(dp(38).toFloat())
+            // Отображаем исходные значения броска, а использованные кости гасим на своих местах.
             val visibleDice = if (isDiceAnimating) diceAnimationValues
-                else if (game.dice.isNotEmpty()) game.lastRolledDice.take(2) else emptyList()
-            val shown = if (visibleDice.isEmpty()) listOf(-1, -1) else visibleDice.take(2)
-            val gap = size * 0.20f
+                else if (game.dice.isNotEmpty()) game.lastRolledDice else emptyList()
+            if (visibleDice.isEmpty()) return
+
+            val shown = visibleDice.take(4)
+            val isDouble = shown.size == 4
+            val size = min(width * 0.068f, height * (if (isDouble) 0.10f else 0.14f))
+                .coerceAtLeast(dp(if (isDouble) 32 else 38).toFloat())
+            val gap = size * (if (isDouble) 0.12f else 0.20f)
+            val totalHeight = shown.size * size + (shown.size - 1) * gap
+
             for (i in shown.indices) {
-                val y = cy + (i - 0.5f) * (size + gap)
+                val y = cy - totalHeight / 2f + size / 2f + i * (size + gap)
+                val previousSameValues = shown.take(i).count { it == shown[i] }
+                val consumed = !isDiceAnimating &&
+                    game.usedDice.count { it == shown[i] } > previousSameValues
+
                 c.save()
                 c.translate(cx, y)
-                c.rotate(diceRotation * (if (i == 0) 1f else -1f))
+                c.rotate(diceRotation * (if (i % 2 == 0) 1f else -1f))
                 c.scale(diceScale * diceFlipScaleX, diceScale)
                 val rect = RectF(-size / 2f, -size / 2f, size / 2f, size / 2f)
 
@@ -881,13 +922,31 @@ class MainActivity : Activity() {
                         c.drawCircle(px, py, size * 0.065f, p)
                     }
                 }
+
+                if (consumed) {
+                    // Полупрозрачная тёмная вуаль показывает, что эта кость уже использована.
+                    p.color = 0x990E0E0E.toInt()
+                    c.drawRoundRect(rect, size * 0.19f, size * 0.19f, p)
+                }
                 c.restore()
             }
-
         }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.action != MotionEvent.ACTION_UP || game.gameOver || !game.whiteTurn) return true
+            if (event.action != MotionEvent.ACTION_UP || game.gameOver) return true
             if (isDiceAnimating || movingFrom != null) return true
+
+            if (undoButtonRect.contains(event.x, event.y)) {
+                if (game.undoFirstPlayerMove()) {
+                    selected = -1
+                    legalTargets = emptySet()
+                    invalidate()
+                    refreshBoard()
+                }
+                return true
+            }
+
+            if (!game.whiteTurn) return true
             if (game.dice.isEmpty()) {
                 if (game.awaitingOpeningRoll) rollForPlayer()
                 return true

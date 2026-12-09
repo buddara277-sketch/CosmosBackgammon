@@ -41,6 +41,17 @@ object Bot {
         }
     }
 
+    /** Откатывает наблюдение, если первый ход игрока был отменён. */
+    fun unobserveOpponentMove(positionBefore: Position, side: Side, move: Move) {
+        opponentStyle.observedMoves = (opponentStyle.observedMoves - 1).coerceAtLeast(0)
+        if (move.to >= 0 && positionBefore.points[move.to] * side.sign > 0) {
+            opponentStyle.pointBuildingMoves = (opponentStyle.pointBuildingMoves - 1).coerceAtLeast(0)
+        }
+        if (move.to == -1 || (move.to >= 0 && side.progress(move.to) >= 18)) {
+            opponentStyle.homeAdvances = (opponentStyle.homeAdvances - 1).coerceAtLeast(0)
+        }
+    }
+
     fun resetOpponentStyle() {
         opponentStyle = OpponentStyle()
     }

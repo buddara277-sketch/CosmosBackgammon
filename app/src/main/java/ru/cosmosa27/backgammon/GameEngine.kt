@@ -8,6 +8,24 @@ class GameEngine(
         Random.nextInt(1, 7) to Random.nextInt(1, 7)
     }
 ) {
+    private data class PlayerMoveUndoSnapshot(
+        val position: Position,
+        val turnPaths: List<List<Move>>,
+        val dice: List<Int>,
+        val lastRolledDice: List<Int>,
+        val usedDice: List<Int>,
+        val whiteTurn: Boolean,
+        val gameOver: Boolean,
+        val result: GameResult?,
+        val lastMessage: String,
+        val headMoves: Int,
+        val isDoubleRoll: Boolean,
+        val allowTwoFromHead: Boolean,
+        val secondPlayerFirstTurnPending: Boolean,
+        val awaitingOpeningRoll: Boolean,
+        val observations: List<Pair<Position, Move>> = emptyList()
+    )
+
     /** Внутренний конструктор для проверки реальных игровых ситуаций на заданной позиции. */
     internal constructor(initialPosition: Position, diceSource: () -> Pair<Int, Int>) : this(diceSource) {
         position = initialPosition
@@ -46,6 +64,9 @@ class GameEngine(
     private var secondPlayerFirstTurnPending = false
     var awaitingOpeningRoll = true
         private set
+    private var firstPlayerMoveSnapshot: PlayerMoveUndoSnapshot? = null
+    private var playerMoveActionsThisTurn = 0
+    val canUndoFirstMove: Boolean get() = firstPlayerMoveSnapshot != null
 
     fun reset() {
         Bot.resetOpponentStyle()
@@ -62,11 +83,15 @@ class GameEngine(
         allowTwoFromHead = false
         secondPlayerFirstTurnPending = false
         awaitingOpeningRoll = true
+        firstPlayerMoveSnapshot = null
+        playerMoveActionsThisTurn = 0
         lastMessage = "Нажмите на кубики для первого броска"
     }
 
     fun openingRoll() {
         if (gameOver || dice.isNotEmpty() || !awaitingOpeningRoll) return
+        firstPlayerMoveSnapshot = null
+        playerMoveActionsThisTurn = 0
         awaitingOpeningRoll = false
         var opening: Pair<Int, Int>
         do {
@@ -87,6 +112,10 @@ class GameEngine(
 
     fun roll() {
         if (gameOver || dice.isNotEmpty()) return
+        if (whiteTurn) {
+            firstPlayerMoveSnapshot = null
+            playerMoveActionsThisTurn = 0
+        }
         val (a, b) = diceSource()
         isDoubleRoll = a == b
         allowTwoFromHead = secondPlayerFirstTurnPending &&
@@ -153,8 +182,16 @@ class GameEngine(
     fun move(from: Int, to: Int): Boolean {
         if (gameOver) return false
         val step = legalMoves().firstOrNull { it.from == from && it.to == to } ?: return false
-        if (whiteTurn) Bot.observeOpponentMove(position, Side.WHITE, step)
+        val isPlayerMove = whiteTurn
+        val undoSnapshot = if (isPlayerMove) captureFirstPlayerMoveSnapshot() else null
+        val observations = mutableListOf<Pair<Position, Move>>()
+        if (isPlayerMove) {
+            val before = position
+            Bot.observeOpponentMove(before, Side.WHITE, step)
+            observations += before to step
+        }
         apply(step)
+        if (isPlayerMove) commitPlayerMoveAction(undoSnapshot, observations)
         return completeMoveIfNeeded()
     }
 
@@ -163,11 +200,74 @@ class GameEngine(
         if (gameOver) return false
         val path = legalMovePath(from, to)
         if (path.isEmpty()) return false
+        val isPlayerMove = whiteTurn
+        val undoSnapshot = if (isPlayerMove) captureFirstPlayerMoveSnapshot() else null
+        val observations = mutableListOf<Pair<Position, Move>>()
         for (step in path) {
-            if (whiteTurn) Bot.observeOpponentMove(position, Side.WHITE, step)
+            if (isPlayerMove) {
+                val before = position
+                Bot.observeOpponentMove(before, Side.WHITE, step)
+                observations += before to step
+            }
             apply(step)
         }
+        if (isPlayerMove) commitPlayerMoveAction(undoSnapshot, observations)
         return completeMoveIfNeeded()
+    }
+
+    private fun captureFirstPlayerMoveSnapshot(): PlayerMoveUndoSnapshot? {
+        if (playerMoveActionsThisTurn != 0) return null
+        return PlayerMoveUndoSnapshot(
+            position = position,
+            turnPaths = turnPaths.map { it.toList() },
+            dice = dice.toList(),
+            lastRolledDice = lastRolledDice.toList(),
+            usedDice = usedDice.toList(),
+            whiteTurn = whiteTurn,
+            gameOver = gameOver,
+            result = result,
+            lastMessage = lastMessage,
+            headMoves = headMoves,
+            isDoubleRoll = isDoubleRoll,
+            allowTwoFromHead = allowTwoFromHead,
+            secondPlayerFirstTurnPending = secondPlayerFirstTurnPending,
+            awaitingOpeningRoll = awaitingOpeningRoll
+        )
+    }
+
+    private fun commitPlayerMoveAction(
+        snapshot: PlayerMoveUndoSnapshot?,
+        observations: List<Pair<Position, Move>>
+    ) {
+        firstPlayerMoveSnapshot = snapshot?.copy(observations = observations.toList())
+        playerMoveActionsThisTurn++
+    }
+
+    /** Отменяет только первое действие игрока текущего хода; бот и следующие ходы не затрагиваются. */
+    fun undoFirstPlayerMove(): Boolean {
+        val snapshot = firstPlayerMoveSnapshot ?: return false
+        if (gameOver) return false
+
+        snapshot.observations.asReversed().forEach { (before, move) ->
+            Bot.unobserveOpponentMove(before, Side.WHITE, move)
+        }
+        position = snapshot.position
+        turnPaths = snapshot.turnPaths.map { it.toList() }
+        dice = snapshot.dice.toMutableList()
+        lastRolledDice = snapshot.lastRolledDice.toList()
+        usedDice = snapshot.usedDice.toMutableList()
+        whiteTurn = snapshot.whiteTurn
+        gameOver = snapshot.gameOver
+        result = snapshot.result
+        lastMessage = snapshot.lastMessage
+        headMoves = snapshot.headMoves
+        isDoubleRoll = snapshot.isDoubleRoll
+        allowTwoFromHead = snapshot.allowTwoFromHead
+        secondPlayerFirstTurnPending = snapshot.secondPlayerFirstTurnPending
+        awaitingOpeningRoll = snapshot.awaitingOpeningRoll
+        firstPlayerMoveSnapshot = null
+        playerMoveActionsThisTurn = 0
+        return true
     }
 
     private fun completeMoveIfNeeded(): Boolean {
@@ -246,6 +346,8 @@ class GameEngine(
         val chosen = Bot.chooseMove(
             position, Side.BLACK, moves, dice, headMoves, difficulty, allowTwoFromHead
         )
+        // После первого фактического ответа бота отмена предыдущего хода закрывается.
+        firstPlayerMoveSnapshot = null
         apply(chosen)
         if (position.blackOff >= 15) {
             finishGame(Side.BLACK)
