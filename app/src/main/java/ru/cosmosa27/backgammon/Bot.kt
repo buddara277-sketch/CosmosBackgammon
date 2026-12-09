@@ -2,6 +2,9 @@ package ru.cosmosa27.backgammon
 
 import kotlin.random.Random
 
+/** Explicit Orion128 search strategy; passed per player so A/B games can run side by side. */
+enum class OrionStrategy { GREEDY, FULL_TURN }
+
 /**
  * Шесть офлайн-уровней:
  * 1 — случайный легальный ход;
@@ -80,7 +83,8 @@ object Bot {
         headMoves: Int,
         difficulty: Int,
         allowTwoFromHead: Boolean = false,
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        orionStrategy: OrionStrategy = if (System.getProperty("cosmos.orion.search") == "greedy") OrionStrategy.GREEDY else OrionStrategy.FULL_TURN
     ): Move {
         require(moves.isNotEmpty())
         val level = difficulty.coerceIn(1, 6)
@@ -116,9 +120,9 @@ object Bot {
                 legalFirstMoves = moves
             )
 
-            // Системное свойство оставляет прежнюю стратегию доступной для честного A/B.
-            // По умолчанию используется full-turn; -Dcosmos.orion.search=greedy включает baseline.
-            if (System.getProperty("cosmos.orion.search") == "greedy") {
+            // Strategy is explicit per call. The default still honors the legacy JVM switch,
+            // while A/B benchmarks pass different strategies to two level-6 players in one game.
+            if (orionStrategy == OrionStrategy.GREEDY) {
                 var best = moves.first()
                 var bestScore = Double.NEGATIVE_INFINITY
                 for (move in moves) {
