@@ -131,26 +131,26 @@ class Orion128FullTurnSearchTest {
     @Test
     fun doubleSixFullTurnSearchStaysWithinMeasuredUnitTestBudget() {
         val evaluator = loadOrion()
-        // Dense, legal 15-checker spread creates substantially more alternatives
-        // than the opening position while avoiding an already-completed bear-off.
+        // Dense bear-off position: six checkers remain in the home board,
+        // nine are already borne off. This stresses four identical dice
+        // without manufacturing an impossible mid-board checker wall.
         val board = MutableList(24) { 0 }
-        for (point in 0..14) board[point] = 1
-        board[15] = -15
-        val position = Position(board)
+        for (point in 18..23) board[point] = 1
+        board[12] = -15
+        val position = Position(board, whiteOff = 9)
         val dice = listOf(6, 6, 6, 6)
-        val paths = Rules.legalMovePaths(position, Side.WHITE, dice, headMoves = 0)
-        val legal = paths.mapNotNull { it.firstOrNull() }.distinct()
-        assertTrue("Stress fixture must produce legal complete-turn paths", paths.isNotEmpty())
 
         NeuralModelProvider.injectForTesting(evaluator)
         try {
             System.clearProperty("cosmos.orion.search")
             val started = System.nanoTime()
+            val legal = Rules.legalMoves(position, Side.WHITE, dice, headMoves = 0)
             val chosen = Bot.chooseMove(position, Side.WHITE, legal, dice, 0, 6)
             val elapsedMs = (System.nanoTime() - started) / 1_000_000
-            println("PERF Orion128 full-turn double-six paths=${paths.size} elapsedMs=$elapsedMs")
-            assertTrue("Double-six search exceeded 2500 ms: paths=${paths.size}, elapsedMs=$elapsedMs",
-                elapsedMs < 2500)
+            println("PERF Orion128 full-turn double-six elapsedMs=$elapsedMs")
+            assertTrue("Double-six search exceeded 1500 ms: elapsedMs=$elapsedMs",
+                elapsedMs < 1500)
+            assertTrue("Stress fixture must expose legal first moves", legal.isNotEmpty())
             assertTrue(chosen in legal)
         } finally {
             NeuralModelProvider.injectForTesting(null)
