@@ -222,11 +222,11 @@ class Orion128StrategyBenchmarkTest {
                 check(turnDice.remove(chosen.die)) { "Selected die was not available: $chosen" }
 
                 if (position.off(side) == 15) {
-                    val result = Rules.classifyResult(position, side.opponent())
+                    val resultType = Rules.classifyResult(position, side.opponent())
                     val winnerStrategy = if (side == Side.WHITE) whiteStrategy else blackStrategy
                     return GameResult(
                         pairIndex, seed, whiteStrategy, blackStrategy, winnerStrategy, side,
-                        result.points, result.points == 2, result.points >= 3,
+                        resultType.points, resultType.points > 1, resultType == GameResultType.COX,
                         completedTurns + 1, whiteCalls, blackCalls
                     )
                 }
