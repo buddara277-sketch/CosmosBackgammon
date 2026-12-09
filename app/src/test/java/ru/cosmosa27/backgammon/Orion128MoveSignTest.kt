@@ -1,13 +1,13 @@
 package ru.cosmosa27.backgammon
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class Orion128MoveSignTest {
 
-    @Test
-    fun levelSixChoosesMoveWithBestValueForOrionsOwnSide() {
+    private fun loadOrion(): NeuralPositionEvaluator {
         val snapshotFile = File("app/src/main/assets/orion128.txt")
         require(snapshotFile.isFile && snapshotFile.length() > 0L) {
             "Frozen Orion128 asset is missing: ${snapshotFile.absolutePath}"
@@ -18,7 +18,12 @@ class Orion128MoveSignTest {
         require(evaluator.hiddenSize() == 128) {
             "Expected the frozen 128-unit Orion model"
         }
+        return evaluator
+    }
 
+    @Test
+    fun levelSixChoosesMoveWithBestValueForOrionsOwnSideAndClampsDifficulty() {
+        val evaluator = loadOrion()
         val position = Position.initial()
         val dice = listOf(6, 1)
         val legalFirstMoves = Rules.legalMovePaths(
@@ -30,31 +35,20 @@ class Orion128MoveSignTest {
         ).mapNotNull { it.firstOrNull() }.distinct()
         require(legalFirstMoves.isNotEmpty()) { "Expected legal opening moves" }
 
-        var expectedMove = legalFirstMoves.first()
-        var expectedScore = Double.NEGATIVE_INFINITY
-        for (move in legalFirstMoves) {
+        val expectedMove = legalFirstMoves.maxBy { move ->
             val next = Rules.apply(position, Side.WHITE, move)
-            val score = when {
+            when {
                 next.off(Side.WHITE) >= 15 -> 2.0
                 next.off(Side.BLACK) >= 15 -> -2.0
                 else -> -evaluator.diagnosticValue(next, Side.BLACK)
-            }
-            if (score > expectedScore) {
-                expectedScore = score
-                expectedMove = move
             }
         }
 
         NeuralModelProvider.injectForTesting(evaluator)
         try {
             val actualMove = Bot.chooseMove(
-                position = position,
-                side = Side.WHITE,
-                moves = legalFirstMoves,
-                dice = dice,
-                headMoves = 0,
-                difficulty = 6,
-                allowTwoFromHead = false
+                position, Side.WHITE, legalFirstMoves, dice,
+                headMoves = 0, difficulty = 6, allowTwoFromHead = false
             )
             assertEquals(
                 "Level 6 must maximize White's value, not accidentally minimize it",
@@ -63,17 +57,72 @@ class Orion128MoveSignTest {
             )
 
             val clampedMove = Bot.chooseMove(
-                position = position,
-                side = Side.WHITE,
-                moves = legalFirstMoves,
-                dice = dice,
-                headMoves = 0,
-                difficulty = 99,
-                allowTwoFromHead = false
+                position, Side.WHITE, legalFirstMoves, dice,
+                headMoves = 0, difficulty = 99, allowTwoFromHead = false
             )
             assertEquals("Difficulty above 6 must clamp to level 6", actualMove, clampedMove)
         } finally {
             NeuralModelProvider.injectForTesting(null)
         }
+    }
+
+    @Test
+    fun terminalPositionsHaveCorrectPositiveAndNegativeSigns() {
+        val evaluator = loadOrion()
+        val whiteWon = Position(
+            points = List(24) { if (it == 12) -15 else 0 },
+            whiteOff = 15
+        )
+        val blackWon = Position(
+            points = List(24) { if (it == 0) 15 else 0 },
+            blackOff = 15
+        )
+
+        assertEquals(1.0, evaluator.diagnosticValue(whiteWon, Side.WHITE), 0.0)
+        assertEquals(-1.0, evaluator.diagnosticValue(whiteWon, Side.BLACK), 0.0)
+        assertEquals(-1.0, evaluator.diagnosticValue(blackWon, Side.WHITE), 0.0)
+        assertEquals(1.0, evaluator.diagnosticValue(blackWon, Side.BLACK), 0.0)
+    }
+
+    @Test
+    fun spreadPositionEncodingAndEvaluationStayFiniteAndBounded() {
+        val evaluator = loadOrion()
+        val spread = Position(
+            points = List(24) { point ->
+                when (point) {
+                    18, 19, 20 -> 3
+                    21, 22, 23 -> 2
+                    6, 7, 8 -> -3
+                    9, 10, 11 -> -2
+                    else -> 0
+                }
+            }
+        )
+
+        for (side in Side.values()) {
+            val features = evaluator.encodePosition(spread, side)
+            assertEquals(NeuralPositionEvaluator.INPUTS, features.size)
+            assertTrue("Encoded features must be finite", features.all { it.isFinite() })
+            val value = evaluator.diagnosticValue(spread, side)
+            assertTrue("Spread evaluation must be finite", value.isFinite())
+            assertTrue("Spread evaluation must stay in [-1, 1]", value in -1.0..1.0)
+        }
+    }
+
+    @Test
+    fun levelSixFallsBackToExpertWhenNeuralModelIsUnavailable() {
+        NeuralModelProvider.injectForTesting(null)
+        val position = Position.initial()
+        val dice = listOf(6, 1)
+        val legalFirstMoves = Rules.legalMovePaths(
+            position, Side.WHITE, dice, headMoves = 0, allowTwoFromHead = false
+        ).mapNotNull { it.firstOrNull() }.distinct()
+        assertTrue("Expected legal opening moves", legalFirstMoves.isNotEmpty())
+
+        val selected = Bot.chooseMove(
+            position, Side.WHITE, legalFirstMoves, dice,
+            headMoves = 0, difficulty = 6, allowTwoFromHead = false
+        )
+        assertTrue("Expert fallback must return a legal move", selected in legalFirstMoves)
     }
 }
