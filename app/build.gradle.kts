@@ -68,7 +68,11 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "cosmos.four.tournament.seed",
         "cosmos.four.tournament.maxTurns",
         "cosmos.bot.benchmark.pairs",
-        "cosmos.bot.benchmark.levels"
+        "cosmos.bot.benchmark.games",
+        "cosmos.bot.benchmark.levels",
+        "cosmos.bot.benchmark.seedBase",
+        "cosmos.bot.benchmark.report",
+        "cosmos.neural128.snapshot"
     ).forEach { key ->
         System.getProperty(key)?.let { systemProperty(key, it) }
     }
