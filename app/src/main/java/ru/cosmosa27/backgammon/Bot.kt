@@ -9,7 +9,7 @@ import kotlin.random.Random
  * 3 — поиск полного собственного броска;
  * 4 — вероятностная оценка ответа соперника по всем 21 броскам;
  * 5 — гроссмейстерский профиль: стратегическая оценка, вероятности и ограниченный многоходовый поиск.
- * 6 — Orion128: жадная нейросетевая оценка позиции после первого легального хода.
+ * 6 — Orion128: нейросетевой поиск полного хода с анализом ответов соперника.
  *
  * Все переходы позиции выполняются только через Rules.
  */
@@ -94,7 +94,7 @@ object Bot {
             }
         }
 
-        // 6. Orion128: greedy 1-ply оценка позиции после каждого легального первого хода.
+        // 6. Orion128: bounded neural full-turn search with opponent reply analysis.
         if (level == 6) {
             val evaluator = NeuralModelProvider.currentOrNull() ?: return ExpertSearch.chooseMove(
                 position = position,
@@ -104,21 +104,15 @@ object Bot {
                 allowTwoFromHead = allowTwoFromHead,
                 legalFirstMoves = moves
             )
-            var best = moves.first()
-            var bestScore = Double.NEGATIVE_INFINITY
-            for (move in moves) {
-                val next = Rules.apply(position, side, move)
-                val score = when {
-                    next.off(side) >= 15 -> 2.0
-                    next.off(side.opponent()) >= 15 -> -2.0
-                    else -> -evaluator.diagnosticValue(next, side.opponent())
-                }
-                if (score > bestScore) {
-                    bestScore = score
-                    best = move
-                }
-            }
-            return best
+            return Orion128Search.chooseMove(
+                position = position,
+                side = side,
+                dice = dice,
+                headMoves = headMoves,
+                allowTwoFromHead = allowTwoFromHead,
+                legalFirstMoves = moves,
+                evaluator = evaluator
+            )
         }
 
         // 5. Эксперт использует отдельный поиск полных последовательностей.
