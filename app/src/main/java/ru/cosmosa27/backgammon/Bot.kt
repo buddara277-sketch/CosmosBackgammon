@@ -18,6 +18,10 @@ enum class OrionStrategy { GREEDY, FULL_TURN }
  * Все переходы позиции выполняются только через Rules.
  */
 object Bot {
+    /** Фактическая ветка Orion, использованная последним вызовом (для строгих A/B-проверок). */
+    internal var lastOrionStrategyUsed: OrionStrategy? = null
+        private set
+
     private data class SearchNode(
         val position: Position,
         val dice: List<Int>,
@@ -124,6 +128,7 @@ object Bot {
             // Strategy is explicit per call. The default still honors the legacy JVM switch,
             // while A/B benchmarks pass different strategies to two level-6 players in one game.
             if (level == 6 || orionStrategy == OrionStrategy.GREEDY) {
+                lastOrionStrategyUsed = OrionStrategy.GREEDY
                 var best = moves.first()
                 var bestScore = Double.NEGATIVE_INFINITY
                 for (move in moves) {
@@ -141,6 +146,7 @@ object Bot {
                 return best
             }
 
+            lastOrionStrategyUsed = OrionStrategy.FULL_TURN
             val profileStartedNs = System.nanoTime()
             val paths = Rules.legalMovePaths(
                 position = position,
