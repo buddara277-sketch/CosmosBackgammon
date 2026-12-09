@@ -141,6 +141,7 @@ object Bot {
                 return best
             }
 
+            val profileStartedNs = System.nanoTime()
             val paths = Rules.legalMovePaths(
                 position = position,
                 side = side,
@@ -168,6 +169,12 @@ object Bot {
                 }
             }
 
+            val elapsedMs = (System.nanoTime() - profileStartedNs) / 1_000_000.0
+            System.err.println(
+                "ORION_PROFILE level=$level strategy=FULL_TURN " +
+                    "elapsedMs=${"%.3f".format(java.util.Locale.US, elapsedMs)} " +
+                    "paths=${paths.size} neuralEvaluations=${paths.size}"
+            )
             val firstMove = bestPath.firstOrNull() ?: return moves.first()
             require(firstMove in moves) {
                 "Orion128 full-turn path is out of sync with legal first moves"
