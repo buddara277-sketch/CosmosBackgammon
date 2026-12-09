@@ -127,9 +127,9 @@ class BotStrengthBenchmarkTest {
                     sampleIndex++
                 }
 
-                val totalGames = aStats.games + bStats.games
+                val totalGames = gamesPlayed
                 val averageTurns = if (totalGames == 0) 0.0
-                    else (aStats.turns + bStats.turns).toDouble() / totalGames
+                    else aStats.turns.toDouble() / totalGames
                 println(
                     "Level $a vs $b: " +
                         "$a=${aStats.wins}/${aStats.games}, score=${aStats.points}, " +
