@@ -621,7 +621,7 @@ class MainActivity : Activity() {
             p.color = 0xCC25170F.toInt()
             c.drawRoundRect(rect, dp(8).toFloat(), dp(8).toFloat(), p)
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.5f).toFloat()
+            p.strokeWidth = 1.5f * resources.displayMetrics.density
             p.color = 0xFFE0BD86.toInt()
             c.drawRoundRect(rect, dp(8).toFloat(), dp(8).toFloat(), p)
             p.style = Paint.Style.FILL
