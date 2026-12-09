@@ -7,6 +7,7 @@ import java.util.Locale
 import kotlin.random.Random
 
 /**
+ * Supports 100-game paired-seed confirmation runs.
  * Side-by-side A/B: both players use the same Orion128 weights, but one uses
  * GREEDY (one-ply) and the other FULL_TURN (all legal paths for the current roll).
  * Every paired seed is played twice with colours swapped.
