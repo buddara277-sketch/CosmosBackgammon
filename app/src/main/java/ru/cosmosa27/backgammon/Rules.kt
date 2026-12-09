@@ -9,6 +9,14 @@ package ru.cosmosa27.backgammon
  * - обязательное использование максимального числа костей и корректный вынос.
  */
 object Rules {
+    private data class SequenceKey(
+        val position: Position,
+        val side: Side,
+        val sortedDice: List<Int>,
+        val headMoves: Int,
+        val allowTwoFromHead: Boolean
+    )
+
     fun legalMovePaths(
         position: Position,
         side: Side,
@@ -17,7 +25,8 @@ object Rules {
         allowTwoFromHead: Boolean = false
     ): List<List<Move>> {
         if (dice.isEmpty()) return emptyList()
-        val all = sequences(position, side, dice, headMoves, allowTwoFromHead)
+        val memo = HashMap<SequenceKey, List<List<Move>>>()
+        val all = sequences(position, side, dice, headMoves, allowTwoFromHead, memo)
         val maxLength = all.maxOfOrNull { it.size } ?: 0
         if (maxLength == 0) return emptyList()
         var best = all.filter { it.size == maxLength }
@@ -110,9 +119,12 @@ object Rules {
         side: Side,
         dice: List<Int>,
         headMoves: Int,
-        allowTwoFromHead: Boolean
+        allowTwoFromHead: Boolean,
+        memo: MutableMap<SequenceKey, List<List<Move>>>
     ): List<List<Move>> {
         if (dice.isEmpty()) return listOf(emptyList())
+        val key = SequenceKey(position, side, dice.sorted(), headMoves, allowTwoFromHead)
+        memo[key]?.let { return it }
         val result = mutableListOf<List<Move>>()
         for (die in dice.distinct()) {
             val remaining = dice.toMutableList().also { it.remove(die) }
@@ -122,12 +134,14 @@ object Rules {
             )) {
                 val next = apply(position, side, move)
                 val nextHeadMoves = headMoves + if (move.from == side.head) 1 else 0
-                for (tail in sequences(next, side, remaining, nextHeadMoves, allowTwoFromHead)) {
+                for (tail in sequences(next, side, remaining, nextHeadMoves, allowTwoFromHead, memo)) {
                     result += listOf(move) + tail
                 }
             }
         }
-        return if (result.isEmpty()) listOf(emptyList()) else result
+        val completed = if (result.isEmpty()) listOf(emptyList()) else result
+        memo[key] = completed
+        return completed
     }
 
     private fun atomicMoves(

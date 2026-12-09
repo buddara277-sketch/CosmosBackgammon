@@ -114,7 +114,8 @@ class MainActivity : Activity() {
                 "2 — Лёгкий (бот 2)",
                 "3 — Средний (бот 1)",
                 "4 — Нейросеть 64×64",
-                "5 — Нейросеть 128×128"
+                "5 — Orion128",
+                "6 — Супербот: полный поиск"
             )
             adapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, options
@@ -145,7 +146,7 @@ class MainActivity : Activity() {
                 cornerRadius = dp(6).toFloat()
                 setStroke(dp(1), 0xFFC49A61.toInt())
             }
-            setSelection((game.difficulty - 1).coerceIn(0, 4))
+            setSelection((game.difficulty - 1).coerceIn(0, 5))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
