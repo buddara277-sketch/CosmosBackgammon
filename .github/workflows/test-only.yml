@@ -24,6 +24,6 @@ jobs:
           gradle-version: 8.9
       - name: Run focused Orion128 and game engine tests only
         run: |
-          gradle testDebugUnitTest \\
-            --tests ru.cosmosa27.backgammon.Orion128MoveSignTest \\
+          gradle testDebugUnitTest \
+            --tests ru.cosmosa27.backgammon.Orion128MoveSignTest \
             --tests ru.cosmosa27.backgammon.GameEngineTest
