@@ -137,3 +137,5 @@ jobs:
             app/build/nardeai-student-dataset/label-only-validation.json
           if-no-files-found: warn
           retention-days: 90
+
+# Trigger label-only run for the existing Gen2 dataset.
