@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      GAMES: ${{ inputs.games_per_pair || '20' }}
+      GAMES: ${{ inputs.games_per_pair || '100' }}
       SEED_BASE: ${{ inputs.seed_base || '20261209' }}
     steps:
       - uses: actions/checkout@v4
