@@ -1,5 +1,6 @@
 package ru.cosmosa27.backgammon
 
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.Random
 
@@ -31,11 +32,17 @@ class BotStrengthBenchmarkTest {
 
     @Test
     fun runPairedRoundRobinBenchmark() {
-        val pairs = (
+        val requestedPairs = (
             System.getProperty("cosmos.bot.benchmark.pairs")
                 ?: System.getenv("COSMOS_BOT_BENCHMARK_PAIRS")
-                ?: "10"
-            ).toInt().coerceIn(1, 100)
+                ?: "0"
+            ).toIntOrNull() ?: 0
+        assumeTrue(
+            "Long bot tournament is opt-in. Set -Dcosmos.bot.benchmark.pairs=N to run it.",
+            requestedPairs > 0
+        )
+        require(requestedPairs in 1..100) { "Benchmark pairs must be between 1 and 100" }
+        val pairs = requestedPairs
 
         val levels = (
             System.getProperty("cosmos.bot.benchmark.levels")
