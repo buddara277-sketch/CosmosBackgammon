@@ -67,6 +67,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "cosmos.four.tournament.pairs",
         "cosmos.four.tournament.seed",
         "cosmos.four.tournament.maxTurns",
+        "cosmos.bot.benchmark.enabled",
         "cosmos.bot.benchmark.pairs",
         "cosmos.bot.benchmark.games",
         "cosmos.bot.benchmark.levels",
