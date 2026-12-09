@@ -12,7 +12,8 @@ enum class OrionStrategy { GREEDY, FULL_TURN }
  * 3 — поиск полного собственного броска;
  * 4 — вероятностная оценка ответа соперника по всем 21 броскам;
  * 5 — гроссмейстерский профиль: стратегическая оценка, вероятности и ограниченный многоходовый поиск.
- * 6 — Orion128: нейросетевая оценка полных путей текущего броска (greedy 1-ply доступен для A/B).
+ * 6 — Orion128 Greedy: нейросетевая оценка первого шага (контрольная версия).
+ * 7 — Orion128 Full-turn: нейросетевая оценка полных путей текущего броска.
  *
  * Все переходы позиции выполняются только через Rules.
  */
@@ -87,7 +88,7 @@ object Bot {
         orionStrategy: OrionStrategy = if (System.getProperty("cosmos.orion.search") == "greedy") OrionStrategy.GREEDY else OrionStrategy.FULL_TURN
     ): Move {
         require(moves.isNotEmpty())
-        val level = difficulty.coerceIn(1, 6)
+        val level = difficulty.coerceIn(1, 7)
 
         // 1. Новичок: простая тактика — иногда освобождает голову и строит пункты,
         // но выбирает случайно среди нескольких неплохих вариантов.
@@ -109,8 +110,8 @@ object Bot {
             }
         }
 
-        // 6. Orion128: сравнимый greedy baseline или полный перебор legal turn paths.
-        if (level == 6) {
+        // 6–7. Две независимые версии Orion128: Greedy baseline и Full-turn.
+        if (level == 6 || level == 7) {
             val evaluator = NeuralModelProvider.currentOrNull() ?: return ExpertSearch.chooseMove(
                 position = position,
                 side = side,
@@ -122,7 +123,7 @@ object Bot {
 
             // Strategy is explicit per call. The default still honors the legacy JVM switch,
             // while A/B benchmarks pass different strategies to two level-6 players in one game.
-            if (orionStrategy == OrionStrategy.GREEDY) {
+            if (level == 6 || orionStrategy == OrionStrategy.GREEDY) {
                 var best = moves.first()
                 var bestScore = Double.NEGATIVE_INFINITY
                 for (move in moves) {
