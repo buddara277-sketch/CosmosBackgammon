@@ -153,6 +153,7 @@ object Bot {
 
             var bestPath = paths.first()
             var bestScore = Double.NEGATIVE_INFINITY
+            var neuralEvaluations = 0
             for (path in paths) {
                 val leaf = path.fold(position) { current, move ->
                     Rules.apply(current, side, move)
@@ -160,7 +161,10 @@ object Bot {
                 val score = when {
                     leaf.off(side) >= 15 -> 2.0
                     leaf.off(side.opponent()) >= 15 -> -2.0
-                    else -> -evaluator.diagnosticValue(leaf, side.opponent())
+                    else -> {
+                        neuralEvaluations++
+                        -evaluator.diagnosticValue(leaf, side.opponent())
+                    }
                 }
                 // Строгое сравнение сохраняет первый путь при равенстве — выбор детерминирован.
                 if (score > bestScore) {
@@ -173,7 +177,7 @@ object Bot {
             System.err.println(
                 "ORION_PROFILE level=$level strategy=FULL_TURN " +
                     "elapsedMs=${"%.3f".format(java.util.Locale.US, elapsedMs)} " +
-                    "paths=${paths.size} neuralEvaluations=${paths.size}"
+                    "paths=${paths.size} neuralEvaluations=$neuralEvaluations"
             )
             val firstMove = bestPath.firstOrNull() ?: return moves.first()
             require(firstMove in moves) {
