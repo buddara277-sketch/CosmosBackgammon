@@ -46,6 +46,15 @@ class BotStrengthBenchmarkTest {
 
     @Test
     fun runRequestedMatchups() {
+        val enabled = System.getProperty("cosmos.bot.benchmark.enabled")
+            ?.equals("true", ignoreCase = true)
+            ?: System.getenv("COSMOS_BOT_BENCHMARK_ENABLED")
+                ?.equals("true", ignoreCase = true)
+        assumeTrue(
+            "Bot benchmark is disabled by default. Set -Dcosmos.bot.benchmark.enabled=true to opt in.",
+            enabled == true
+        )
+
         val newGames = System.getProperty("cosmos.bot.benchmark.games")
             ?: System.getenv("COSMOS_BOT_BENCHMARK_GAMES")
         val legacyPairs = System.getProperty("cosmos.bot.benchmark.pairs")
@@ -73,9 +82,11 @@ class BotStrengthBenchmarkTest {
         }
 
         if (matchups.any { it.first == 6 || it.second == 6 }) {
-            val snapshot = javaClass.getResourceAsStream("/orion128.txt")
-                ?.bufferedReader()?.use { it.readText() }
-                ?: error("Orion128 control model resource /orion128.txt is missing; level 6 must not fall back silently")
+            val snapshotFile = File("app/src/main/assets/orion128.txt")
+            require(snapshotFile.isFile && snapshotFile.length() > 0L) {
+                "Orion128 control model app/src/main/assets/orion128.txt is missing; level 6 must not fall back silently"
+            }
+            val snapshot = snapshotFile.readText(Charsets.UTF_8)
             require(snapshot.lineSequence().firstOrNull() == "COSMOS_NARDE_MLP_NARDEAI_V1") {
                 "Unexpected Orion128 control model format"
             }
