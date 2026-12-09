@@ -119,13 +119,14 @@ class SuperBotTest {
         val exposedPosition = Position(exposed)
         val saferPosition = Position(saferBoard)
 
-        val exposedScore = SuperBot.sideScoreForTesting(exposedPosition, Side.WHITE)
-        val saferScore = SuperBot.sideScoreForTesting(saferPosition, Side.WHITE)
+        val exposedRisk = SuperBot.coxThreatForTesting(exposedPosition, Side.WHITE)
+        val saferRisk = SuperBot.coxThreatForTesting(saferPosition, Side.WHITE)
 
         assertTrue(
-            "A checker stranded in the starting quarter must carry a cox-risk penalty",
-            saferScore > exposedScore
+            "A checker stranded in the starting quarter must create cox risk",
+            exposedRisk > 0.0
         )
+        assertEquals(0.0, saferRisk, 0.0)
     }
 
     @Test
