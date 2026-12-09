@@ -3,10 +3,17 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /** Игровой фасад для интерфейса. Все проверки ходов выполняет чистый Rules.kt. */
+/**
+ * Один общий Random.Default для обычной игры. Не создаём Random на каждом броске:
+ * тесты могут передать отдельный seeded Random для воспроизводимой статистики.
+ */
+internal object DiceRoller {
+    fun roll(random: Random = Random.Default): Pair<Int, Int> =
+        random.nextInt(1, 7) to random.nextInt(1, 7)
+}
+
 class GameEngine(
-    private val diceSource: () -> Pair<Int, Int> = {
-        Random.nextInt(1, 7) to Random.nextInt(1, 7)
-    }
+    private val diceSource: () -> Pair<Int, Int> = { DiceRoller.roll() }
 ) {
     private data class PlayerMoveUndoSnapshot(
         val position: Position,
