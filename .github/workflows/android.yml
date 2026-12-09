@@ -1,6 +1,7 @@
 name: Android APK and fast checks
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
