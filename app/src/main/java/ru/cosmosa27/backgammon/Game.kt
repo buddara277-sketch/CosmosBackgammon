@@ -31,6 +31,17 @@ enum class GameResultType(val title: String, val points: Int) {
 
 data class GameResult(val winner: Side, val type: GameResultType)
 
+/** Maps consumed dice to their original visual slots, including repeated values on doubles. */
+internal fun consumedDiceSlots(rolledDice: List<Int>, usedDice: List<Int>): List<Boolean> {
+    val consumedByValue = usedDice.groupingBy { it }.eachCount()
+    val seenByValue = mutableMapOf<Int, Int>()
+    return rolledDice.map { die ->
+        val seen = seenByValue.getOrDefault(die, 0)
+        seenByValue[die] = seen + 1
+        seen < consumedByValue.getOrDefault(die, 0)
+    }
+}
+
 data class Position(
     val points: List<Int>,
     val whiteOff: Int = 0,
