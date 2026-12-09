@@ -1,0 +1,78 @@
+name: Manual bot tournament
+
+on:
+  workflow_dispatch:
+    inputs:
+      games_per_pair:
+        description: "Total games for each matchup (diagnostic: 5-20)"
+        required: false
+        default: "20"
+        type: string
+      matchups:
+        description: "Comma-separated matchups; empty runs 5v6,6v5"
+        required: false
+        default: "5v6,6v5"
+        type: string
+      seed_base:
+        description: "Paired sequence i uses seed_base + i"
+        required: false
+        default: "20261209"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot-tournament-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  matchup:
+    name: "Benchmark ${{ matrix.matchup }}"
+    if: ${{ contains(split(replace(inputs.matchups || '5v6,6v5', ' ', ''), ','), matrix.matchup) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        matchup: [ "1v2", "2v3", "3v4", "4v5", "5v6", "6v5" ]
+    env:
+      GAMES_PER_MATCHUP: ${{ inputs.games_per_pair || '20' }}
+      SEED_BASE: ${{ inputs.seed_base || '20261209' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Validate tournament inputs
+        shell: bash
+        run: |
+          [[ "$GAMES_PER_MATCHUP" =~ ^[0-9]+$ ]] || { echo "games_per_pair must be an integer"; exit 1; }
+          (( GAMES_PER_MATCHUP >= 1 && GAMES_PER_MATCHUP <= 200 )) || { echo "games_per_pair must be 1..200"; exit 1; }
+          [[ "$SEED_BASE" =~ ^[0-9]+$ ]] || { echo "seed_base must be a non-negative integer"; exit 1; }
+
+      - name: Run deterministic matchup
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.BotStrengthBenchmarkTest
+          "-Dcosmos.bot.benchmark.games=$GAMES_PER_MATCHUP"
+          "-Dcosmos.bot.benchmark.levels=${{ matrix.matchup }}"
+          "-Dcosmos.bot.benchmark.seedBase=$SEED_BASE"
+          "-Dcosmos.bot.benchmark.report=$PWD/app/build/reports/bot-benchmark/benchmark-report.json"
+
+      - name: Upload matchup report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ matrix.matchup }}
+          path: |
+            app/build/reports/bot-benchmark/benchmark-report.json
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 30
