@@ -101,10 +101,14 @@ class MainActivity : Activity() {
         root = makeRoot()
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("Сложность соперника", 16f))
+        val availableDifficulties = buildList {
+            addAll(listOf(3, 4, 5))
+            if (orion128Ready) addAll(listOf(6, 7))
+        }
         val levels = Spinner(this).apply {
             val options = buildList {
-                addAll(listOf("1 — Новичок", "2 — Лёгкий", "3 — Средний", "4 — Сильный", "5 — Мастер"))
-                if (orion128Ready) add("6 — AI (Orion128)")
+                addAll(listOf("3 — Средний", "4 — Сильный", "5 — Мастер"))
+                if (orion128Ready) addAll(listOf("6 — Orion128 Greedy", "7 — Orion128 Full-turn"))
             }
             adapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, options
@@ -135,11 +139,11 @@ class MainActivity : Activity() {
                 cornerRadius = dp(6).toFloat()
                 setStroke(dp(1), 0xFFC49A61.toInt())
             }
-            setSelection((game.difficulty - 1).coerceIn(0, options.lastIndex))
+            setSelection(availableDifficulties.indexOf(game.difficulty).coerceAtLeast(0))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    game.difficulty = position + 1
+                    game.difficulty = availableDifficulties[position]
                 }
             }
         }
