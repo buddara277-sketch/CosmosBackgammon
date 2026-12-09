@@ -91,6 +91,7 @@ jobs:
         run: >
           gradle testDebugUnitTest
           --tests ru.cosmosa27.backgammon.BotStrengthBenchmarkTest
+          "-Dcosmos.bot.benchmark.enabled=true"
           "-Dcosmos.bot.benchmark.games=$GAMES_PER_MATCHUP"
           "-Dcosmos.bot.benchmark.levels=${{ matrix.matchup }}"
           "-Dcosmos.bot.benchmark.seedBase=$SEED_BASE"
