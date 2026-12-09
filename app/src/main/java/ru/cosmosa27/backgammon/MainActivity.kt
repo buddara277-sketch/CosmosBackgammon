@@ -289,9 +289,13 @@ class MainActivity : Activity() {
         }
         saveStats()
         gameAudio.playWin()
+        val doubleRate = if (game.turnRollCount == 0) 0 else
+            game.doubleRollCount * 100 / game.turnRollCount
         AlertDialog.Builder(this)
             .setTitle(if (result?.winner == Side.WHITE) "Победа!" else "Партия окончена")
-            .setMessage(game.lastMessage + "\n\nПобед: $wins   Поражений: $losses" +
+            .setMessage(game.lastMessage +
+                "\n\nБросков: ${game.turnRollCount}   Дублей: ${game.doubleRollCount} (${doubleRate}%)" +
+                "\nПобед: $wins   Поражений: $losses" +
                 "\nОчки: Вы — $playerPoints   Бот — $botPoints")
             .setPositiveButton("В главное меню") { _, _ -> showMenu() }
             .setNegativeButton("Ещё партию") { _, _ -> startGame() }
