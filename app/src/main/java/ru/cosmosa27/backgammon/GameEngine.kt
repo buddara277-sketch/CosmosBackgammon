@@ -344,7 +344,8 @@ class GameEngine(
             return null
         }
         val chosen = Bot.chooseMove(
-            position, Side.BLACK, moves, dice, headMoves, difficulty, allowTwoFromHead
+            position, Side.BLACK, moves, dice, headMoves, difficulty, allowTwoFromHead,
+            orionStrategy = if (difficulty == 6) OrionStrategy.GREEDY else OrionStrategy.FULL_TURN
         )
         // После первого фактического ответа бота отмена предыдущего хода закрывается.
         firstPlayerMoveSnapshot = null
