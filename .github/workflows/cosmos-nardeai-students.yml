@@ -1,4 +1,4 @@
-name: "Cosmos AI dispatcher: NardeAI training and short tournament"
+name: "Cosmos AI: NardeAI model training"
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cosmos-nardeai-students-${{ github.ref }}
+  group: cosmos-nardeai-training-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -176,28 +176,6 @@ jobs:
           if not (root / "training_manifest.json").is_file():
               raise SystemExit("Training manifest is missing")
           PY
-
-      - name: Preflight Nova64, Orion128, Aika256 and frozen Alice64 tournament
-        run: >
-          gradle testDebugUnitTest
-          --tests ru.cosmosa27.backgammon.FiveContestantTournamentTest
-
-      - name: Run short six-contestant tournament (100 games per matchup)
-        run: >
-          gradle testDebugUnitTest
-          --tests ru.cosmosa27.backgammon.FiveContestantTournamentTest
-          -Dcosmos.four.tournament.pairs=50
-          -Dcosmos.four.tournament.seed=20261209
-          -Dcosmos.four.tournament.maxTurns=700
-
-      - name: Upload six-contestant tournament report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: nardeai-six-contestant-tournament-report
-          path: app/build/nardeai-student-models/six-contestant-tournament-report.txt
-          if-no-files-found: warn
-          retention-days: 90
 
       - name: Create concise training report
         if: always()
