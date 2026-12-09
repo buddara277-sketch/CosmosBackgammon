@@ -113,18 +113,18 @@ class SuperBotTest {
         exposed[0] = 1
         exposed[20] = 14
         for (point in 6..11) exposed[point] = -if (point == 6) 10 else 1
-        val protected = exposed.toMutableList()
-        protected[0] = 0
-        protected[12] = 1
+        val saferBoard = exposed.toMutableList()
+        saferBoard[0] = 0
+        saferBoard[12] = 1
         val exposedPosition = Position(exposed)
-        val protectedPosition = Position(protected)
+        val saferPosition = Position(saferBoard)
 
         val exposedScore = SuperBot.evaluatePosition(exposedPosition, Side.WHITE)
-        val protectedScore = SuperBot.evaluatePosition(protectedPosition, Side.WHITE)
+        val saferScore = SuperBot.evaluatePosition(saferPosition, Side.WHITE)
 
         assertTrue(
             "A checker stranded in the starting quarter must carry a cox-risk penalty",
-            protectedScore > exposedScore
+            saferScore > exposedScore
         )
     }
 
