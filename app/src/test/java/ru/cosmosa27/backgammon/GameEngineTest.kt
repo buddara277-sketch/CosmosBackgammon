@@ -2,8 +2,26 @@ package ru.cosmosa27.backgammon
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.random.Random
 
 class GameEngineTest {
+
+    @Test fun diceGeneratorProducesExpectedDoubleFrequencyAcrossFiftyThousandRolls() {
+        // Один RNG на всю серию: обнаруживает случайное пересоздание генератора на каждом ходе.
+        val random = Random(0xC05A27)
+        val rolls = 50_000
+        var doubles = 0
+        repeat(rolls) {
+            val (a, b) = DiceRoller.roll(random)
+            assertTrue(a in 1..6)
+            assertTrue(b in 1..6)
+            if (a == b) doubles++
+        }
+        val rate = doubles.toDouble() / rolls
+        // Теоретическое p=1/6; границы около ±3σ для n=50 000.
+        assertTrue("Unexpected double rate: $doubles/$rolls = $rate",
+            rate in 0.161..0.172)
+    }
 
     @Test fun engineAllowsBearingOffExactFiveAndThreeDespiteOtherHomeMoves() {
         val position = Position(List(24) { i -> when (i) {
