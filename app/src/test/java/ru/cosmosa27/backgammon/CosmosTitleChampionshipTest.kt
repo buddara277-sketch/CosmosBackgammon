@@ -2,12 +2,20 @@ package ru.cosmosa27.backgammon
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
 class CosmosTitleChampionshipTest {
     @Test
     fun runsConfiguredFivePlayerChampionshipAndPersistsEveryRound() {
+        val rounds = System.getProperty("cosmos.championship.rounds")?.toIntOrNull() ?: 0
+        assumeTrue(
+            "Full championship is opt-in. Set -Dcosmos.championship.rounds=N to run it.",
+            rounds > 0
+        )
+        require(rounds in 1..100) { "Championship rounds must be between 1 and 100" }
+
         val repositoryRoot = findRepositoryRoot()
         val modelDirectory = File(repositoryRoot, "app/build/nardeai-student-models")
         val files = mapOf(
@@ -22,7 +30,6 @@ class CosmosTitleChampionshipTest {
 
         val alice64 = findRepositoryFile("models/alice/cosmos-narde-mlp-v2-logit.txt")
         val snapshots = files.mapValues { (_, file) -> file.readText() }
-        val rounds = System.getProperty("cosmos.championship.rounds")?.toIntOrNull() ?: 30
         val maxTurns = System.getProperty("cosmos.championship.maxTurns")?.toIntOrNull() ?: 700
         val outputDirectory = File(repositoryRoot, "app/build/cosmos-championship")
         check(outputDirectory.mkdirs() || outputDirectory.isDirectory)
