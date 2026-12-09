@@ -229,6 +229,22 @@ internal object SuperBot {
     internal fun sideScoreForTesting(position: Position, side: Side): Double =
         sideScore(position, side)
 
+    internal fun coxThreatForTesting(position: Position, side: Side): Double =
+        coxThreat(position, side)
+
+    private fun coxThreat(position: Position, side: Side): Double {
+        if (position.off(side) > 0) return 0.0
+        val startingQuarter = (0..5).sumOf { progress ->
+            maxOf(0, position.points[side.pointAt(progress)] * side.sign)
+        }
+        val opponent = side.opponent()
+        val opponentHome = (18..23).sumOf { progress ->
+            maxOf(0, position.points[opponent.pointAt(progress)] * opponent.sign)
+        }
+        val homePressure = (opponentHome / 15.0).coerceIn(0.0, 1.0)
+        return startingQuarter * homePressure * (1.0 + position.off(opponent) * 0.18)
+    }
+
     /**
      * Symmetric long-backgammon evaluator: race tempo, made points, prime length,
      * blockade pressure, advanced anchors, home-board quality, bear-off progress,
@@ -305,14 +321,7 @@ internal object SuperBot {
 
         val off = position.off(side)
         val remaining = 15 - off
-        val opponentOff = position.off(opponent)
-        val opponentHomeCheckers = (18..23).sumOf { progress ->
-            maxOf(0, position.points[opponent.pointAt(progress)] * opponent.sign)
-        }
-        val coxThreat = if (off == 0) {
-            val opponentHomePressure = (opponentHomeCheckers / 15.0).coerceIn(0.0, 1.0)
-            startingQuarterCheckers * opponentHomePressure * (1.0 + opponentOff * 0.18)
-        } else 0.0
+        val coxThreat = coxThreat(position, side)
         val allHome = homeCheckers == remaining
         val headCount = maxOf(0, position.points[side.head] * side.sign)
         val homeDistribution = if (allHome) {
