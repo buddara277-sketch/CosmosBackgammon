@@ -58,7 +58,7 @@ jobs:
           PY
 
   matchup:
-    name: "Benchmark ${{ matrix.matchup }}"
+    name: "Benchmark ${{ matrix.matchup }} / ${{ matrix.search_mode }}"
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -67,9 +67,11 @@ jobs:
       max-parallel: 4
       matrix:
         matchup: ${{ fromJSON(needs.prepare.outputs.matchups) }}
+        search_mode: [greedy, full-turn]
     env:
       GAMES_PER_MATCHUP: ${{ inputs.games_per_pair || '20' }}
       SEED_BASE: ${{ inputs.seed_base || '20261209' }}
+      JAVA_TOOL_OPTIONS: -Dcosmos.orion.search=${{ matrix.search_mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -101,7 +103,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-${{ matrix.matchup }}
+          name: benchmark-${{ matrix.matchup }}-${{ matrix.search_mode }}
           path: |
             app/build/reports/bot-benchmark/benchmark-report.json
             app/build/test-results/testDebugUnitTest/
