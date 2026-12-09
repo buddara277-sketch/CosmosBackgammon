@@ -224,5 +224,6 @@ jobs:
             app/build/nardeai-student-models/training_manifest.json
             app/build/nardeai-student-models/training_report.txt
             app/build/nardeai-student-dataset/nardeai-student-dataset-report.txt
+            app/build/nardeai-student-dataset/nardeai-teacher-labelled.csv
           if-no-files-found: warn
           retention-days: 90
