@@ -51,8 +51,8 @@ internal object SuperBot {
 
         fun search(position: Position, side: Side, turnsLeft: Int): Double {
             tick()
-            if (position.off(perspective) >= 15) return WIN_SCORE
-            if (position.off(perspective.opponent()) >= 15) return -WIN_SCORE
+            if (position.off(perspective) >= 15) return terminalScore(position, perspective)
+            if (position.off(perspective.opponent()) >= 15) return terminalScore(position, perspective)
             if (turnsLeft <= 0) return evaluate(position, perspective)
 
             val key = Key(position.points, position.whiteOff, position.blackOff, side, turnsLeft)
@@ -87,10 +87,10 @@ internal object SuperBot {
                         val candidate = search(next, side.opponent(), turnsLeft - 1)
                         if (side == perspective) {
                             if (candidate > best) best = candidate
-                            if (best >= WIN_SCORE) break
+                            if (best >= MAX_TERMINAL_SCORE) break
                         } else {
                             if (candidate < best) best = candidate
-                            if (best <= -WIN_SCORE) break
+                            if (best <= -MAX_TERMINAL_SCORE) break
                         }
                     }
                     best
@@ -118,6 +118,7 @@ internal object SuperBot {
     }
 
     private const val WIN_SCORE = 1_000_000.0
+    private const val MAX_TERMINAL_SCORE = WIN_SCORE + 40_000.0
     private const val THINK_BUDGET_NANOS = 120_000_000L
     private const val MAX_DEPTH = 3
 
@@ -207,11 +208,23 @@ internal object SuperBot {
         return position
     }
 
+    private fun terminalScore(position: Position, perspective: Side): Double {
+        val loser = if (position.off(perspective) >= 15) perspective.opponent() else perspective
+        val points = Rules.classifyResult(position, loser).points
+        val magnitude = WIN_SCORE + points * 10_000.0
+        return if (loser == perspective) -magnitude else magnitude
+    }
+
     private fun evaluate(position: Position, perspective: Side): Double {
-        if (position.off(perspective) >= 15) return WIN_SCORE
-        if (position.off(perspective.opponent()) >= 15) return -WIN_SCORE
+        if (position.off(perspective) >= 15 || position.off(perspective.opponent()) >= 15) {
+            return terminalScore(position, perspective)
+        }
         return sideScore(position, perspective) - sideScore(position, perspective.opponent())
     }
+
+    /** Test seam for deterministic tactical-evaluation regression tests. */
+    internal fun evaluatePosition(position: Position, perspective: Side): Double =
+        evaluate(position, perspective)
 
     /**
      * Symmetric long-backgammon evaluator: race tempo, made points, prime length,
@@ -231,6 +244,9 @@ internal object SuperBot {
         var advancedAnchors = 0
         var homeCheckers = 0
         var homeMadePoints = 0
+        var homeOccupiedPoints = 0
+        var startingQuarterCheckers = 0
+        var middleFieldMadePoints = 0
         var homeGaps = 0
         var furthestHome = -1
         val opponent = side.opponent()
@@ -246,8 +262,12 @@ internal object SuperBot {
                 madePoints++
                 currentPrime++
                 longestPrime = maxOf(longestPrime, currentPrime)
-                if (progress in 6..14) advancedAnchors++
-                if (progress >= 18) homeMadePoints++
+                if (progress in 6..17) advancedAnchors++
+                if (progress in 8..17) middleFieldMadePoints++
+                if (progress >= 18) {
+                    homeMadePoints++
+                    homeOccupiedPoints++
+                }
 
                 val opponentProgressAtPoint = opponent.progress(point)
                 val trapped = (0..23).sumOf { enemyProgress ->
@@ -261,6 +281,8 @@ internal object SuperBot {
                 if (currentPrime >= 2) primeStructure += currentPrime * currentPrime * 1.45
                 currentPrime = 0
             }
+
+            if (progress in 0..5) startingQuarterCheckers += count
 
             if (count > 0) {
                 pipCount += count * (24 - progress)
@@ -280,6 +302,14 @@ internal object SuperBot {
 
         val off = position.off(side)
         val remaining = 15 - off
+        val opponentOff = position.off(opponent)
+        val opponentHomeCheckers = (18..23).sumOf { progress ->
+            maxOf(0, position.points[opponent.pointAt(progress)] * opponent.sign)
+        }
+        val coxThreat = if (off == 0) {
+            val opponentHomePressure = (opponentHomeCheckers / 15.0).coerceIn(0.0, 1.0)
+            startingQuarterCheckers * opponentHomePressure * (1.0 + opponentOff * 0.18)
+        } else 0.0
         val allHome = homeCheckers == remaining
         val headCount = maxOf(0, position.points[side.head] * side.sign)
         val homeDistribution = if (allHome) {
@@ -296,18 +326,21 @@ internal object SuperBot {
 
         return -pipCount * raceFactor +
             off * 42.0 +
-            madePoints * 7.0 +
-            occupiedPoints * 0.55 +
+            madePoints * 8.5 +
+            occupiedPoints * 1.8 +
             primeStructure +
             longestPrime * longestPrime * 2.2 +
             blockadePressure +
-            advancedAnchors * 4.2 +
-            homeCheckers * 1.9 +
-            homeMadePoints * 2.5 +
+            advancedAnchors * 5.8 +
+            middleFieldMadePoints * 2.4 +
+            homeCheckers * 2.2 +
+            homeMadePoints * 8.0 +
+            homeOccupiedPoints * 1.6 +
             bearOffValue -
             homeGaps * if (allHome) 2.8 else 0.7 -
-            isolatedCheckers * 0.28 -
-            excessStack * 1.0 -
-            headCount * 2.4
+            isolatedCheckers * 0.55 -
+            excessStack * 1.35 -
+            headCount * 2.4 -
+            coxThreat * 22.0
     }
 }
