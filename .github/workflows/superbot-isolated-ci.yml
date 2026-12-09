@@ -25,3 +25,5 @@ jobs:
           gradle-version: 8.9
       - name: Run complete unit test suite
         run: gradle testDebugUnitTest
+      - name: Assemble Android debug APK
+        run: gradle assembleDebug
