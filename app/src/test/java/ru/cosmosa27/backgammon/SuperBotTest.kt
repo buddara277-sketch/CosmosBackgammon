@@ -73,4 +73,37 @@ class SuperBotTest {
 
         assertEquals(first, second)
     }
+
+    @Test
+    fun superBotSearchTraversesChanceOutcomesAndCompleteReplies() {
+        val position = Position.initial()
+        val dice = listOf(3, 5)
+        val legal = Rules.legalMoves(position, Side.BLACK, dice, 0)
+
+        SuperBot.chooseMove(position, Side.BLACK, dice, 0, false, legal)
+
+        val stats = SuperBot.lastStats
+        assertTrue("Search must visit future dice outcomes", stats.chanceOutcomes > 0)
+        assertTrue("Search must enumerate complete legal replies", stats.replyPaths > 0)
+        assertTrue("Search must evaluate at least one node", stats.nodes > 0)
+    }
+
+    @Test
+    fun superBotEnumeratesCompleteDoubleSequences() {
+        val position = Position.initial()
+        val dice = listOf(4, 4, 4, 4)
+        val paths = Rules.legalMovePaths(position, Side.WHITE, dice, 0, true)
+        val legalFirstMoves = paths.mapNotNull { it.firstOrNull() }.distinct()
+
+        assertTrue("Double roll should have legal full sequences", paths.isNotEmpty())
+        assertTrue("Every maximal opening double sequence should use four dice", paths.all { it.size == 4 })
+
+        val chosen = SuperBot.chooseMove(
+            position, Side.WHITE, dice, 0, true, legalFirstMoves
+        )
+
+        assertTrue(chosen in legalFirstMoves)
+        assertEquals(paths.size, SuperBot.lastStats.rootPathCount)
+    }
+
 }
