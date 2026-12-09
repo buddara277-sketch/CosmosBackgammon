@@ -82,7 +82,7 @@ class BotStrengthBenchmarkTest {
         }
 
         if (matchups.any { it.first == 6 || it.second == 6 }) {
-            val snapshotFile = File("app/src/main/assets/orion128.txt")
+            val snapshotFile = findRepositoryFile("app/src/main/assets/orion128.txt")
             require(snapshotFile.isFile && snapshotFile.length() > 0L) {
                 "Orion128 control model app/src/main/assets/orion128.txt is missing; level 6 must not fall back silently"
             }
@@ -370,4 +370,14 @@ $matchupsJson
     }
 
     private fun format(value: Double): String = String.format(Locale.US, "%.2f", value)
+    private fun findRepositoryFile(relativePath: String): File {
+        var current: File? = File(System.getProperty("user.dir")).canonicalFile
+        while (current != null) {
+            val candidate = File(current, relativePath)
+            if (candidate.isFile) return candidate
+            current = current.parentFile
+        }
+        error("Repository file not found from working directory: $relativePath")
+    }
+
 }
