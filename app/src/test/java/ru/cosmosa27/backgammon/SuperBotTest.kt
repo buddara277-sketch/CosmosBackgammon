@@ -106,4 +106,46 @@ class SuperBotTest {
         assertEquals(paths.size, SuperBot.lastStats.rootPathCount)
     }
 
+
+    @Test
+    fun superBotPenalizesLeavingCheckersInStartingQuarterWhenOpponentHasBuiltHomeBoard() {
+        val exposed = MutableList(24) { 0 }
+        exposed[0] = 1
+        exposed[20] = 14
+        for (point in 6..11) exposed[point] = -if (point == 6) 10 else 1
+        val protected = exposed.toMutableList()
+        protected[0] = 0
+        protected[12] = 1
+        val exposedPosition = Position(exposed)
+        val protectedPosition = Position(protected)
+
+        val exposedScore = SuperBot.evaluatePosition(exposedPosition, Side.WHITE)
+        val protectedScore = SuperBot.evaluatePosition(protectedPosition, Side.WHITE)
+
+        assertTrue(
+            "A checker stranded in the starting quarter must carry a cox-risk penalty",
+            protectedScore > exposedScore
+        )
+    }
+
+    @Test
+    fun superBotValuesADistributedDefensiveHomeBoardOverAHeavyStack() {
+        val distributed = MutableList(24) { 0 }
+        for (point in 18..23) distributed[point] = 2
+        distributed[12] = -15
+
+        val stacked = MutableList(24) { 0 }
+        stacked[23] = 12
+        stacked[17] = 3
+        stacked[12] = -15
+
+        val distributedScore = SuperBot.evaluatePosition(Position(distributed), Side.WHITE)
+        val stackedScore = SuperBot.evaluatePosition(Position(stacked), Side.WHITE)
+
+        assertTrue(
+            "A six-point home structure should score above a concentrated stack",
+            distributedScore > stackedScore
+        )
+    }
+
 }
