@@ -264,7 +264,6 @@ internal object SuperBot {
         var homeCheckers = 0
         var homeMadePoints = 0
         var homeOccupiedPoints = 0
-        var startingQuarterCheckers = 0
         var middleFieldMadePoints = 0
         var homeGaps = 0
         var furthestHome = -1
@@ -300,8 +299,6 @@ internal object SuperBot {
                 if (currentPrime >= 2) primeStructure += currentPrime * currentPrime * 1.45
                 currentPrime = 0
             }
-
-            if (progress in 0..5) startingQuarterCheckers += count
 
             if (count > 0) {
                 pipCount += count * (24 - progress)
