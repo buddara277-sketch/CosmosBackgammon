@@ -15,7 +15,11 @@ internal object SuperBot {
         val completedDepth: Int,
         val nodes: Int,
         val elapsedMs: Long,
-        val timedOut: Boolean
+        val timedOut: Boolean,
+        val transpositionHits: Int,
+        val cachedStates: Int,
+        val chanceOutcomes: Int,
+        val replyPaths: Int
     )
 
     private data class DiceRoll(val dice: List<Int>, val weight: Int)
@@ -36,6 +40,13 @@ internal object SuperBot {
     ) {
         var nodes: Int = 0
             private set
+        var transpositionHits: Int = 0
+            private set
+        var chanceOutcomes: Int = 0
+            private set
+        var replyPaths: Int = 0
+            private set
+        val cachedStates: Int get() = table.size
         private val table = HashMap<Key, Double>(16_384)
 
         fun search(position: Position, side: Side, turnsLeft: Int): Double {
@@ -45,13 +56,18 @@ internal object SuperBot {
             if (turnsLeft <= 0) return evaluate(position, perspective)
 
             val key = Key(position.points, position.whiteOff, position.blackOff, side, turnsLeft)
-            table[key]?.let { return it }
+            table[key]?.let {
+                transpositionHits++
+                return it
+            }
 
             var weightedValue = 0.0
             var totalWeight = 0
             for (roll in ROLLS) {
                 tick()
+                chanceOutcomes++
                 val paths = Rules.legalMovePaths(position, side, roll.dice, 0, false)
+                replyPaths += paths.size
                 val value = if (paths.isEmpty()) {
                     search(position, side.opponent(), turnsLeft - 1)
                 } else {
@@ -106,7 +122,7 @@ internal object SuperBot {
     private const val MAX_DEPTH = 3
 
     @Volatile
-    var lastStats: SearchStats = SearchStats(0, 0, 0, 0, 0, false)
+    var lastStats: SearchStats = SearchStats(0, 0, 0, 0, 0, false, 0, 0, 0, 0)
         private set
 
     fun chooseMove(
@@ -124,7 +140,7 @@ internal object SuperBot {
         ).filter { path -> path.isNotEmpty() && path.first() in legalFirstMoves }
 
         if (fullPaths.isEmpty()) {
-            lastStats = SearchStats(0, 0, 0, 0, elapsedMs(started), false)
+            lastStats = SearchStats(0, 0, 0, 0, elapsedMs(started), false, 0, 0, 0, 0)
             return legalFirstMoves.first()
         }
 
@@ -136,12 +152,14 @@ internal object SuperBot {
 
         var bestPath = rootCandidates.first()
         var completedDepth = 0
-        var nodes = 0
         var timedOut = false
         val deadline = started + THINK_BUDGET_NANOS
+        // Reuse exact transpositions across iterative-deepening passes.
+        // The table key includes turnsLeft, so values from shallower depths
+        // cannot be mistaken for values from deeper searches.
+        val context = Context(side, deadline)
 
         for (depth in 1..MAX_DEPTH) {
-            val context = Context(side, deadline)
             var iterationBest: List<Move>? = null
             var iterationValue = Double.NEGATIVE_INFINITY
             try {
@@ -159,9 +177,7 @@ internal object SuperBot {
                     bestPath = iterationBest
                     completedDepth = depth
                 }
-                nodes += context.nodes
             } catch (_: SearchTimeout) {
-                nodes += context.nodes
                 timedOut = true
                 break
             }
@@ -171,9 +187,13 @@ internal object SuperBot {
             rootPathCount = fullPaths.size,
             uniqueRootStates = rootCandidates.size,
             completedDepth = completedDepth,
-            nodes = nodes,
+            nodes = context.nodes,
             elapsedMs = elapsedMs(started),
-            timedOut = timedOut
+            timedOut = timedOut,
+            transpositionHits = context.transpositionHits,
+            cachedStates = context.cachedStates,
+            chanceOutcomes = context.chanceOutcomes,
+            replyPaths = context.replyPaths
         )
         return bestPath.first().takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
     }
