@@ -1,0 +1,139 @@
+name: Label existing Cosmos dataset (no training)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/label-existing-dataset-only.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cosmos-gen2-label-only
+  cancel-in-progress: false
+
+jobs:
+  label-existing-dataset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout dataset exporter branch and pinned labeller
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/cosmos-mega-teacher-foundation
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download the existing 3000-position dataset artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-gen2-labelled-dataset
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 47815914643
+          path: app/build/nardeai-student-dataset
+
+      - name: Verify source dataset
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          p = Path("app/build/nardeai-student-dataset/nardeai-student-positions.csv")
+          if not p.is_file():
+              raise SystemExit(f"Missing source CSV: {p}")
+          with p.open(newline="", encoding="utf-8-sig") as f:
+              rows = list(csv.DictReader(f))
+          if len(rows) != 3000:
+              raise SystemExit(f"Expected 3000 source positions, got {len(rows)}")
+          required = {f"feature_{i}" for i in range(194)} | {"game_id", "turn", "phase"}
+          missing = required - set(rows[0])
+          if missing:
+              raise SystemExit(f"Missing required columns: {sorted(missing)}")
+          print(f"Source verified: {len(rows)} positions.")
+          PY
+
+      - name: Checkout pinned NardeAI Gen2 teacher
+        uses: actions/checkout@v4
+        with:
+          repository: ruslan-shikh/NardeAI
+          ref: ae846a3df76e985c9e0341583407afbd3386c54a
+          path: NardeAI
+          persist-credentials: false
+
+      - name: Install CPU teacher dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ./NardeAI
+
+      - name: Re-label all existing positions with frozen Gen2 teacher
+        run: |
+          python tools/nardeai_teacher/label_dataset_search.py \
+            --nardeai-root NardeAI \
+            --checkpoint NardeAI/checkpoints/gen/gen2.pt \
+            --input app/build/nardeai-student-dataset/nardeai-student-positions.csv \
+            --output app/build/nardeai-student-dataset/nardeai-teacher-labelled-recomputed.csv \
+            --top-k 6 \
+            --batch-rows 10 \
+            --seed 20261208
+
+      - name: Validate labels and compare with the existing labelled artifact
+        run: |
+          python - <<'PY'
+          import csv, json, math
+          from pathlib import Path
+          root = Path("app/build/nardeai-student-dataset")
+          new_path = root / "nardeai-teacher-labelled-recomputed.csv"
+          old_path = root / "nardeai-teacher-labelled.csv"
+          with new_path.open(newline="", encoding="utf-8") as f:
+              new_rows = list(csv.DictReader(f))
+          if len(new_rows) != 3000:
+              raise SystemExit(f"Expected 3000 newly labelled rows, got {len(new_rows)}")
+          sources = {r["teacher_source"] for r in new_rows}
+          modes = {r["teacher_search"] for r in new_rows}
+          encodings = {r["teacher_encoding"] for r in new_rows}
+          if len(sources) != 1:
+              raise SystemExit(f"Mixed teacher checkpoints: {sources}")
+          if modes != {"expecti_depth1_top6_all21_rolls"}:
+              raise SystemExit(f"Unexpected teacher search mode: {modes}")
+          if encodings != {"nardeai_raw_194_v1"}:
+              raise SystemExit(f"Unexpected feature encoding: {encodings}")
+          for i, row in enumerate(new_rows, 1):
+              value = float(row["teacher_equity"])
+              if not math.isfinite(value) or not -1.00001 <= value <= 1.00001:
+                  raise SystemExit(f"Invalid equity at row {i}: {value}")
+          comparison = {"new_rows": len(new_rows), "teacher_source": next(iter(sources)),
+                        "teacher_search": next(iter(modes)), "old_rows": None,
+                        "exact_equity_matches": None, "max_abs_equity_delta": None}
+          if old_path.is_file():
+              with old_path.open(newline="", encoding="utf-8-sig") as f:
+                  old_rows = list(csv.DictReader(f))
+              comparison["old_rows"] = len(old_rows)
+              if len(old_rows) == len(new_rows):
+                  deltas = [abs(float(a["teacher_equity"]) - float(b["teacher_equity"]))
+                            for a, b in zip(old_rows, new_rows)]
+                  comparison["exact_equity_matches"] = sum(d == 0.0 for d in deltas)
+                  comparison["max_abs_equity_delta"] = max(deltas, default=0.0)
+          (root / "label-only-validation.json").write_text(
+              json.dumps(comparison, indent=2), encoding="utf-8")
+          print(json.dumps(comparison, indent=2))
+          print("PASS: 3000 positions labelled; no model training was run.")
+          PY
+
+      - name: Upload re-labelled CSV and validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-gen2-label-only-3000
+          path: |
+            app/build/nardeai-student-dataset/nardeai-teacher-labelled-recomputed.csv
+            app/build/nardeai-student-dataset/label-only-validation.json
+          if-no-files-found: warn
+          retention-days: 90
