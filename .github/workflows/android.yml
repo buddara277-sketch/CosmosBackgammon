@@ -77,7 +77,7 @@ jobs:
         run: |
           expected="$NEURAL128_MODEL_SHA_OVERRIDE"
           if [ -z "$expected" ]; then
-            expected="56e709d4b8d4a23f9019788bda4dbf6802625b76a61161616e1f8a2855cf3e115"
+            expected="56e709d4b8d4a23f9019788bda4dbf6802625b76a611616ae1f8a2855cf3e115"
           fi
           echo "$expected  downloaded-models/cosmos-narde-mlp-v2.txt" | sha256sum --check -
           test "$(head -n 1 downloaded-models/cosmos-narde-mlp-v2.txt)" = "COSMOS_NARDE_MLP_V2"
