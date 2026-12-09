@@ -39,7 +39,7 @@ class BotBearOffChoiceTest {
     @Test
     fun spreadHomePositionExposesBothBearOffAndInternalMovesToEveryLevel() {
         val position = spreadHomePosition()
-        val dice = listOf(6, 5)
+        val dice = listOf(3, 5)
         val legal = Rules.legalMoves(position, Side.WHITE, dice, headMoves = 0)
 
         assertTrue("Rules must expose bear-off candidates", legal.any { it.to == -1 })
