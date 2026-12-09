@@ -27,16 +27,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Validate matchup matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matchups: ${{ steps.matrix.outputs.matchups }}
+    steps:
+      - name: Normalize and validate requested matchups
+        id: matrix
+        env:
+          REQUESTED_MATCHUPS: ${{ inputs.matchups }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          raw = os.environ.get("REQUESTED_MATCHUPS", "").strip() or "5v6,6v5"
+          matchups = [item.replace(" ", "").lower() for item in raw.split(",") if item.strip()]
+          allowed = {"1v2", "2v3", "3v4", "4v5", "5v6", "6v5"}
+          if not matchups:
+              raise SystemExit("No matchups were supplied")
+          invalid = [item for item in matchups if item not in allowed]
+          if invalid:
+              raise SystemExit(f"Unsupported matchup(s): {invalid}; allowed: {sorted(allowed)}")
+          matchups = list(dict.fromkeys(matchups))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("matchups=" + json.dumps(matchups) + "\\n")
+          print("Selected matchups:", ", ".join(matchups))
+          PY
+
   matchup:
     name: "Benchmark ${{ matrix.matchup }}"
-    if: ${{ contains(split(replace(inputs.matchups || '5v6,6v5', ' ', ''), ','), matrix.matchup) }}
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        matchup: [ "1v2", "2v3", "3v4", "4v5", "5v6", "6v5" ]
+        matchup: ${{ fromJSON(needs.prepare.outputs.matchups) }}
     env:
       GAMES_PER_MATCHUP: ${{ inputs.games_per_pair || '20' }}
       SEED_BASE: ${{ inputs.seed_base || '20261209' }}
