@@ -53,7 +53,7 @@ jobs:
               raise SystemExit(f"Unsupported matchup(s): {invalid}; allowed: {sorted(allowed)}")
           matchups = list(dict.fromkeys(matchups))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("matchups=" + json.dumps(matchups) + "\\n"\n")
+              output.write("matchups=" + json.dumps(matchups) + "\n")
           print("Selected matchups:", ", ".join(matchups))
           PY
 
