@@ -1,0 +1,105 @@
+name: Cosmos neural model validation dispatcher
+
+on:
+  workflow_run:
+    workflows:
+      - Neural 128x128 training and validation
+    types:
+      - completed
+    branches:
+      - experimental/nardeai-128-training
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: cosmos-neural128-validation-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  validate-candidate:
+    if: ${{ github.event.workflow_run.head_branch == 'experimental/nardeai-128-training' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Verify completed training run and candidate artifact
+        id: verify
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            if (run.name !== 'Neural 128x128 training and validation' || run.conclusion !== 'success') {
+              core.notice('Training did not complete successfully; candidate validation is skipped.');
+              core.setOutput('ready', 'false');
+              return;
+            }
+
+            const response = await github.rest.actions.listWorkflowRunArtifacts({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id,
+              per_page: 100
+            });
+            const artifact = response.data.artifacts.find(
+              item => item.name === 'cosmos-neural-model-128-v2' && !item.expired
+            );
+            if (!artifact) {
+              core.warning('The expected V2 checkpoint artifact is missing or expired.');
+              core.setOutput('ready', 'false');
+              return;
+            }
+
+            core.notice(`Verified V2 candidate artifact from training run ${run.id}.`);
+            core.setOutput('ready', 'true');
+            core.setOutput('training_run_id', String(run.id));
+
+      - name: Check out the exact branch that completed training
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+
+      - name: Set up Java 17
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle 8.9
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Restore candidate V2 checkpoint from the exact training run
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural-model-128-v2
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.verify.outputs.training_run_id }}
+          path: app/build/neural-training-128
+
+      - name: Preflight candidate with the matching V2 deserializer
+        id: preflight
+        if: ${{ steps.verify.outputs.ready == 'true' }}
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.NeuralValueNetworkV2ArtifactTest
+          "-Dcosmos.neural128.snapshot=$PWD/app/build/neural-training-128/cosmos-narde-mlp-v2.txt"
+
+      - name: Publish isolated candidate artifact (not the release model)
+        if: ${{ success() && steps.verify.outputs.ready == 'true' && steps.preflight.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-neural128-candidate-${{ github.event.workflow_run.id }}
+          path: app/build/neural-training-128/cosmos-narde-mlp-v2.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Record safe skip reason
+        if: ${{ steps.verify.outputs.ready != 'true' }}
+        run: echo "No candidate artifact was published. Inspect the source training run."
