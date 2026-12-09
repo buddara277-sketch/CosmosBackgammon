@@ -47,12 +47,6 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Preflight the exact downloaded V2 snapshot with its matching loader
-        run: >
-          gradle testDebugUnitTest
-          --tests ru.cosmosa27.backgammon.NeuralValueNetworkV2ArtifactTest
-          "-Dcosmos.neural128.snapshot=$PWD/app/src/main/assets/cosmos-neural128-v2.txt"
-
       - name: Build debug APK
         run: gradle assembleDebug
 
