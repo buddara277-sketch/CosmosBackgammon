@@ -206,10 +206,14 @@ class Orion128StrategyBenchmarkTest {
                     moves = legalFirstMoves,
                     dice = turnDice,
                     headMoves = headMoves,
-                    difficulty = 6,
+                    // Keep the search level constant; the explicit strategy must select the real branch.
+                    difficulty = 7,
                     allowTwoFromHead = allowTwoFromHead,
                     orionStrategy = strategy
                 )
+                check(Bot.lastOrionStrategyUsed == strategy) {
+                    "A/B dispatch mismatch: requested=$strategy, used=${Bot.lastOrionStrategyUsed}"
+                }
                 check(chosen in legalFirstMoves) {
                     "$strategy selected illegal move: $chosen; legal=$legalFirstMoves"
                 }
