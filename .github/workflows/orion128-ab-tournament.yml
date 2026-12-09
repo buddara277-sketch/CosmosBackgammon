@@ -1,0 +1,67 @@
+name: Orion128 Greedy vs Full-turn A/B
+
+on:
+  workflow_dispatch:
+    inputs:
+      games_per_pair:
+        description: "Total games (even number 2-20; each seed is played twice with colours swapped)"
+        required: true
+        default: "20"
+        type: string
+      seed_base:
+        description: "Paired sequence i uses seed_base + i"
+        required: true
+        default: "20261209"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orion128-ab-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: Orion128 GREEDY vs FULL_TURN
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GAMES: ${{ inputs.games_per_pair || '20' }}
+      SEED_BASE: ${{ inputs.seed_base || '20261209' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Validate A/B inputs
+        shell: bash
+        run: |
+          [[ "$GAMES" =~ ^[0-9]+$ ]] || { echo "games_per_pair must be an integer"; exit 1; }
+          (( GAMES >= 2 && GAMES <= 20 && GAMES % 2 == 0 )) || { echo "games_per_pair must be an even number from 2 to 20"; exit 1; }
+          [[ "$SEED_BASE" =~ ^[0-9]+$ ]] || { echo "seed_base must be a non-negative integer"; exit 1; }
+
+      - name: Run side-by-side strategy benchmark
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.Orion128StrategyBenchmarkTest
+          "-Dcosmos.orion.ab.enabled=true"
+          "-Dcosmos.orion.ab.games=$GAMES"
+          "-Dcosmos.orion.ab.seedBase=$SEED_BASE"
+          "-Dcosmos.orion.ab.report=$PWD/app/build/reports/orion128-ab/orion128-ab-report.json"
+
+      - name: Upload A/B report and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orion128-greedy-vs-full-turn
+          path: |
+            app/build/reports/orion128-ab/orion128-ab-report.json
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 30
