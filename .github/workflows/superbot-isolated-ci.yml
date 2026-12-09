@@ -1,0 +1,27 @@
+name: SuperBot isolated CI
+
+on:
+  push:
+    branches:
+      - feature/superbot-full-sequence-search
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  superbot-tests:
+    name: Rules and SuperBot unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Run complete unit test suite
+        run: gradle testDebugUnitTest
