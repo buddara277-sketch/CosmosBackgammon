@@ -444,4 +444,34 @@ class RulesTest {
         assertFalse(moves.any { it.to == -1 })
     }
 
+
+    @Test fun sixPointPrimeBlocksAFullDieMoveButFivePointPrimeCanBePassed() {
+        fun positionWithOpponentPrime(length: Int): Position {
+            require(length in 5..6)
+            val board = MutableList(24) { 0 }
+            board[0] = 15
+            for (point in 1..length) board[point] = -1
+            board[12] = -(15 - length)
+            return Position(board)
+        }
+
+        val fivePointPrime = positionWithOpponentPrime(5)
+        val fivePrimePaths = Rules.legalMovePaths(
+            fivePointPrime, Side.WHITE, listOf(6), headMoves = 0
+        )
+        assertTrue(
+            "A five-point prime may be passed when the destination beyond it is open",
+            fivePrimePaths.any { it == listOf(Move(0, 6, 6)) }
+        )
+
+        val sixPointPrime = positionWithOpponentPrime(6)
+        val sixPrimePaths = Rules.legalMovePaths(
+            sixPointPrime, Side.WHITE, listOf(6), headMoves = 0
+        )
+        assertTrue(
+            "A six-point prime must block the full six-step move",
+            sixPrimePaths.isEmpty()
+        )
+    }
+
 }
