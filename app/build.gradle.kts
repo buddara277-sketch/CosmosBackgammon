@@ -38,7 +38,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         showStandardStreams = true
     }
 
-    // Forward opt-in neural lab flags from the Gradle process to the forked test JVM.
+    // Forward opt-in neural lab flags from Gradle to the forked test JVM.
     listOf(
         "cosmos.neural.selfplay.games",
         "cosmos.neural.selfplay.seed",
@@ -64,6 +64,9 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "cosmos.nardeai.student.dataset.maxGames",
         "cosmos.nardeai.student.dataset.maxTurns",
         "cosmos.nardeai.student.dataset.sampleEvery",
+        "cosmos.nardeai.student.tournament.games",
+        "cosmos.nardeai.student.tournament.seed",
+        "cosmos.nardeai.student.tournament.maxTurns",
         "cosmos.four.tournament.pairs",
         "cosmos.four.tournament.seed",
         "cosmos.four.tournament.maxTurns",
