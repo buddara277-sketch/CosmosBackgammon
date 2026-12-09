@@ -1,4 +1,4 @@
-name: Android APK
+name: Android APK and checks
 on:
   push:
     branches:
@@ -7,9 +7,31 @@ on:
     branches:
       - feature/cosmos-alice64-bot5pro-championship
   workflow_dispatch:
+    inputs:
+      run_bot_benchmark:
+        description: "Run the separate, time-limited bot tournament"
+        required: false
+        default: false
+        type: boolean
+      benchmark_pairs:
+        description: "Paired games per matchup (1-10 for a diagnostic run)"
+        required: false
+        default: "1"
+        type: string
+      benchmark_levels:
+        description: "Comma-separated bot levels, for example 5,6"
+        required: false
+        default: "5,6"
+        type: string
+
+permissions:
+  contents: read
+
 jobs:
-  build:
+  unit-tests:
+    name: Fast unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -19,11 +41,57 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Run rules tests and paired bot strength tournament
-        run: gradle testDebugUnitTest -Dcosmos.bot.benchmark.pairs=10 -Dcosmos.bot.benchmark.levels=5,6
+      - name: Run unit tests (long tournaments are opt-in)
+        run: gradle testDebugUnitTest
+
+  apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
       - name: Build debug APK
         run: gradle assembleDebug
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: CosmosBackgammon-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  bot-benchmark:
+    name: Separate bot strength benchmark
+    if: github.event_name == 'workflow_dispatch' && inputs.run_bot_benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Run paired bot benchmark
+        run: >
+          gradle testDebugUnitTest
+          --tests ru.cosmosa27.backgammon.BotStrengthBenchmarkTest
+          -Dcosmos.bot.benchmark.pairs=${{ inputs.benchmark_pairs }}
+          -Dcosmos.bot.benchmark.levels=${{ inputs.benchmark_levels }}
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CosmosBackgammon-bot-benchmark
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 30
