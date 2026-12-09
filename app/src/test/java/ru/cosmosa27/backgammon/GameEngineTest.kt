@@ -220,6 +220,18 @@ class GameEngineTest {
     }
 
 
+    @Test fun consumedDiceSlotsKeepOriginalOrderForDifferentDice() {
+        assertEquals(listOf(true, false), consumedDiceSlots(listOf(3, 4), listOf(3)))
+        assertEquals(listOf(false, true), consumedDiceSlots(listOf(3, 4), listOf(4)))
+    }
+
+    @Test fun consumedDiceSlotsFadeDoubleDiceOneAtATime() {
+        assertEquals(
+            listOf(true, true, true, false),
+            consumedDiceSlots(listOf(5, 5, 5, 5), listOf(5, 5, 5))
+        )
+    }
+
     @Test fun firstPlayerActionCanBeUndoneIncludingBothDiceInACombinedRoute() {
         val engine = GameEngine { 6 to 5 }
         engine.openingRoll()
