@@ -1,4 +1,4 @@
-name: Orion128 level 6 tests (no APK)
+name: Focused game logic tests (no APK)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
       - feature/ci-neural-benchmark-guardrails
 
 concurrency:
-  group: orion128-level6-tests-${{ github.ref }}
+  group: focused-game-logic-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,5 +22,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Run Orion128 sign, spread and fallback tests only
-        run: gradle testDebugUnitTest --tests ru.cosmosa27.backgammon.Orion128MoveSignTest
+      - name: Run focused Orion128 and game engine tests only
+        run: |
+          gradle testDebugUnitTest \\
+            --tests ru.cosmosa27.backgammon.Orion128MoveSignTest \\
+            --tests ru.cosmosa27.backgammon.GameEngineTest
