@@ -8,9 +8,9 @@ import java.io.File
 class Orion128MoveSignTest {
 
     private fun loadOrion(): NeuralPositionEvaluator {
-        val snapshotFile = File("app/src/main/assets/orion128.txt")
-        require(snapshotFile.isFile && snapshotFile.length() > 0L) {
-            "Frozen Orion128 asset is missing: ${snapshotFile.absolutePath}"
+        val snapshotFile = findRepositoryFile("app/src/main/assets/orion128.txt")
+        require(snapshotFile.length() > 0L) {
+            "Frozen Orion128 asset is empty: ${snapshotFile.absolutePath}"
         }
         val evaluator = NeuralPositionEvaluator.deserialize(
             snapshotFile.readText(Charsets.UTF_8)
@@ -124,5 +124,15 @@ class Orion128MoveSignTest {
             headMoves = 0, difficulty = 6, allowTwoFromHead = false
         )
         assertTrue("Expert fallback must return a legal move", selected in legalFirstMoves)
+    }
+
+    private fun findRepositoryFile(relativePath: String): File {
+        var current: File? = File(System.getProperty("user.dir")).canonicalFile
+        while (current != null) {
+            val candidate = File(current, relativePath)
+            if (candidate.isFile) return candidate
+            current = current.parentFile
+        }
+        error("Repository file not found from working directory: $relativePath")
     }
 }
