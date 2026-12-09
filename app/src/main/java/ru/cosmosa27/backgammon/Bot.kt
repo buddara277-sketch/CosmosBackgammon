@@ -9,7 +9,7 @@ import kotlin.random.Random
  * 3 — поиск полного собственного броска;
  * 4 — вероятностная оценка ответа соперника по всем 21 броскам;
  * 5 — гроссмейстерский профиль: стратегическая оценка, вероятности и ограниченный многоходовый поиск.
- * 6 — Orion128: жадная нейросетевая оценка позиции после первого легального хода.
+ * 6 — Orion128: нейросетевая оценка полных путей текущего броска (greedy 1-ply доступен для A/B).
  *
  * Все переходы позиции выполняются только через Rules.
  */
@@ -105,7 +105,7 @@ object Bot {
             }
         }
 
-        // 6. Orion128: greedy 1-ply оценка позиции после каждого легального первого хода.
+        // 6. Orion128: сравнимый greedy baseline или полный перебор legal turn paths.
         if (level == 6) {
             val evaluator = NeuralModelProvider.currentOrNull() ?: return ExpertSearch.chooseMove(
                 position = position,
@@ -115,21 +115,59 @@ object Bot {
                 allowTwoFromHead = allowTwoFromHead,
                 legalFirstMoves = moves
             )
-            var best = moves.first()
-            var bestScore = Double.NEGATIVE_INFINITY
-            for (move in moves) {
-                val next = Rules.apply(position, side, move)
-                val score = when {
-                    next.off(side) >= 15 -> 2.0
-                    next.off(side.opponent()) >= 15 -> -2.0
-                    else -> -evaluator.diagnosticValue(next, side.opponent())
+
+            // Системное свойство оставляет прежнюю стратегию доступной для честного A/B.
+            // По умолчанию используется full-turn; -Dcosmos.orion.search=greedy включает baseline.
+            if (System.getProperty("cosmos.orion.search") == "greedy") {
+                var best = moves.first()
+                var bestScore = Double.NEGATIVE_INFINITY
+                for (move in moves) {
+                    val next = Rules.apply(position, side, move)
+                    val score = when {
+                        next.off(side) >= 15 -> 2.0
+                        next.off(side.opponent()) >= 15 -> -2.0
+                        else -> -evaluator.diagnosticValue(next, side.opponent())
+                    }
+                    if (score > bestScore) {
+                        bestScore = score
+                        best = move
+                    }
                 }
+                return best
+            }
+
+            val paths = Rules.legalMovePaths(
+                position = position,
+                side = side,
+                dice = dice,
+                headMoves = headMoves,
+                allowTwoFromHead = allowTwoFromHead
+            )
+            if (paths.isEmpty()) return moves.first()
+
+            var bestPath = paths.first()
+            var bestScore = Double.NEGATIVE_INFINITY
+            for (path in paths) {
+                val leaf = path.fold(position) { current, move ->
+                    Rules.apply(current, side, move)
+                }
+                val score = when {
+                    leaf.off(side) >= 15 -> 2.0
+                    leaf.off(side.opponent()) >= 15 -> -2.0
+                    else -> -evaluator.diagnosticValue(leaf, side.opponent())
+                }
+                // Строгое сравнение сохраняет первый путь при равенстве — выбор детерминирован.
                 if (score > bestScore) {
                     bestScore = score
-                    best = move
+                    bestPath = path
                 }
             }
-            return best
+
+            val firstMove = bestPath.firstOrNull() ?: return moves.first()
+            require(firstMove in moves) {
+                "Orion128 full-turn path is out of sync with legal first moves"
+            }
+            return firstMove
         }
 
         // 5. Эксперт использует отдельный поиск полных последовательностей.
