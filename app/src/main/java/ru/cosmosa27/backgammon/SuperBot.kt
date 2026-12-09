@@ -226,6 +226,9 @@ internal object SuperBot {
     internal fun evaluatePosition(position: Position, perspective: Side): Double =
         evaluate(position, perspective)
 
+    internal fun sideScoreForTesting(position: Position, side: Side): Double =
+        sideScore(position, side)
+
     /**
      * Symmetric long-backgammon evaluator: race tempo, made points, prime length,
      * blockade pressure, advanced anchors, home-board quality, bear-off progress,
