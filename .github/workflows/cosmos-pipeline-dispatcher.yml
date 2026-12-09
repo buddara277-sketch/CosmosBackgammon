@@ -54,11 +54,11 @@ jobs:
             core.setOutput('ready', 'true');
             core.setOutput('training_run_id', String(run.id));
 
-      - name: Check out the exact branch that completed training
+      - name: Check out current app source with the matching V2 deserializer
         if: ${{ steps.verify.outputs.ready == 'true' }}
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_branch }}
+          ref: main
 
       - name: Set up Java 17
         if: ${{ steps.verify.outputs.ready == 'true' }}
