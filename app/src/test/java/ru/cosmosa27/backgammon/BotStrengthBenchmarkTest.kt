@@ -65,10 +65,12 @@ class BotStrengthBenchmarkTest {
         val rawMatchups = System.getProperty("cosmos.bot.benchmark.levels")
             ?: System.getenv("COSMOS_BOT_BENCHMARK_LEVELS")
         val matchups = parseMatchups(rawMatchups)
-        val seedBase = (
-            System.getProperty("cosmos.bot.benchmark.seedBase")
-                ?: System.getenv("COSMOS_BOT_BENCHMARK_SEED_BASE")
-            )?.toLongOrNull()
+        val rawSeedBase = System.getProperty("cosmos.bot.benchmark.seedBase")
+            ?: System.getenv("COSMOS_BOT_BENCHMARK_SEED_BASE")
+        val seedBase = rawSeedBase?.takeIf { it.isNotBlank() }?.toLongOrNull()
+        require(rawSeedBase.isNullOrBlank() || seedBase != null) {
+            "seedBase must be a valid 64-bit integer"
+        }
 
         if (matchups.any { it.first == 6 || it.second == 6 }) {
             val snapshot = javaClass.getResourceAsStream("/orion128.txt")
