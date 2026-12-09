@@ -58,6 +58,11 @@ class GameEngine(
     var lastMessage = "Бросьте кубики"
         private set
     var difficulty = 3
+    /** Нормальные броски ходов; стартовый определяющий бросок сюда не входит. */
+    var turnRollCount: Int = 0
+        private set
+    var doubleRollCount: Int = 0
+        private set
     private var headMoves = 0
     private var isDoubleRoll = false
     private var allowTwoFromHead = false
@@ -79,6 +84,8 @@ class GameEngine(
         gameOver = false
         result = null
         headMoves = 0
+        turnRollCount = 0
+        doubleRollCount = 0
         isDoubleRoll = false
         allowTwoFromHead = false
         secondPlayerFirstTurnPending = false
@@ -117,7 +124,9 @@ class GameEngine(
             playerMoveActionsThisTurn = 0
         }
         val (a, b) = diceSource()
+        turnRollCount++
         isDoubleRoll = a == b
+        if (isDoubleRoll) doubleRollCount++
         allowTwoFromHead = secondPlayerFirstTurnPending &&
             isDoubleRoll && a in setOf(3, 4, 6)
         secondPlayerFirstTurnPending = false
