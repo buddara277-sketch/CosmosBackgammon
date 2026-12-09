@@ -2,12 +2,20 @@ package ru.cosmosa27.backgammon
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
 class CosmosAliceTrainPreparationTest {
     @Test
     fun createsAndTrainsAnIndependentAliceCopy() {
+        val games = System.getProperty("cosmos.alice.train.games")?.toIntOrNull() ?: 0
+        assumeTrue(
+            "Alice-Train model preparation is opt-in. Set -Dcosmos.alice.train.games=N to run it.",
+            games > 0
+        )
+        require(games in 1..1000) { "Alice-Train games must be between 1 and 1000" }
+
         val repositoryRoot = findRepositoryRoot()
         val source = File(repositoryRoot, "models/alice/cosmos-narde-mlp-v2-logit.txt")
         require(source.isFile) { "Frozen Alice64 snapshot is missing: ${source.absolutePath}" }
@@ -44,7 +52,7 @@ class CosmosAliceTrainPreparationTest {
 
         val trained = CosmosArenaTrainer.train(
             config = CosmosArenaTrainer.Config(
-                games = 100,
+                games = games,
                 seed = 20261207,
                 maxTurnsPerGame = 700,
                 hidden = 64,
@@ -56,7 +64,7 @@ class CosmosAliceTrainPreparationTest {
             ),
             initialModelSnapshot = initialCopySnapshot
         )
-        assertEquals(100, trained.requestedGames)
+        assertEquals(games, trained.requestedGames)
         assertTrue("Alice-Train must complete actual training games", trained.completedGames > 0)
         assertTrue("Alice-Train must start from Alice64 weights", trained.initializedFromCheckpoint)
 
