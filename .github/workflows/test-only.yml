@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/ui-dice-undo-controls
+      - feature/ci-neural-benchmark-guardrails
 
 concurrency:
   group: ui-logic-tests-${{ github.ref }}
