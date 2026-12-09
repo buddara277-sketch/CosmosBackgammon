@@ -1,6 +1,9 @@
 name: Orion128 Greedy vs Full-turn A/B
 
 on:
+  push:
+    branches:
+      - feature/ci-neural-benchmark-guardrails
   workflow_dispatch:
     inputs:
       games_per_pair:
