@@ -46,9 +46,9 @@ internal class MegaTeacherActionRanker private constructor(
     )
 
     companion object {
-        const val FEATURE_COUNT = 282
+        const val FEATURE_COUNT = 294
         private const val MAGIC = "COSMOS_MEGA_TEACHER_MLP_V1"
-        private const val FEATURE_SCHEMA = "cosmos-mega-teacher-state-action/v1"
+        private const val FEATURE_SCHEMA = "cosmos-mega-teacher-state-action/v2"
 
         fun deserialize(snapshot: String): MegaTeacherActionRanker {
             val lines = snapshot.trimEnd().lines()
@@ -120,7 +120,7 @@ internal class MegaTeacherActionRanker private constructor(
     }
 }
 
-/** Exact Kotlin counterpart of feature_encoding.py v1; candidate legality is not checked here. */
+/** Exact Kotlin counterpart of feature_encoding.py v2; candidate legality is not checked here. */
 internal object MegaTeacherFeatureEncoder {
     fun encodeCandidate(
         position: Position,
@@ -151,6 +151,85 @@ internal object MegaTeacherFeatureEncoder {
         for (die in 1..6) features[49 + die] = dice.count { it == die } / 4f
         features[56] = headMoves / 2f
         features[57] = if (allowTwoFromHead) 1f else 0f
+
+        val post = position.points.toMutableList()
+        for (move in moves) {
+            require(move.from in 0..23 && (move.to == -1 || move.to in 0..23)) {
+                "Candidate contains an invalid point"
+            }
+            require(move.die in 1..6) { "Candidate contains an invalid die" }
+            post[move.from] -= side.sign
+            if (move.to != -1) post[move.to] += side.sign
+        }
+        fun counts(player: Side): List<Int> = post.map { max(0, it * player.sign) }
+        fun relative(values: List<Int>, player: Side): List<Int> =
+            (0 until 24).map { values[player.pointAt(it)] }
+        fun maxPrime(values: List<Int>): Int {
+            var best = 0
+            var run = 0
+            for (value in values) {
+                run = if (value > 0) run + 1 else 0
+                best = max(best, run)
+            }
+            return best
+        }
+        fun primePotential(values: List<Int>): Int {
+            var best = maxPrime(values)
+            for (source in 0 until 24) {
+                if (values[source] <= 0) continue
+                for (distance in 1..6) {
+                    val target = (source + distance) % 24
+                    if (values[target] != 0) continue
+                    val moved = values.toMutableList()
+                    moved[source]--
+                    moved[target]++
+                    best = max(best, maxPrime(moved))
+                }
+            }
+            return best
+        }
+        fun blockedBehind(own: List<Int>, enemy: List<Int>): Int {
+            var covered = 0
+            for (start in 0 until 24) {
+                if ((0..5).all { enemy[(start + it) % 24] > 0 }) {
+                    for (progress in 0 until start) covered += own[progress]
+                }
+            }
+            return covered.coerceAtMost(15)
+        }
+
+        val ownAbsolute = counts(side)
+        val opponentAbsolute = counts(side.opponent())
+        val ownRelative = relative(ownAbsolute, side)
+        val opponentRelative = relative(opponentAbsolute, side.opponent())
+        fun accessibleHomeEntries(targetSide: Side, enteringSide: Side): Int {
+            var accessible = 0
+            for (progress in 18..23) {
+                val target = targetSide.pointAt(progress)
+                if (post[target] * targetSide.sign != 0) continue
+                val canEnter = (0 until 24).any { sourceProgress ->
+                    val source = enteringSide.pointAt(sourceProgress)
+                    post[source] * enteringSide.sign > 0 &&
+                        (1..6).any { die ->
+                            enteringSide.pointAt(sourceProgress + die) == target
+                        }
+                }
+                if (canEnter) accessible++
+            }
+            return accessible
+        }
+        features[58] = ownRelative.count { it > 0 } / 24f
+        features[59] = opponentRelative.count { it > 0 } / 24f
+        features[60] = ownRelative.sumOf { max(0, it - 2) } / 15f
+        features[61] = opponentRelative.sumOf { max(0, it - 2) } / 15f
+        features[62] = maxPrime(ownRelative) / 6f
+        features[63] = maxPrime(opponentRelative) / 6f
+        features[64] = primePotential(ownRelative) / 6f
+        features[65] = primePotential(opponentRelative) / 6f
+        features[66] = accessibleHomeEntries(side, side.opponent()) / 6f
+        features[67] = accessibleHomeEntries(side.opponent(), side) / 6f
+        features[68] = blockedBehind(ownRelative, opponentRelative) / 15f
+        features[69] = blockedBehind(opponentRelative, ownRelative) / 15f
 
         val available = dice.toMutableList()
         var cursor = 58
