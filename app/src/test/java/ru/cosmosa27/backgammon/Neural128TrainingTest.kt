@@ -9,6 +9,34 @@ import java.io.File
 /** Opt-in long-running two-sided TD(lambda) self-play; never runs in ordinary unit-test CI. */
 class Neural128TrainingTest {
     @Test
+    fun tdLambdaConvertsOpponentPerspectiveAndPreservesSameSidePerspective() {
+        assertEquals(
+            0.34,
+            Neural128Training.tdLambdaTarget(
+                currentSide = Side.WHITE,
+                nextSide = Side.BLACK,
+                nextProbability = 0.8,
+                futureReturn = 0.6,
+                lambda = 0.7
+            ),
+            1e-12
+        )
+        assertEquals(
+            0.66,
+            Neural128Training.tdLambdaTarget(
+                currentSide = Side.WHITE,
+                nextSide = Side.WHITE,
+                nextProbability = 0.8,
+                futureReturn = 0.6,
+                lambda = 0.7
+            ),
+            1e-12
+        )
+        assertEquals(1.0, Neural128Training.terminalTarget(Side.BLACK, Side.BLACK), 0.0)
+        assertEquals(0.0, Neural128Training.terminalTarget(Side.BLACK, Side.WHITE), 0.0)
+    }
+
+    @Test
     fun trainsSingleNetworkOnBothSidesWhenExplicitlyRequested() {
         val games = System.getProperty("cosmos.neural128.games")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.neural128.games=500 to run training", games > 0)
