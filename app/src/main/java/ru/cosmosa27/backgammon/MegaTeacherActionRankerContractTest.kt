@@ -74,7 +74,10 @@ fun main() {
     primeBoard[0] = 2
     for (point in 2..6) primeBoard[point] = 2
     val openPrimePotential = StrategicPositionFeatures.encode(Position(primeBoard), Side.WHITE)[6]
-    val blockedPrimeBoard = primeBoard.toMutableList().also { it[1] = -1 }
+    val blockedPrimeBoard = primeBoard.toMutableList().also {
+        it[1] = -1
+        it[7] = -1
+    }
     val blockedPrimePotential =
         StrategicPositionFeatures.encode(Position(blockedPrimeBoard), Side.WHITE)[6]
     check(openPrimePotential > blockedPrimePotential) {
