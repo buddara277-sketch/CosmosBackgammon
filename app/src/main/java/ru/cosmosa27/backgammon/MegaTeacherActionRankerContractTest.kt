@@ -315,5 +315,55 @@ fun main() {
         alice, ranker, teacherWeight = 0.10, depth = 1
     )
     check(assisted in legalFirstMoves)
+
+    // Four-checker stack acceptance fixture: compare splitting a stack against
+    // advancing an isolated runner with the same dice and full-turn length.
+    // Black moves upward from point 12; head is intentionally not a candidate.
+    val stackBoard = MutableList(24) { 0 }
+    stackBoard[0] = 15
+    stackBoard[12] = -9
+    stackBoard[13] = -4
+    stackBoard[16] = -1
+    stackBoard[20] = -1
+    val stackPosition = Position(stackBoard)
+    check(stackPosition.checkers(Side.WHITE) == 15 && stackPosition.checkers(Side.BLACK) == 15)
+    val stackLegal = Rules.legalMovePaths(stackPosition, Side.BLACK, listOf(1, 2), 1)
+    check(stackLegal.any { path -> path.any { it.from == 13 } }) {
+        "four-checker stack fixture must permit a legal stack-splitting move"
+    }
+    check(stackLegal.any { path -> path.firstOrNull()?.from == 20 }) {
+        "four-checker stack fixture must permit the runner alternative"
+    }
+    val stackCandidates = ExpertSearch.rankCandidatesForAblation(
+        stackPosition, Side.BLACK, listOf(1, 2), 1, false
+    )
+    fun hasStackSplit(path: List<Move>) = path.any { it.from == 13 && it.to == 14 }
+    fun hasRunnerAdvance(path: List<Move>) = path.any { it.from == 20 && it.to == 21 }
+    val splitCandidate = stackCandidates.firstOrNull { hasStackSplit(it.path) }
+        ?: error("stack-splitting candidate missing from legal ranking")
+    val runnerCandidate = stackCandidates.firstOrNull { hasRunnerAdvance(it.path) }
+        ?: error("runner candidate missing from legal ranking")
+    val splitFeatures = StrategicPositionFeatures.encode(
+        stackPosition, Side.BLACK, splitCandidate.path
+    )
+    val runnerFeatures = StrategicPositionFeatures.encode(
+        stackPosition, Side.BLACK, runnerCandidate.path
+    )
+    check(splitFeatures[2] <= runnerFeatures[2]) {
+        "splitting a four-checker stack must not increase own excess-stack feature"
+    }
+    println(
+        "FOUR_CHECKER_STACK split=" + moveKey(splitCandidate.path) +
+            "|base=" + String.format(java.util.Locale.US, "%.4f", splitCandidate.baselineScore) +
+            "|delta=" + String.format(java.util.Locale.US, "%.4f", splitCandidate.strategicDelta) +
+            "|full=" + String.format(java.util.Locale.US, "%.4f", splitCandidate.fullScore) +
+            " runner=" + moveKey(runnerCandidate.path) +
+            "|base=" + String.format(java.util.Locale.US, "%.4f", runnerCandidate.baselineScore) +
+            "|delta=" + String.format(java.util.Locale.US, "%.4f", runnerCandidate.strategicDelta) +
+            "|full=" + String.format(java.util.Locale.US, "%.4f", runnerCandidate.fullScore) +
+            " split_excess=" + splitFeatures[2] + " runner_excess=" + runnerFeatures[2]
+    )
+    check(splitCandidate.strategicDelta.isFinite() && runnerCandidate.strategicDelta.isFinite())
+
     println("MEGA_TEACHER_RANKER_CONTRACT_PASS: parser, 294-feature parity, both sides, bear-off, scalar inference, Alice ablation and legal reranking")
 }
