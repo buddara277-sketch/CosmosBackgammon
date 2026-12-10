@@ -73,11 +73,18 @@ internal object NeuralExpectiminimax {
             val value = if (next.off(side) >= 15) 1.0 else
                 expect(next, side.opponent(), side, depth - 1, evaluator, memo)
             if (value > bestValue) {
+                secondBestValue = bestValue
                 bestValue = value
                 bestPath = path
+            } else if (value > secondBestValue) {
+                secondBestValue = value
             }
         }
-        if (paths.size >= 2) {\n            diagnosticDecisions++\n            if (bestValue - secondBestValue < 1e-4) diagnosticNearTies++\n        }\n        return bestPath.first().takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
+        if (paths.size >= 2) {
+            diagnosticDecisions++
+            if (bestValue - secondBestValue < 1e-4) diagnosticNearTies++
+        }
+        return bestPath.first().takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
     }
 
     private fun expect(
