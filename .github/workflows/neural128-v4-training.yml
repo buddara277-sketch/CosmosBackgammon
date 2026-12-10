@@ -43,6 +43,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Compile V4 training and tournament test before the long run
+        run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
       - name: Download confirmed V3 champion checkpoint
         uses: actions/download-artifact@v4
         with:
