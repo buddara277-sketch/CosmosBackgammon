@@ -4,16 +4,27 @@ on:
   workflow_dispatch:
     inputs:
       confirm_training:
-        description: "Training starts only when this is explicitly selected"
+        description: "Run 500 self-play games only when explicitly selected"
         required: true
         type: choice
         options:
           - NO
           - RUN_500_GAME_SMOKE
         default: NO
+      run_orion_match_only:
+        description: "Use an existing smoke artifact and run only the 100-game Orion128 match"
+        required: true
+        type: boolean
+        default: false
+      source_run_id:
+        description: "Completed training workflow run ID containing the V2 checkpoint"
+        required: true
+        type: string
+        default: "48559103472"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: neural128-smoke-training-${{ github.ref }}
@@ -21,7 +32,7 @@ concurrency:
 
 jobs:
   smoke-and-match:
-    if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' }}
+    if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -40,15 +51,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Download existing V2 checkpoint artifact
+        if: ${{ inputs.run_orion_match_only }}
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-smoke-and-orion-match
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128
       - name: Run 500-game two-sided TD(lambda) smoke
+        if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' }}
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace
           -Dcosmos.neural128.games=500
           -Dcosmos.neural128.seed=42
           -Dcosmos.neural128.maxTurns=700
       - name: Run 100-game paired Orion128 champion match
+        if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only }}
         run: >
-          gradle testDebugUnitTest --no-daemon --stacktrace
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.PairedTournamentTest
           -Dcosmos.neural128.champion.games=100
           -Dcosmos.neural128.champion.seed=42
           -Dcosmos.neural128.maxTurns=700
