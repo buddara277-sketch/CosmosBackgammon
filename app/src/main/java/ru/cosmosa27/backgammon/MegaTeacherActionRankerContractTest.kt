@@ -310,6 +310,20 @@ fun main() {
                 indices.sumOf { afterComponents[it] - rootComponents[it] }
             }
         }
+        val rootLegacyLongest = ExpertSearch.baselineLongestPrimeContribution(position, side)
+        val rootLegacyTrapped = ExpertSearch.baselineTrappedContribution(position, side)
+        val legacyLongestDeltas = candidates.map { candidate ->
+            var after = position
+            for (move in candidate.path) after = Rules.apply(after, side, move)
+            ExpertSearch.baselineLongestPrimeContribution(after, side) - rootLegacyLongest
+        }
+        val legacyTrappedDeltas = candidates.map { candidate ->
+            var after = position
+            for (move in candidate.path) after = Rules.apply(after, side, move)
+            ExpertSearch.baselineTrappedContribution(after, side) - rootLegacyTrapped
+        }
+        val strategicPrimeDeltas = componentDeltas.map { it[2] }
+        val strategicTrappedDeltas = componentDeltas.map { it[4] }
         fun standardDeviation(values: List<Double>): Double {
             if (values.isEmpty()) return 0.0
             val mean = values.average()
@@ -341,6 +355,14 @@ fun main() {
                 " layer_range=${String.format(java.util.Locale.US, "%.4f", (layerDeltas.maxOrNull() ?: 0.0) - (layerDeltas.minOrNull() ?: 0.0))}" +
                 " no_inversion_candidates=${unaffected.size} no_inversion_layer_std=${String.format(java.util.Locale.US, "%.4f", standardDeviation(unaffected.map { layerDeltas[it] }))}" +
                 " no_inversion_layer_range=${String.format(java.util.Locale.US, "%.4f", (unaffected.maxOfOrNull { layerDeltas[it] } ?: 0.0) - (unaffected.minOfOrNull { layerDeltas[it] } ?: 0.0))}"
+        )
+        println(
+            "COMPONENT_OVERLAP blockade" +
+                " prime_pearson=${String.format(java.util.Locale.US, "%.4f", pearson(legacyLongestDeltas, strategicPrimeDeltas))}" +
+                " prime_spearman=${String.format(java.util.Locale.US, "%.4f", pearson(ranks(legacyLongestDeltas), ranks(strategicPrimeDeltas)))}" +
+                " trapped_pearson=${String.format(java.util.Locale.US, "%.4f", pearson(legacyTrappedDeltas, strategicTrappedDeltas))}" +
+                " trapped_spearman=${String.format(java.util.Locale.US, "%.4f", pearson(ranks(legacyTrappedDeltas), ranks(strategicTrappedDeltas)))}" +
+                " candidates=${candidates.size}"
         )
         val componentNames = listOf("occupancy", "stacks", "prime", "home", "trapped")
         candidates.forEachIndexed { index, candidate ->
