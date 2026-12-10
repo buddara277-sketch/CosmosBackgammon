@@ -7,7 +7,7 @@ class ModelExportTests(unittest.TestCase):
     def setUp(self):
         self.digest = "a" * 64
         self.layers = [
-            ([[1.0] + [0.0] * 292, [0.0, 1.0] + [0.0] * 291], [0.25, -0.5]),
+            ([[1.0] + [0.0] * 293, [0.0, 1.0] + [0.0] * 292], [0.25, -0.5]),
             ([[2.0, -1.0]], [0.125]),
         ]
 
