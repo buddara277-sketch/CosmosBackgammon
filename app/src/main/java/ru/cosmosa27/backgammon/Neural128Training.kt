@@ -21,7 +21,9 @@ internal object Neural128Training {
         val checkpoints: Map<Int, String>,
         val whitePositiveRate: Double,
         val blackPositiveRate: Double,
-        val averageTurns: Double
+        val averageTurns: Double,
+        val initializedFromOrion: Boolean,
+        val initializationDiagnostic: String
     )
 
     internal fun terminalTarget(winner: Side, perspective: Side): Double =
@@ -65,10 +67,16 @@ internal object Neural128Training {
         require(lambda in 0.0..1.0)
 
         val random = Random(seed)
+        var initializedFromOrion = false
+        var initializationDiagnostic = "Seeded random initialization"
         val model = initialSnapshot?.let { snapshot ->
             if (snapshot.startsWith("COSMOS_NARDE_MLP_NARDEAI_V1")) {
-                NeuralValueNetworkV2.fromOrionSnapshot(snapshot)
+                val initialization = NeuralValueNetworkV2.fromOrionSnapshotOrRandom(snapshot, seed)
+                initializedFromOrion = initialization.importedOrion
+                initializationDiagnostic = initialization.diagnostic
+                initialization.model
             } else {
+                initializationDiagnostic = "Resumed native V2 checkpoint"
                 NeuralValueNetworkV2.deserialize(snapshot)
             }
         } ?: NeuralValueNetworkV2.create(seed)
@@ -203,7 +211,9 @@ internal object Neural128Training {
             checkpoints = checkpoints,
             whitePositiveRate = if (whiteCount == 0) 0.0 else whitePositive.toDouble() / whiteCount,
             blackPositiveRate = if (blackCount == 0) 0.0 else blackPositive.toDouble() / blackCount,
-            averageTurns = totalTurns.toDouble() / completed
+            averageTurns = totalTurns.toDouble() / completed,
+            initializedFromOrion = initializedFromOrion,
+            initializationDiagnostic = initializationDiagnostic
         )
     }
 
