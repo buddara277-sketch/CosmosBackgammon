@@ -92,6 +92,26 @@ fun main() {
         "white entry into the black home must use white-relative coordinates"
     }
 
+    // A legal six-point blockade must identify checkers behind it for both sides.
+    // White has passed the block at point 12; black's six-point prime is at 6..11.
+    val blockadeBoard = MutableList(24) { 0 }
+    for (point in 0..5) blockadeBoard[point] = 2
+    blockadeBoard[12] = 3
+    for (point in 6..11) blockadeBoard[point] = -2
+    blockadeBoard[18] = -3
+    val blockadeFeatures = StrategicPositionFeatures.encode(Position(blockadeBoard), Side.WHITE)
+    check(blockadeFeatures[10] > 0f) {
+        "white checkers behind a legal black six-point blockade must be detected"
+    }
+    check(blockadeFeatures[11] > 0f) {
+        "black checkers behind a legal white six-point blockade must be detected"
+    }
+    val mirroredBlockade = List(24) { index -> -blockadeBoard[(index + 12) % 24] }
+    val mirroredFeatures = StrategicPositionFeatures.encode(Position(mirroredBlockade), Side.BLACK)
+    check(blockadeFeatures.contentEquals(mirroredFeatures)) {
+        "blockade and trapped-checker features must be invariant under color rotation"
+    }
+
     // The evaluator must reward a real six-point prime for the side that owns it.
     val noPrimeBoard = MutableList(24) { 0 }
     noPrimeBoard[0] = 15
