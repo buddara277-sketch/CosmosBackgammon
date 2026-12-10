@@ -190,6 +190,27 @@ internal class NeuralValueNetworkV2 private constructor(
         }
     }
 
+    internal data class LayerDrift(val relativeNorm: Double, val cosineSimilarity: Double)
+    internal fun driftFrom(reference: NeuralValueNetworkV2): List<LayerDrift> {
+        fun layer(current: List<Float>, base: List<Float>): LayerDrift {
+            var delta2 = 0.0; var base2 = 0.0; var dot = 0.0
+            for (i in current.indices) {
+                val a = current[i].toDouble(); val b = base[i].toDouble()
+                val d = a - b
+                delta2 += d*d; base2 += b*b; dot += a*b
+            }
+            val norm = kotlin.math.sqrt(base2)
+            val cosine = if (norm == 0.0) 1.0 else dot / (kotlin.math.sqrt(current.sumOf { it.toDouble()*it.toDouble() }) * norm).coerceAtLeast(1e-300)
+            return LayerDrift(kotlin.math.sqrt(delta2) / norm.coerceAtLeast(1e-300), cosine)
+        }
+        fun flatten(rows: Array<FloatArray>) = rows.flatMap { it.toList() }
+        return listOf(
+            layer(flatten(w1) + b1.toList(), flatten(reference.w1) + reference.b1.toList()),
+            layer(flatten(w2) + b2.toList(), flatten(reference.w2) + reference.b2.toList()),
+            layer(w3.toList() + b3, reference.w3.toList() + reference.b3)
+        )
+    }
+
     internal val optimizerUpdates: Long get() = optimizerStep
     internal val scheduledUpdates: Long get() = scheduleTotalSteps
 
