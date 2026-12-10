@@ -29,6 +29,33 @@ fun main() {
     check(ranker.trainingDataSha256 == digestB)
     check(ranker.checkpointSha256 == digestC)
 
+    // 100 deterministic random boards: rotate by 12 and swap colors/sides.
+    val random = kotlin.random.Random(20261210)
+    repeat(100) { sample ->
+        val shuffled = (0 until 24).shuffled(random)
+        val whitePoints = shuffled.take(12)
+        val blackPoints = shuffled.drop(12)
+        val board = MutableList(24) { 0 }
+        repeat(15) {
+            board[whitePoints.random(random)]++
+            board[blackPoints.random(random)]--
+        }
+        val rotated = List(24) { index -> -board[(index + 12) % 24] }
+        val fromWhite = whitePoints.first()
+        val toWhite = (fromWhite + 1) % 24
+        val whiteVector = MegaTeacherFeatureEncoder.encodeCandidate(
+            Position(board, 0, 0), Side.WHITE, listOf(1, 2), 0, false,
+            listOf(Move(fromWhite, toWhite, 1))
+        )
+        val blackVector = MegaTeacherFeatureEncoder.encodeCandidate(
+            Position(rotated, 0, 0), Side.BLACK, listOf(1, 2), 0, false,
+            listOf(Move((fromWhite + 12) % 24, (toWhite + 12) % 24, 1))
+        )
+        check(whiteVector.contentEquals(blackVector)) {
+            "v2 mirror symmetry mismatch in randomized sample $sample"
+        }
+    }
+
     val position = Position.initial()
     val whitePath = Rules.legalMovePaths(position, Side.WHITE, listOf(1, 2), 0).first()
     val whiteFeatures = MegaTeacherFeatureEncoder.encodeCandidate(
