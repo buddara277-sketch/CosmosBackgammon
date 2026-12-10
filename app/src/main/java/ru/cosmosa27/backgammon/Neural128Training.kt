@@ -1,14 +1,11 @@
 package ru.cosmosa27.backgammon
 
-import kotlin.math.sqrt
-import kotlin.random.Random
 import java.util.ArrayDeque
+import kotlin.random.Random
 
 /**
- * Three-stage 128x128 training:
- * 1) supervised distillation from an independent two-ply long-narde search teacher;
- * 2) neural-vs-ExpertSearch self-play with TD(lambda) and persistent replay;
- * 3) periodic teacher re-scoring and fine-tuning.
+ * Single-network, both-sides self-play with terminal-outcome TD(lambda).
+ * No search-teacher data or teacher refresh is used in this training cycle.
  */
 internal object Neural128Training {
     internal data class Report(
@@ -26,419 +23,234 @@ internal object Neural128Training {
         val outputMean: Double,
         val diagnostics: String,
         val modelSnapshot: String,
-        val latestSnapshot: String
+        val latestSnapshot: String,
+        val checkpoints: Map<Int, String>,
+        val whitePositiveRate: Double,
+        val blackPositiveRate: Double,
+        val averageTurns: Double
     )
 
-    private data class PositionSample(val position: Position, val side: Side, val turn: Int)
-    private data class Sample(
-        val features: FloatArray,
-        val target: Double,
-        val position: Position,
-        val side: Side
+    private data class PositionSample(val position: Position, val side: Side)
+    private data class Sample(val features: FloatArray, val target: Double)
+    private data class GameResult(
+        val winner: Side,
+        val samples: List<PositionSample>,
+        val turns: Int
     )
-    private data class GameResult(val winner: Side, val samples: List<PositionSample>)
 
     fun train(
-        selfPlayGames: Int = 600,
-        teacherCount: Int = 400,
-        validationCount: Int = 400,
-        teacherEpochs: Int = 5,
-        seed: Int = 20261207,
+        selfPlayGames: Int = 500,
+        seed: Int = 42,
         maxTurnsPerGame: Int = 700,
-        initialSnapshot: String? = null
+        initialSnapshot: String? = null,
+        epsilonStart: Double = 0.10,
+        epsilonEnd: Double = 0.02,
+        lambda: Double = 0.7
     ): Report {
-        require(selfPlayGames > 0 && teacherCount >= 30 && validationCount >= 30)
-        require(teacherEpochs > 0 && maxTurnsPerGame > 0)
+        require(selfPlayGames > 0 && maxTurnsPerGame > 0)
+        require(epsilonStart in 0.0..1.0 && epsilonEnd in 0.0..1.0)
+        require(lambda in 0.0..1.0)
 
         val random = Random(seed)
         val model = initialSnapshot?.let(NeuralValueNetworkV2::deserialize)
             ?: NeuralValueNetworkV2.create(seed)
-        val teacherPositions = buildPositions(teacherCount, seed + 101, maxTurnsPerGame)
-        val validationPositions = buildPositions(validationCount, seed + 202, maxTurnsPerGame)
-        val teacherSamples = teacherPositions.map { sample ->
-            Sample(
-                NeuralPositionEvaluator.encode(sample.position, sample.side),
-                LongNardeSearchTeacher.probability(sample.position, sample.side, 2),
-                sample.position,
-                sample.side
-            )
-        }
-        val validationSamples = validationPositions.map { sample ->
-            Sample(
-                NeuralPositionEvaluator.encode(sample.position, sample.side),
-                LongNardeSearchTeacher.probability(sample.position, sample.side, 2),
-                sample.position,
-                sample.side
-            )
-        }
-
         val baseRate = 0.0005
-        val estimatedSteps = teacherSamples.size.toLong() * teacherEpochs +
-            selfPlayGames.toLong() * 32L + (selfPlayGames / 100).toLong() * 64L + 100L
+        val estimatedSteps = selfPlayGames.toLong() * 32L
         if (model.scheduledUpdates <= model.optimizerUpdates) {
             model.setScheduleTotalSteps(model.optimizerUpdates + estimatedSteps)
         }
 
-        var updateCount = 0L
-        var grad1 = 0.0
-        var grad2 = 0.0
-        var grad3 = 0.0
-        var gradSamples = 0
+        val replay = ArrayDeque<Sample>()
+        val checkpoints = linkedMapOf<Int, String>()
+        val diagnostics = StringBuilder()
+        var completed = 0
+        var positionCount = 0
+        var totalTurns = 0
+        var whitePositive = 0
+        var whiteCount = 0
+        var blackPositive = 0
+        var blackCount = 0
+        var lossSum = 0.0
+        var updates = 0L
+        var outputMin = 1.0
+        var outputMax = 0.0
+        var outputSum = 0.0
+        var outputCount = 0
+
         fun update(sample: Sample) {
-            val lr = NeuralValueNetworkV2.cosineLearningRate(
+            val rate = NeuralValueNetworkV2.cosineLearningRate(
                 baseRate, model.optimizerUpdates, model.scheduledUpdates
             ).coerceAtLeast(0.000001)
-            val stats = model.trainFeatures(sample.features, sample.target, lr)
-            grad1 += stats.gradNorm1
-            grad2 += stats.gradNorm2
-            grad3 += stats.gradNorm3
-            gradSamples++
-            updateCount++
+            val stats = model.trainFeatures(sample.features, sample.target, rate)
+            lossSum += stats.loss
+            updates++
         }
 
-        val baselineBrier = brier(model, validationSamples)
-        var bestBrier = Double.POSITIVE_INFINITY
-        var bestSnapshot = ""
-        var bestAtGame = 0
-        var previousCheckpoint = model.serialize()
-        val diagnostics = StringBuilder()
-
-        // Phase 1: supervised search-teacher distillation.
-        repeat(teacherEpochs) {
-            for (index in teacherSamples.indices.shuffled(random)) update(teacherSamples[index])
-        }
-        var metrics = validationMetrics(model, validationSamples)
-        bestBrier = metrics.brier
-        bestSnapshot = model.serialize()
-        previousCheckpoint = bestSnapshot
-        diagnostics.appendLine(
-            "phase1 teacher: brier=" + metrics.brier +
-                ", moveAgreement=" + metrics.moveAgreement +
-                ", updates=" + updateCount
-        )
-
-        val replay = ArrayDeque<Sample>()
-        var completed = 0
-        var selfPlayPositionCount = 0
         for (gameIndex in 0 until selfPlayGames) {
-            val neuralSide = if (gameIndex % 2 == 0) Side.WHITE else Side.BLACK
+            val progress = if (selfPlayGames <= 1) 1.0
+                else gameIndex.toDouble() / (selfPlayGames - 1).toDouble()
+            val epsilon = epsilonStart + (epsilonEnd - epsilonStart) * progress
             val result = playSelfPlayGame(
                 evaluator = model,
-                neuralSide = neuralSide,
                 random = Random(seed.toLong() + 700001L * (gameIndex + 1)),
-                maxTurns = maxTurnsPerGame
+                maxTurns = maxTurnsPerGame,
+                epsilon = epsilon
             ) ?: continue
 
             completed++
-            val terminal = if (result.winner == neuralSide) 1.0 else 0.0
-            val fresh = mutableListOf<Sample>()
-            var lambdaReturn = terminal
+            totalTurns += result.turns
+            val fresh = ArrayList<Sample>(result.samples.size)
+            var futureReturn = 0.0
             for (index in result.samples.indices.reversed()) {
                 val current = result.samples[index]
-                if (index < result.samples.lastIndex) {
-                    val nextFeatures = NeuralPositionEvaluator.encode(
-                        result.samples[index + 1].position, neuralSide
-                    )
-                    val bootstrap = model.probabilityFeatures(nextFeatures)
-                    lambdaReturn = 0.3 * bootstrap + 0.7 * lambdaReturn
+                val target = if (index == result.samples.lastIndex) {
+                    if (result.winner == current.side) 1.0 else 0.0
+                } else {
+                    val next = result.samples[index + 1]
+                    val nextReturnInCurrentPerspective =
+                        if (next.side == current.side) futureReturn else 1.0 - futureReturn
+                    val nextProbability = model.probability(next.position, next.side)
+                    val bootstrapInCurrentPerspective =
+                        if (next.side == current.side) nextProbability else 1.0 - nextProbability
+                    (1.0 - lambda) * bootstrapInCurrentPerspective +
+                        lambda * nextReturnInCurrentPerspective
                 }
-                val sample = Sample(
-                    NeuralPositionEvaluator.encode(current.position, neuralSide),
-                    lambdaReturn,
-                    current.position,
-                    neuralSide
-                )
+                futureReturn = target
+                val sample = Sample(model.encode(current.position, current.side), target)
                 fresh += sample
                 replay.addLast(sample)
                 if (replay.size > 50000) replay.removeFirst()
-            }
-            selfPlayPositionCount += fresh.size
-
-            // 75% fresh/replay self-play, 25% teacher samples.
-            repeat(32) { updateIndex ->
-                val selected = if (updateIndex < 24 && fresh.isNotEmpty()) {
-                    fresh[random.nextInt(fresh.size)]
+                if (current.side == Side.WHITE) {
+                    whiteCount++
+                    if (target >= 0.5) whitePositive++
                 } else {
-                    teacherSamples[random.nextInt(teacherSamples.size)]
+                    blackCount++
+                    if (target >= 0.5) blackPositive++
                 }
-                update(selected)
             }
+            positionCount += fresh.size
 
-            // Phase 3: periodically re-label recent replay positions with the search teacher.
-            if ((gameIndex + 1) % 100 == 0 && replay.isNotEmpty()) {
-                val recent = replay.toList().takeLast(64)
-                for (old in recent) {
-                    val teacherTarget = LongNardeSearchTeacher.probability(old.position, old.side, 2)
-                    update(old.copy(target = teacherTarget))
+            // Train only on completed self-play trajectories, sampled from replay.
+            if (replay.isNotEmpty()) {
+                repeat(32) {
+                    val selected = replay.elementAt(random.nextInt(replay.size))
+                    update(selected)
                 }
             }
 
             if ((gameIndex + 1) % 50 == 0 || gameIndex == selfPlayGames - 1) {
-                metrics = validationMetrics(model, validationSamples)
-                val checkpoint = model.serialize()
-                val delta = predictionDelta(previousCheckpoint, checkpoint, validationSamples)
-                val n = gradSamples.coerceAtLeast(1)
+                val averageLoss = if (updates == 0L) 0.0 else lossSum / updates
+                val whiteRate = if (whiteCount == 0) 0.0 else whitePositive.toDouble() / whiteCount
+                val blackRate = if (blackCount == 0) 0.0 else blackPositive.toDouble() / blackCount
                 diagnostics.appendLine(
-                    "game=" + (gameIndex + 1) +
-                        ", completed=" + completed +
-                        ", validationBrier=" + metrics.brier +
-                        ", moveAgreement=" + metrics.moveAgreement +
-                        ", outputRange=" + metrics.minimum + ".." + metrics.maximum +
-                        ", outputMean=" + metrics.mean +
-                        ", meanGradNorms=" + (grad1 / n) + "/" + (grad2 / n) + "/" + (grad3 / n) +
-                        ", checkpointPredictionDelta=" + delta +
-                        ", updates=" + updateCount
+                    "game=${gameIndex + 1}, completed=$completed, positions=$positionCount" +
+                        ", avgTurns=${if (completed == 0) 0.0 else totalTurns.toDouble() / completed}" +
+                        ", epsilon=$epsilon, loss=$averageLoss" +
+                        ", zPositiveWhite=$whiteRate, zPositiveBlack=$blackRate" +
+                        ", replay=${replay.size}, updates=$updates"
                 )
-                grad1 = 0.0; grad2 = 0.0; grad3 = 0.0; gradSamples = 0
-                previousCheckpoint = checkpoint
-                if (metrics.brier < bestBrier) {
-                    bestBrier = metrics.brier
-                    bestSnapshot = checkpoint
-                    bestAtGame = gameIndex + 1
-                }
+                lossSum = 0.0
+                updates = 0L
+            }
+
+            if ((gameIndex + 1) % 100 == 0) {
+                val snapshot = model.serialize()
+                checkpoints[gameIndex + 1] = snapshot
             }
         }
 
-        val finalMetrics = validationMetrics(model, validationSamples)
-        diagnostics.appendLine("bestCheckpointGame=" + bestAtGame)
-        diagnostics.appendLine("bestValidationBrier=" + bestBrier)
-        diagnostics.appendLine("finalValidationBrier=" + finalMetrics.brier)
+        val finalSnapshot = model.serialize()
+        if (selfPlayGames !in checkpoints) checkpoints[selfPlayGames] = finalSnapshot
+        // Output telemetry is measured on the final position distribution retained in replay.
+        for (sample in replay) {
+            val p = model.probabilityFeatures(sample.features)
+            outputMin = minOf(outputMin, p)
+            outputMax = maxOf(outputMax, p)
+            outputSum += p
+            outputCount++
+        }
+        require(completed > 0) { "No self-play games completed; increase maxTurnsPerGame" }
 
         return Report(
             requestedSelfPlayGames = selfPlayGames,
             completedSelfPlayGames = completed,
-            teacherPositions = teacherSamples.size,
-            validationPositions = validationSamples.size,
-            selfPlayPositions = selfPlayPositionCount,
-            baselineBrier = baselineBrier,
-            bestValidationBrier = bestBrier,
-            finalValidationBrier = finalMetrics.brier,
-            moveAgreement = finalMetrics.moveAgreement,
-            outputMin = finalMetrics.minimum,
-            outputMax = finalMetrics.maximum,
-            outputMean = finalMetrics.mean,
+            teacherPositions = 0,
+            validationPositions = 0,
+            selfPlayPositions = positionCount,
+            baselineBrier = 0.0,
+            bestValidationBrier = 0.0,
+            finalValidationBrier = 0.0,
+            moveAgreement = 0.0,
+            outputMin = outputMin,
+            outputMax = outputMax,
+            outputMean = if (outputCount == 0) 0.0 else outputSum / outputCount,
             diagnostics = diagnostics.toString(),
-            modelSnapshot = bestSnapshot,
-            latestSnapshot = model.serialize()
+            modelSnapshot = finalSnapshot,
+            latestSnapshot = finalSnapshot,
+            checkpoints = checkpoints,
+            whitePositiveRate = if (whiteCount == 0) 0.0 else whitePositive.toDouble() / whiteCount,
+            blackPositiveRate = if (blackCount == 0) 0.0 else blackPositive.toDouble() / blackCount,
+            averageTurns = totalTurns.toDouble() / completed
         )
-    }
-
-    private data class Metrics(
-        val brier: Double,
-        val moveAgreement: Double,
-        val minimum: Double,
-        val maximum: Double,
-        val mean: Double
-    )
-
-    private fun brier(model: NeuralValueNetworkV2, samples: List<Sample>): Double {
-        if (samples.isEmpty()) return 1.0
-        var sum = 0.0
-        for (sample in samples) {
-            val error = model.probabilityFeatures(sample.features) - sample.target
-            sum += error * error
-        }
-        return sum / samples.size
-    }
-
-    private fun validationMetrics(
-        model: NeuralValueNetworkV2,
-        samples: List<Sample>
-    ): Metrics {
-        var minimum = 1.0
-        var maximum = 0.0
-        var total = 0.0
-        var brier = 0.0
-        for (sample in samples) {
-            val p = model.probabilityFeatures(sample.features)
-            minimum = minOf(minimum, p)
-            maximum = maxOf(maximum, p)
-            total += p
-            val error = p - sample.target
-            brier += error * error
-        }
-        var agreements = 0
-        var comparisons = 0
-        for ((index, sample) in samples.withIndex()) {
-            val diceA = index % 6 + 1
-            val diceB = (index / 6) % 6 + 1
-            val dice = if (diceA == diceB) listOf(diceA, diceA, diceA, diceA)
-                else listOf(diceA, diceB)
-            val paths = Rules.legalMovePaths(sample.position, sample.side, dice, 0, false)
-                .filter { it.isNotEmpty() }
-            if (paths.isEmpty()) continue
-            val ranked = paths.map { path ->
-                var next = sample.position
-                for (move in path) next = Rules.apply(next, sample.side, move)
-                path to next
-            }.distinctBy { (_, next) -> listOf(next.points, next.whiteOff, next.blackOff) }
-            val netChoice = ranked.maxByOrNull { (_, next) ->
-                model.probability(next, sample.side)
-            }?.first?.firstOrNull()
-            val teacherChoice = ranked.maxByOrNull { (_, next) ->
-                LongNardeSearchTeacher.probability(next, sample.side, 1)
-            }?.first?.firstOrNull()
-            if (netChoice != null && teacherChoice != null) {
-                comparisons++
-                if (netChoice == teacherChoice) agreements++
-            }
-        }
-        return Metrics(
-            brier = if (samples.isEmpty()) 1.0 else brier / samples.size,
-            moveAgreement = if (comparisons == 0) 0.0 else agreements.toDouble() / comparisons,
-            minimum = minimum,
-            maximum = maximum,
-            mean = if (samples.isEmpty()) 0.0 else total / samples.size
-        )
-    }
-
-    private fun predictionDelta(
-        previous: String,
-        current: String,
-        validation: List<Sample>
-    ): Double {
-        val oldModel = NeuralValueNetworkV2.deserialize(previous)
-        val newModel = NeuralValueNetworkV2.deserialize(current)
-        if (validation.isEmpty()) return 0.0
-        return validation.sumOf {
-            kotlin.math.abs(
-                oldModel.probabilityFeatures(it.features) -
-                    newModel.probabilityFeatures(it.features)
-            )
-        } / validation.size
-    }
-
-    private fun buildPositions(count: Int, seed: Int, maxTurns: Int): List<PositionSample> {
-        val opening = mutableListOf<PositionSample>()
-        val middle = mutableListOf<PositionSample>()
-        val endgame = mutableListOf<PositionSample>()
-        val quota = (count + 2) / 3
-        val random = Random(seed)
-        var game = 0
-        while ((opening.size < quota || middle.size < quota || endgame.size < quota) && game < 10000) {
-            Bot.resetOpponentStyle()
-            var position = Position.initial()
-            var a = random.nextInt(1, 7)
-            var b = random.nextInt(1, 7)
-            while (a == b) {
-                a = random.nextInt(1, 7); b = random.nextInt(1, 7)
-            }
-            val openingSide = if (a > b) Side.WHITE else Side.BLACK
-            var side = openingSide
-            var dice = listOf(a, b)
-            var secondFirstPending = true
-            var turns = 0
-            val whiteLevel = if (game % 2 == 0) 1 else 5
-            val blackLevel = if (game % 2 == 0) 5 else 1
-            while (turns < maxTurns && position.off(Side.WHITE) < 15 && position.off(Side.BLACK) < 15) {
-                if (turns >= 2) {
-                    val target = when {
-                        turns < 10 -> opening
-                        turns < 35 -> middle
-                        else -> endgame
-                    }
-                    if (target.size < quota) target += PositionSample(position, side, turns)
-                }
-                val double = dice.distinct().size == 1
-                val isSecondFirst = secondFirstPending && side == openingSide.opponent()
-                val allowTwo = isSecondFirst && double && dice[0] in setOf(3, 4, 6)
-                if (isSecondFirst) secondFirstPending = false
-                val paths = Rules.legalMovePaths(position, side, dice, 0, allowTwo)
-                var remaining = dice.toMutableList()
-                var headMoves = 0
-                var currentPaths = paths
-                var guard = 0
-                while (currentPaths.isNotEmpty() && currentPaths.any { it.isNotEmpty() } && guard++ < 4) {
-                    val legal = currentPaths.mapNotNull { it.firstOrNull() }.distinct()
-                    if (legal.isEmpty()) break
-                    val level = if (side == Side.WHITE) whiteLevel else blackLevel
-                    val move = Bot.chooseMove(position, side, legal, remaining, headMoves, level, allowTwo)
-                    val matching = currentPaths.filter { it.firstOrNull() == move }
-                    if (matching.isEmpty()) break
-                    position = Rules.apply(position, side, move)
-                    currentPaths = matching.map { it.drop(1) }
-                    remaining.remove(move.die)
-                    if (move.from == side.head) headMoves++
-                    if (position.off(side) >= 15) break
-                }
-                turns++
-                side = side.opponent()
-                val nextA = random.nextInt(1, 7)
-                val nextB = random.nextInt(1, 7)
-                dice = if (nextA == nextB) listOf(nextA, nextA, nextA, nextA)
-                    else listOf(nextA, nextB)
-            }
-            game++
-        }
-        val result = (opening + middle + endgame).take(count)
-        require(result.size >= count / 2) {
-            "Could not generate enough teacher positions; generated " + result.size
-        }
-        return result
     }
 
     private fun playSelfPlayGame(
         evaluator: NeuralValueNetworkV2,
-        neuralSide: Side,
         random: Random,
-        maxTurns: Int
+        maxTurns: Int,
+        epsilon: Double
     ): GameResult? {
-        Bot.resetOpponentStyle()
         var position = Position.initial()
-        var a = random.nextInt(1, 7)
-        var b = random.nextInt(1, 7)
-        while (a == b) {
-            a = random.nextInt(1, 7); b = random.nextInt(1, 7)
+        var dieA = random.nextInt(1, 7)
+        var dieB = random.nextInt(1, 7)
+        while (dieA == dieB) {
+            dieA = random.nextInt(1, 7)
+            dieB = random.nextInt(1, 7)
         }
-        val openingSide = if (a > b) Side.WHITE else Side.BLACK
+        val openingSide = if (dieA > dieB) Side.WHITE else Side.BLACK
         var side = openingSide
-        var secondFirstPending = true
-        var dice = listOf(a, b)
+        var secondPlayerFirstTurnPending = true
+        var dice = listOf(dieA, dieB)
         var turns = 0
         val samples = mutableListOf<PositionSample>()
 
         while (turns < maxTurns) {
-            if (side == neuralSide) samples += PositionSample(position, side, turns)
-            val double = dice.distinct().size == 1
-            val isSecondFirst = secondFirstPending && side == openingSide.opponent()
-            val allowTwo = isSecondFirst && double && dice[0] in setOf(3, 4, 6)
-            if (isSecondFirst) secondFirstPending = false
-            var paths = Rules.legalMovePaths(position, side, dice, 0, allowTwo)
-            var remaining = dice.toMutableList()
+            samples += PositionSample(position, side)
+            val isDouble = dice.distinct().size == 1
+            val isSecondFirst = secondPlayerFirstTurnPending && side == openingSide.opponent()
+            val allowTwoFromHead = isSecondFirst && isDouble && dice[0] in setOf(3, 4, 6)
+            if (isSecondFirst) secondPlayerFirstTurnPending = false
+
+            var paths = Rules.legalMovePaths(position, side, dice, 0, allowTwoFromHead)
+            var remainingDice = dice.toMutableList()
             var headMoves = 0
             var guard = 0
             while (paths.isNotEmpty() && paths.any { it.isNotEmpty() } && guard++ < 4) {
-                val legal = paths.mapNotNull { it.firstOrNull() }.distinct()
-                if (legal.isEmpty()) break
-                val chosen = if (side == neuralSide) {
-                    paths.mapNotNull { path ->
-                        val next = path.fold(position) { current, move -> Rules.apply(current, side, move) }
-                        val score = if (next.off(neuralSide) >= 15) 1.0
-                            else evaluator.probability(next, neuralSide)
-                        path.firstOrNull()?.let { it to score }
-                    }.maxByOrNull { it.second }?.first ?: legal.first()
+                val legalFirstMoves = paths.mapNotNull { it.firstOrNull() }.distinct()
+                if (legalFirstMoves.isEmpty()) break
+                val chosen = if (random.nextDouble() < epsilon) {
+                    legalFirstMoves[random.nextInt(legalFirstMoves.size)]
                 } else {
-                    Bot.chooseMove(position, side, legal, remaining, headMoves, 5, allowTwo)
+                    legalFirstMoves.maxByOrNull { move ->
+                        val next = Rules.apply(position, side, move)
+                        if (next.off(side) >= 15) 1.0 else evaluator.probability(next, side)
+                    } ?: legalFirstMoves.first()
                 }
                 val matching = paths.filter { it.firstOrNull() == chosen }
                 if (matching.isEmpty()) break
                 position = Rules.apply(position, side, chosen)
                 paths = matching.map { it.drop(1) }
-                remaining.remove(chosen.die)
+                remainingDice.remove(chosen.die)
                 if (chosen.from == side.head) headMoves++
-                if (position.off(side) >= 15) {
-                    Bot.resetOpponentStyle()
-                    return GameResult(side, samples)
-                }
+                if (position.off(side) >= 15) return GameResult(side, samples, turns + 1)
             }
+
             turns++
             side = side.opponent()
-            val nextA = random.nextInt(1, 7)
-            val nextB = random.nextInt(1, 7)
-            dice = if (nextA == nextB) listOf(nextA, nextA, nextA, nextA)
-                else listOf(nextA, nextB)
+            val a = random.nextInt(1, 7)
+            val b = random.nextInt(1, 7)
+            dice = if (a == b) listOf(a, a, a, a) else listOf(a, b)
         }
-        Bot.resetOpponentStyle()
         return null
     }
 }
