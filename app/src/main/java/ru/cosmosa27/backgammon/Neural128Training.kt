@@ -182,7 +182,7 @@ internal object Neural128Training {
                 updates = 0L
             }
 
-            if ((gameIndex + 1) % 100 == 0) {
+            if ((gameIndex + 1) % 500 == 0) {
                 val snapshot = model.serialize()
                 checkpoints[gameIndex + 1] = snapshot
             }
