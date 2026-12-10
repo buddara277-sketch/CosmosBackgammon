@@ -1,0 +1,44 @@
+name: Neural128 cycle contract
+
+on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/Neural128Training.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralPositionEvaluator.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2Test.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/Neural128TrainingTest.kt'
+      - '.github/workflows/neural128-cycle-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neural128-cycle-contract-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run unit and transfer-equivalence contracts only
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
