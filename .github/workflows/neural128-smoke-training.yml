@@ -42,7 +42,7 @@ concurrency:
 
 jobs:
   smoke-and-match:
-    if: ${{ inputs.confirm_training == 'RUN_5000_GAME_TRAINING' || inputs.run_orion_match_only || inputs.run_orion_v0_match_only }}
+    if: ${{ inputs.confirm_training == 'RUN_5000_GAME_TRAINING' || inputs.run_orion_match_only || inputs.run_checkpoint_curve || inputs.run_orion_v0_match_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
