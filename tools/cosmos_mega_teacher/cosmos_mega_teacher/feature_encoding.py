@@ -14,9 +14,9 @@ from .contracts import PositionSnapshot
 from .training_data import PairwisePreference, TrainingDataBundle
 
 FEATURE_SCHEMA = "cosmos-mega-teacher-state-action"
-FEATURE_SCHEMA_VERSION = 1
+FEATURE_SCHEMA_VERSION = 2
 MAX_TURN_MOVES = 4
-POSITION_FEATURES = 58
+POSITION_FEATURES = 70
 FEATURES_PER_MOVE = 56
 FEATURE_COUNT = POSITION_FEATURES + MAX_TURN_MOVES * FEATURES_PER_MOVE
 
@@ -78,7 +78,83 @@ def encode_candidate(
 
     dice_counts = Counter(dice)
     features.extend(dice_counts[die] / 4.0 for die in range(1, 7))
+
     features.extend((head_moves / 2.0, 1.0 if allow_two_from_head else 0.0))
+
+    # V2 strategic state features are side-symmetric and candidate-conditioned.
+    post = list(position.board)
+    for from_point, to_point, _die in moves:
+        post[from_point] -= sign
+        if to_point == 24:
+            continue
+        post[to_point] += sign
+
+    def relative_counts(player_sign: int) -> list[int]:
+        return [max(value * player_sign, 0) for value in post]
+
+    def max_prime(counts: Sequence[int]) -> int:
+        best = run = 0
+        for count in counts:
+            run = run + 1 if count > 0 else 0
+            best = max(best, run)
+        return best
+
+    def prime_potential(counts: Sequence[int]) -> int:
+        best = max_prime(counts)
+        for source, amount in enumerate(counts):
+            if amount <= 0:
+                continue
+            for distance in range(1, 7):
+                target = (source + distance) % 24
+                if counts[target] != 0:
+                    continue
+                moved = list(counts)
+                moved[source] -= 1
+                moved[target] += 1
+                best = max(best, max_prime(moved))
+        return best
+
+    def blocked_behind(own_counts: Sequence[int], enemy_counts: Sequence[int]) -> int:
+        # Count own checkers whose forward route is covered by an enemy six-prime.
+        enemy_relative = [0] * 24
+        own_relative = [0] * 24
+        for absolute in range(24):
+            enemy_relative[(absolute - (12 if sign == 1 else 0)) % 24] = enemy_counts[absolute]
+            own_relative[(absolute - (0 if sign == 1 else 12)) % 24] = own_counts[absolute]
+        covered = 0
+        for start in range(19):
+            if all(enemy_relative[(start + offset) % 24] > 0 for offset in range(6)):
+                for progress in range(start):
+                    covered += own_relative[progress]
+        return min(15, covered)
+
+    own_counts = relative_counts(sign)
+    opponent_counts = relative_counts(-sign)
+    own_relative = [own_counts[(head + i) % 24] for i in range(24)]
+    opponent_head = 12 if side_to_move == "WHITE" else 0
+    opponent_relative = [opponent_counts[(opponent_head + i) % 24] for i in range(24)]
+    features.extend((
+        sum(value > 0 for value in own_relative) / 24.0,
+        sum(value > 0 for value in opponent_relative) / 24.0,
+        sum(max(0, value - 2) for value in own_relative) / 15.0,
+        sum(max(0, value - 2) for value in opponent_relative) / 15.0,
+        max_prime(own_relative) / 6.0,
+        max_prime(opponent_relative) / 6.0,
+        prime_potential(own_relative) / 6.0,
+        prime_potential(opponent_relative) / 6.0,
+        sum(1 for progress in range(18, 24)
+            if own_relative[progress] == 0 and any(
+                opponent_relative[source] > 0 and 1 <= (progress - source) % 24 <= 6
+                for source in range(24)
+            )) / 6.0,
+        sum(1 for progress in range(18, 24)
+            if opponent_relative[progress] == 0 and any(
+                own_relative[source] > 0 and 1 <= (progress - source) % 24 <= 6
+                for source in range(24)
+            )) / 6.0,
+        blocked_behind(own_counts, opponent_counts) / 15.0,
+        blocked_behind(opponent_counts, own_counts) / 15.0,
+    ))
 
     available_dice = Counter(dice)
     for move in moves:
