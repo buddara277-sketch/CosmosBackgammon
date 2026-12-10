@@ -272,12 +272,17 @@ fun main() {
     }
     fun diagnosePrimeOverlap(position: Position, side: Side, dice: List<Int>) {
         val candidates = ExpertSearch.rankCandidatesForAblation(position, side, dice, 0, false)
+        val rootPrime = ExpertSearch.baselinePrimeContribution(position, side)
+        val rootLayer = StrategicPositionFeatures.evaluation(position, side) * 8.0
         val primeDeltas = candidates.map { candidate ->
             var after = position
             for (move in candidate.path) after = Rules.apply(after, side, move)
-            ExpertSearch.baselinePrimeContribution(after, side)
+            ExpertSearch.baselinePrimeContribution(after, side) - rootPrime
         }
-        val layerDeltas = candidates.map { it.strategicDelta }
+        // rankCandidatesForAblation exposes the absolute strategic score of
+        // each resulting board. Subtract the root score to measure each move's
+        // actual incremental effect rather than a large shared position offset.
+        val layerDeltas = candidates.map { it.strategicDelta - rootLayer }
         val baseOrder = candidates.indices.sortedByDescending { candidates[it].baselineScore }
         val fullOrder = candidates.indices.sortedByDescending { candidates[it].fullScore }
         val baseRanks = baseOrder.withIndex().associate { it.value to it.index }
@@ -306,8 +311,8 @@ fun main() {
         candidates.forEachIndexed { index, candidate ->
             println(
                 "PRIME_OVERLAP_CANDIDATE index=$index inverted=${index in involved}" +
-                    " prime=${String.format(java.util.Locale.US, "%.4f", primeDeltas[index])}" +
-                    " layer=${String.format(java.util.Locale.US, "%.4f", layerDeltas[index])}" +
+                    " prime_move_delta=${String.format(java.util.Locale.US, "%.4f", primeDeltas[index])}" +
+                    " layer_move_delta=${String.format(java.util.Locale.US, "%.4f", layerDeltas[index])}" +
                     " baseRank=${baseRanks[index]} fullRank=${fullRanks[index]}"
             )
         }
