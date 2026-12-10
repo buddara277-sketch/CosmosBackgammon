@@ -16,6 +16,36 @@ class PairedTournamentTest {
     }
 
     @Test
+    fun compareOrionTransferV0AgainstOrion128WhenRequested() {
+        val games = System.getProperty("cosmos.neural128.v0.games")?.toIntOrNull() ?: 0
+        assumeTrue("Set -Dcosmos.neural128.v0.games=100 to run V0 control", games > 0)
+        val orionFile = File("src/main/assets/orion128.txt")
+        assertTrue("Frozen Orion128 asset is missing", orionFile.isFile)
+        val seed = System.getProperty("cosmos.neural128.v0.seed")?.toIntOrNull() ?: 42
+        val maxTurns = System.getProperty("cosmos.neural128.v0.maxTurns")?.toIntOrNull() ?: 700
+        val report = PairedTournament.runOrionV0AgainstOrion(orionFile.readText(), games, seed, maxTurns)
+        val output = buildString {
+            appendLine("ORION TRANSFER V0 vs ORION128 (ZERO TRAINING)")
+            appendLine("games=${report.games}")
+            appendLine("completed=${report.completedGames}")
+            appendLine("candidateWins=${report.candidateWins}")
+            appendLine("orionWins=${report.orionWins}")
+            appendLine("winRate=${report.winRate}")
+            appendLine("wilsonLower95=${report.confidenceLower95}")
+            appendLine("averageTurns=${report.averageTurns}")
+            appendLine("pairedSeeds=true")
+            appendLine("colorSwap=true")
+            appendLine("trainingGames=0")
+            appendLine("search=NeuralExpectiminimax-depth-1-both-sides")
+        }
+        println(output)
+        val reportFile = File("build/neural-training-128/orion128-v0-control-report.txt")
+        reportFile.parentFile?.mkdirs()
+        reportFile.writeText(output)
+        assertEquals("All paired V0 control games must finish", games, report.completedGames)
+    }
+
+    @Test
     fun compareV2CheckpointAgainstOrion128WhenRequested() {
         val games = System.getProperty("cosmos.neural128.champion.games")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.neural128.champion.games=100 to run the Orion128 match", games > 0)
