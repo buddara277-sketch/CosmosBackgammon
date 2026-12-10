@@ -11,6 +11,11 @@ on:
           - NO
           - RUN_500_GAME_SMOKE
         default: NO
+      run_orion_v0_match_only:
+        description: "Run the zero-training Orion-to-V2 transfer control match"
+        required: true
+        type: boolean
+        default: false
       run_orion_match_only:
         description: "Use an existing smoke artifact and run only the 100-game Orion128 match"
         required: true
@@ -32,7 +37,7 @@ concurrency:
 
 jobs:
   smoke-and-match:
-    if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only }}
+    if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only || inputs.run_orion_v0_match_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -68,13 +73,21 @@ jobs:
           -Dcosmos.neural128.seed=42
           -Dcosmos.neural128.maxTurns=700
       - name: Run 100-game paired Orion128 champion match
-        if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only }}
+        if: ${{ (inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only) && !inputs.run_orion_v0_match_only }}
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.PairedTournamentTest
           -Dcosmos.neural128.champion.games=100
           -Dcosmos.neural128.champion.seed=42
           -Dcosmos.neural128.maxTurns=700
+      - name: Run 100-game zero-training Orion transfer V0 control
+        if: ${{ inputs.run_orion_v0_match_only }}
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.PairedTournamentTest
+          -Dcosmos.neural128.v0.games=100
+          -Dcosmos.neural128.v0.seed=42
+          -Dcosmos.neural128.v0.maxTurns=700
       - uses: actions/upload-artifact@v4
         if: always()
         with:
