@@ -235,12 +235,26 @@ internal object ExpertSearch {
         if ((nodes and 31) == 0 && System.nanoTime() >= deadline) throw SearchTimeout()
     }
 
-    private fun evaluate(position: Position, perspective: Side): Double {
+    /**
+     * Controlled evaluator ablation for deterministic contract tests.
+     * The baseline is the pre-v2 sideScore difference; the full evaluator adds
+     * only the strategic feature layer, allowing its incremental effect to be measured.
+     */
+    internal fun evaluateForAblation(
+        position: Position,
+        perspective: Side,
+        includeStrategicFeatures: Boolean
+    ): Double {
         if (position.off(perspective) >= 15) return 1_000_000.0
         if (position.off(perspective.opponent()) >= 15) return -1_000_000.0
-        return sideScore(position, perspective) - sideScore(position, perspective.opponent()) +
+        val baseline = sideScore(position, perspective) - sideScore(position, perspective.opponent())
+        return baseline + if (includeStrategicFeatures) {
             StrategicPositionFeatures.evaluation(position, perspective) * 8.0
+        } else 0.0
     }
+
+    private fun evaluate(position: Position, perspective: Side): Double =
+        evaluateForAblation(position, perspective, includeStrategicFeatures = true)
 
     /** Long-narde evaluation: race tempo, primes, advanced anchors and efficient bear-off. */
     private fun sideScore(position: Position, side: Side): Double {
