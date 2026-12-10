@@ -40,14 +40,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Run 500-game two-sided TD(lambda) smoke and 100-game Orion128 match
+      - name: Run 500-game two-sided TD(lambda) smoke
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace
           -Dcosmos.neural128.games=500
           -Dcosmos.neural128.seed=42
           -Dcosmos.neural128.maxTurns=700
+      - name: Run 100-game paired Orion128 champion match
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace
           -Dcosmos.neural128.champion.games=100
           -Dcosmos.neural128.champion.seed=42
+          -Dcosmos.neural128.maxTurns=700
       - uses: actions/upload-artifact@v4
         if: always()
         with:
