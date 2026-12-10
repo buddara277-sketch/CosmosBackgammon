@@ -35,6 +35,33 @@ class NardeAiFeatureCompatibilityTest {
     }
 
     @Test
+    fun nardeAiEncoderIsColorSwapAndRotationInvariant() {
+        val board = MutableList(24) { 0 }
+        board[Side.WHITE.head] = 7
+        board[Side.WHITE.pointAt(8)] = 2
+        board[Side.BLACK.head] = -5
+        board[Side.BLACK.pointAt(11)] = -3
+        val original = Position(board, whiteOff = 6, blackOff = 7)
+
+        val mirroredBoard = MutableList(24) { 0 }
+        for (point in 0 until 24) {
+            val canonical = (23 - Side.WHITE.progress(point) + 24) % 24
+            val mirroredPoint = (0 until 24).first {
+                (23 - Side.BLACK.progress(it) + 24) % 24 == canonical
+            }
+            mirroredBoard[mirroredPoint] = -original.points[point]
+        }
+        val mirrored = Position(
+            mirroredBoard,
+            whiteOff = original.blackOff,
+            blackOff = original.whiteOff
+        )
+        val whiteFeatures = NeuralPositionEvaluator.encodeNardeAiCompatible(original, Side.WHITE)
+        val blackFeatures = NeuralPositionEvaluator.encodeNardeAiCompatible(mirrored, Side.BLACK)
+        assertTrue(whiteFeatures.contentEquals(blackFeatures))
+    }
+
+    @Test
     fun legacyEncoderRemainsDistinctForStackedCheckers() {
         val board = MutableList(24) { 0 }
         board[Side.WHITE.head] = 7
