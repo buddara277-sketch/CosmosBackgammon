@@ -30,7 +30,7 @@ on:
         description: "Completed training workflow run ID containing the V2 checkpoint"
         required: true
         type: string
-        default: "48559103472"
+        default: "48593224489"
 
 permissions:
   contents: read
