@@ -23,7 +23,15 @@ class PairedTournamentTest {
         assertTrue("Frozen Orion128 asset is missing", orionFile.isFile)
         val seed = System.getProperty("cosmos.neural128.v0.seed")?.toIntOrNull() ?: 42
         val maxTurns = System.getProperty("cosmos.neural128.v0.maxTurns")?.toIntOrNull() ?: 700
-        val checkpointFile = File("build/neural-training-128/cosmos-narde-mlp-v2-latest.txt")\n        assertTrue("Trained V2 checkpoint is required for drift measurement", checkpointFile.isFile)\n        val v0Model = NeuralValueNetworkV2.fromOrionSnapshot(orionFile.readText())\n        val trainedModel = NeuralValueNetworkV2.deserialize(checkpointFile.readText())\n        val drift = trainedModel.driftFrom(v0Model)\n        NeuralExpectiminimax.resetDiagnostics()\n        val report = PairedTournament.runOrionV0AgainstOrion(orionFile.readText(), games, seed, maxTurns)\n        val decisionDiagnostics = NeuralExpectiminimax.diagnostics()\n        val pairSplit = PairedTournament.lastPairSplit
+        val checkpointFile = File("build/neural-training-128/cosmos-narde-mlp-v2-latest.txt")
+        assertTrue("Trained V2 checkpoint is required for drift measurement", checkpointFile.isFile)
+        val v0Model = NeuralValueNetworkV2.fromOrionSnapshot(orionFile.readText())
+        val trainedModel = NeuralValueNetworkV2.deserialize(checkpointFile.readText())
+        val drift = trainedModel.driftFrom(v0Model)
+        NeuralExpectiminimax.resetDiagnostics()
+        val report = PairedTournament.runOrionV0AgainstOrion(orionFile.readText(), games, seed, maxTurns)
+        val decisionDiagnostics = NeuralExpectiminimax.diagnostics()
+        val pairSplit = PairedTournament.lastPairSplit
         val output = buildString {
             appendLine("ORION TRANSFER V0 vs ORION128 (ZERO TRAINING)")
             appendLine("games=${report.games}")
@@ -32,7 +40,18 @@ class PairedTournamentTest {
             appendLine("orionWins=${report.orionWins}")
             appendLine("winRate=${report.winRate}")
             appendLine("wilsonLower95=${report.confidenceLower95}")
-            appendLine("averageTurns=${report.averageTurns}")\n            appendLine("pairs_1_1=${pairSplit.first}")\n            appendLine("pairs_2_0=${pairSplit.second}")\n            appendLine("drift_layer1_relative=${drift[0].relativeNorm}")\n            appendLine("drift_layer1_cosine=${drift[0].cosineSimilarity}")\n            appendLine("drift_layer2_relative=${drift[1].relativeNorm}")\n            appendLine("drift_layer2_cosine=${drift[1].cosineSimilarity}")\n            appendLine("drift_output_relative=${drift[2].relativeNorm}")\n            appendLine("drift_output_cosine=${drift[2].cosineSimilarity}")\n            appendLine("decisions=${decisionDiagnostics.decisions}")\n            appendLine("near_ties_lt_1e-4=${decisionDiagnostics.nearTies}")\n            appendLine("near_tie_rate=${decisionDiagnostics.nearTieRate}")
+            appendLine("averageTurns=${report.averageTurns}")
+            appendLine("pairs_1_1=${pairSplit.first}")
+            appendLine("pairs_2_0=${pairSplit.second}")
+            appendLine("drift_layer1_relative=${drift[0].relativeNorm}")
+            appendLine("drift_layer1_cosine=${drift[0].cosineSimilarity}")
+            appendLine("drift_layer2_relative=${drift[1].relativeNorm}")
+            appendLine("drift_layer2_cosine=${drift[1].cosineSimilarity}")
+            appendLine("drift_output_relative=${drift[2].relativeNorm}")
+            appendLine("drift_output_cosine=${drift[2].cosineSimilarity}")
+            appendLine("decisions=${decisionDiagnostics.decisions}")
+            appendLine("near_ties_lt_1e-4=${decisionDiagnostics.nearTies}")
+            appendLine("near_tie_rate=${decisionDiagnostics.nearTieRate}")
             appendLine("pairedSeeds=true")
             appendLine("colorSwap=true")
             appendLine("trainingGames=0")
@@ -111,7 +130,7 @@ class PairedTournamentTest {
             summaries += summary("NEURAL vs LEVEL $difficulty", report)
         }
 
-        val output = summaries.joinToString("\\n\\n")
+        val output = summaries.joinToString("\n\n")
         println(output)
         val reportFile = File("build/neural-training/neural-tournament-report.txt")
         reportFile.parentFile?.mkdirs()
