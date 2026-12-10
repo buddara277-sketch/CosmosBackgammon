@@ -29,6 +29,7 @@ class FeatureEncodingTests(unittest.TestCase):
         self.assertEqual(len(encoded[0].preferred_features), FEATURE_COUNT)
         self.assertEqual(len(encoded[0].other_features), FEATURE_COUNT)
         self.assertEqual(FEATURE_COUNT, POSITION_FEATURES + 4 * FEATURES_PER_MOVE)
+        self.assertEqual(FEATURE_COUNT, 294)
         self.assertNotEqual(encoded[0].preferred_features, encoded[0].other_features)
         self.assertEqual(encoded[0].score_margin, bundle.examples[0].score_margin)
 
@@ -43,6 +44,43 @@ class FeatureEncodingTests(unittest.TestCase):
         self.assertEqual(white[24:48], black[24:48])
         self.assertEqual(white[58 + 0], 1.0)
         self.assertEqual(black[58 + 0], 1.0)
+
+    def test_v2_features_are_diagonally_mirror_symmetric_for_random_positions(self):
+        import random
+
+        rng = random.Random(20261210)
+        for sample in range(100):
+            board = [0] * 24
+            # Construct legal 15-checker positions for both sides.
+            for _ in range(15):
+                board[rng.randrange(24)] += 1
+                board[rng.randrange(24)] -= 1
+            white_off = rng.randrange(0, 6)
+            black_off = rng.randrange(0, 6)
+            # Rebalance checker totals without changing the symmetry test.
+            while sum(max(v, 0) for v in board) + white_off != 15:
+                if sum(max(v, 0) for v in board) + white_off < 15:
+                    board[rng.randrange(24)] += 1
+                else:
+                    index = next(i for i, v in enumerate(board) if v > 0)
+                    board[index] -= 1
+            while sum(max(-v, 0) for v in board) + black_off != 15:
+                if sum(max(-v, 0) for v in board) + black_off < 15:
+                    board[rng.randrange(24)] -= 1
+                else:
+                    index = next(i for i, v in enumerate(board) if v < 0)
+                    board[index] += 1
+
+            white_position = PositionSnapshot(tuple(board), white_off, black_off)
+            rotated = tuple(-board[(i + 12) % 24] for i in range(24))
+            black_position = PositionSnapshot(rotated, black_off, white_off)
+            white = encode_candidate(white_position, "WHITE", (1, 2), 0, False,
+                                     ((0, 1, 1),))
+            # Rotate the same legal action and swap the perspective.
+            black = encode_candidate(black_position, "BLACK", (1, 2), 0, False,
+                                     ((12, 13, 1),))
+            self.assertEqual(len(white), 294)
+            self.assertEqual(white, black, f"mirror mismatch in sample {sample}")
 
     def test_borne_off_destination_has_dedicated_slot(self):
         board = [0] * 24
