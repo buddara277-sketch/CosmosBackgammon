@@ -56,7 +56,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Download existing V2 checkpoint artifact
+      - name: Download existing V2 checkpoint artifact for champion match
         if: ${{ inputs.run_orion_match_only }}
         uses: actions/download-artifact@v4
         with:
@@ -80,7 +80,16 @@ jobs:
           -Dcosmos.neural128.champion.games=100
           -Dcosmos.neural128.champion.seed=42
           -Dcosmos.neural128.maxTurns=700
-      - name: Download original trained V2 checkpoint for drift analysis\n        if: ${{ inputs.run_orion_v0_match_only }}\n        uses: actions/download-artifact@v4\n        with:\n          name: cosmos-neural128-smoke-and-orion-match\n          run-id: ${{ inputs.source_run_id }}\n          github-token: ${{ github.token }}\n          repository: ${{ github.repository }}\n          path: app/build/neural-training-128\n      - name: Run 100-game zero-training Orion transfer V0 control
+      - name: Download original trained V2 checkpoint for drift analysis
+        if: ${{ inputs.run_orion_v0_match_only }}
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-smoke-and-orion-match
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128
+      - name: Run 100-game zero-training Orion transfer V0 control
         if: ${{ inputs.run_orion_v0_match_only }}
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
