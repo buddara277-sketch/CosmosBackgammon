@@ -133,6 +133,13 @@ fun main() {
         "a broken six-point blockade must not count the checker as trapped"
     }
 
+    check(
+        StrategicPositionFeatures.evaluation(Position(brokenSevenPointBlock), Side.WHITE) >
+            StrategicPositionFeatures.evaluation(Position(sevenPointBlock), Side.WHITE)
+    ) {
+        "breaking the opponent blockade must improve the trapped side's strategic evaluation"
+    }
+
     // The evaluator must reward a real six-point prime for the side that owns it.
     val noPrimeBoard = MutableList(24) { 0 }
     noPrimeBoard[0] = 15
