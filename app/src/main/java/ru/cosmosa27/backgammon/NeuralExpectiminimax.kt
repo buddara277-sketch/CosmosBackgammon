@@ -28,6 +28,14 @@ internal object NeuralExpectiminimax {
         }
     }
 
+    internal data class DecisionDiagnostics(val decisions: Long, val nearTies: Long) {
+        val nearTieRate: Double get() = if (decisions == 0L) 0.0 else nearTies.toDouble() / decisions
+    }
+    private var diagnosticDecisions = 0L
+    private var diagnosticNearTies = 0L
+    internal fun resetDiagnostics() { diagnosticDecisions = 0L; diagnosticNearTies = 0L }
+    internal fun diagnostics() = DecisionDiagnostics(diagnosticDecisions, diagnosticNearTies)
+
     private data class Key(
         val points: List<Int>,
         val whiteOff: Int,
@@ -68,7 +76,7 @@ internal object NeuralExpectiminimax {
                 bestPath = path
             }
         }
-        return bestPath.first().takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
+        if (paths.size >= 2) {\n            diagnosticDecisions++\n            if (bestValue - secondBestValue < 1e-4) diagnosticNearTies++\n        }\n        return bestPath.first().takeIf { it in legalFirstMoves } ?: legalFirstMoves.first()
     }
 
     private fun expect(
