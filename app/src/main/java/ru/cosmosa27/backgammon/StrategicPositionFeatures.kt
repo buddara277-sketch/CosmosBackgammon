@@ -92,10 +92,10 @@ internal object StrategicPositionFeatures {
     /** Positive values favor the requested side; weights are deliberately conservative. */
     fun evaluation(position: Position, side: Side): Double {
         val f = encode(position, side)
-        return
-            f[0] * 1.8 + f[2] * -1.35 + f[4] * 3.2 + f[6] * 2.2 +
-            f[8] * -2.0 + f[10] * -3.0 -
-            f[1] * 1.8 - f[3] * -1.35 - f[5] * 3.2 - f[7] * 2.2 -
-            f[9] * -2.0 - f[11] * -3.0
+        fun score(offset: Int) =
+            f[offset] * 1.8 - f[offset + 2] * 1.35 +
+            f[offset + 4] * 3.2 + f[offset + 6] * 2.2 -
+            f[offset + 8] * 2.0 - f[offset + 10] * 3.0
+        return score(0) - score(1)
     }
 }
