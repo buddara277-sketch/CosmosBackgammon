@@ -114,24 +114,18 @@ def encode_candidate(
                 best = max(best, max_prime(moved))
         return best
 
-    def blocked_behind(own_counts: Sequence[int], enemy_counts: Sequence[int]) -> int:
-        # Count own checkers whose forward route is covered by an enemy six-prime.
-        enemy_relative = [0] * 24
-        own_relative = [0] * 24
-        for absolute in range(24):
-            enemy_relative[(absolute - (12 if sign == 1 else 0)) % 24] = enemy_counts[absolute]
-            own_relative[(absolute - (0 if sign == 1 else 12)) % 24] = own_counts[absolute]
+    def blocked_behind(own_relative: Sequence[int], enemy_relative: Sequence[int]) -> int:
         covered = 0
-        for start in range(19):
+        for start in range(24):
             if all(enemy_relative[(start + offset) % 24] > 0 for offset in range(6)):
-                for progress in range(start):
-                    covered += own_relative[progress]
+                covered += sum(own_relative[:start])
         return min(15, covered)
 
     own_counts = relative_counts(sign)
     opponent_counts = relative_counts(-sign)
-    own_relative = [own_counts[(head + i) % 24] for i in range(24)]
+    own_head = head
     opponent_head = 12 if side_to_move == "WHITE" else 0
+    own_relative = [own_counts[(own_head + i) % 24] for i in range(24)]
     opponent_relative = [opponent_counts[(opponent_head + i) % 24] for i in range(24)]
     features.extend((
         sum(value > 0 for value in own_relative) / 24.0,
@@ -144,16 +138,18 @@ def encode_candidate(
         prime_potential(opponent_relative) / 6.0,
         sum(1 for progress in range(18, 24)
             if own_relative[progress] == 0 and any(
-                opponent_relative[source] > 0 and 1 <= (progress - source) % 24 <= 6
+                opponent_counts[source] > 0 and
+                1 <= (own_head + progress - source) % 24 <= 6
                 for source in range(24)
             )) / 6.0,
         sum(1 for progress in range(18, 24)
             if opponent_relative[progress] == 0 and any(
-                own_relative[source] > 0 and 1 <= (progress - source) % 24 <= 6
+                own_counts[source] > 0 and
+                1 <= (opponent_head + progress - source) % 24 <= 6
                 for source in range(24)
             )) / 6.0,
-        blocked_behind(own_counts, opponent_counts) / 15.0,
-        blocked_behind(opponent_counts, own_counts) / 15.0,
+        blocked_behind(own_relative, opponent_relative) / 15.0,
+        blocked_behind(opponent_relative, own_relative) / 15.0,
     ))
 
     available_dice = Counter(dice)
