@@ -70,7 +70,7 @@ internal object PairedTournament {
         return ChampionReport(games, completed, candidateWins, orionWins, winRate, lower, completed == games && lower > 0.5, if (completed == 0) 0.0 else totalTurns.toDouble() / completed)
     }
 
-    internal fun wilsonLowerBound(wins: Int, games: Int): Double {
+    internal var lastPairSplit: Pair<Int, Int> = 0 to 0\n        private set\n\n    internal fun wilsonLowerBound(wins: Int, games: Int): Double {
         require(wins in 0..games && games >= 0)
         if (games == 0) return 0.0
         val z = 1.959963984540054
