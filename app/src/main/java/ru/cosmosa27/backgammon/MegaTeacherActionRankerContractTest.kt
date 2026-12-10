@@ -84,6 +84,14 @@ fun main() {
         "prime potential must reject opponent-occupied destinations"
     }
 
+    val initialStrategic = StrategicPositionFeatures.encode(Position.initial(), Side.WHITE)
+    check(kotlin.math.abs(initialStrategic[8] - 1f / 6f) < 1e-6) {
+        "opponent entry into the white home must use opponent-relative coordinates"
+    }
+    check(kotlin.math.abs(initialStrategic[9] - 1f / 6f) < 1e-6) {
+        "white entry into the black home must use white-relative coordinates"
+    }
+
     // The evaluator must reward a real six-point prime for the side that owns it.
     val noPrimeBoard = MutableList(24) { 0 }
     noPrimeBoard[0] = 15
