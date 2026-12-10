@@ -16,6 +16,48 @@ class PairedTournamentTest {
     }
 
     @Test
+    fun compareV2CheckpointAgainstOrion128WhenRequested() {
+        val games = System.getProperty("cosmos.neural128.champion.games")?.toIntOrNull() ?: 0
+        assumeTrue("Set -Dcosmos.neural128.champion.games=100 to run the Orion128 match", games > 0)
+
+        val modelFile = File("build/neural-training-128/cosmos-narde-mlp-v2-latest.txt")
+        assertTrue("V2 checkpoint is missing: ${modelFile.absolutePath}", modelFile.isFile)
+        val orionCandidates = listOf(
+            File("src/main/assets/orion128.txt"),
+            File("app/src/main/assets/orion128.txt")
+        )
+        val orionFile = orionCandidates.firstOrNull { it.isFile }
+        assertTrue("Frozen Orion128 asset is missing", orionFile != null)
+        val seed = System.getProperty("cosmos.neural128.champion.seed")?.toIntOrNull() ?: 42
+        val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
+        val report = PairedTournament.runAgainstOrion(
+            candidateSnapshot = modelFile.readText(),
+            orionSnapshot = orionFile!!.readText(),
+            games = games,
+            seed = seed,
+            maxTurnsPerGame = maxTurns
+        )
+        val output = buildString {
+            appendLine("V2 CANDIDATE vs ORION128")
+            appendLine("games=${report.games}")
+            appendLine("completed=${report.completedGames}")
+            appendLine("candidateWins=${report.candidateWins}")
+            appendLine("orionWins=${report.orionWins}")
+            appendLine("winRate=${report.winRate}")
+            appendLine("wilsonLower95=${report.confidenceLower95}")
+            appendLine("champion=${report.qualifiesAsChampion}")
+            appendLine("averageTurns=${report.averageTurns}")
+            appendLine("pairedSeeds=true")
+            appendLine("colorSwap=true")
+        }
+        println(output)
+        val reportFile = File("build/neural-training-128/orion128-champion-report.txt")
+        reportFile.parentFile?.mkdirs()
+        reportFile.writeText(output)
+        assertEquals("All paired games must finish", games, report.completedGames)
+    }
+
+    @Test
     fun compareNeuralAgainstLevelsOneAndFiveWhenRequested() {
         val games = System.getProperty("cosmos.neural.tournament.games")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.neural.tournament.games=100 to run the tournament", games > 0)
