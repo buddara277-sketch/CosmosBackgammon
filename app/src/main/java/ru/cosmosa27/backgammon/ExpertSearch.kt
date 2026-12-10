@@ -17,6 +17,13 @@ internal data class ExpertCandidateScore(
     val rootCandidatesConsidered: Int
 )
 
+internal data class ExpertAblationCandidate(
+    val path: List<Move>,
+    val baselineScore: Double,
+    val strategicDelta: Double,
+    val fullScore: Double
+)
+
 internal object ExpertSearch {
     private data class DiceRoll(val dice: List<Int>, val weight: Int)
     private data class Key(
@@ -251,6 +258,31 @@ internal object ExpertSearch {
         return baseline + if (includeStrategicFeatures) {
             StrategicPositionFeatures.evaluation(position, perspective) * 8.0
         } else 0.0
+    }
+
+    /**
+     * Deterministic root-ranking comparison. Every item is a production-legal
+     * full-turn path; scores differ only by the optional v2 strategic layer.
+     * This intentionally excludes expectiminimax so ranking drift is isolated.
+     */
+    internal fun rankCandidatesForAblation(
+        position: Position,
+        side: Side,
+        dice: List<Int>,
+        headMoves: Int,
+        allowTwoFromHead: Boolean
+    ): List<ExpertAblationCandidate> {
+        val paths = Rules.legalMovePaths(position, side, dice, headMoves, allowTwoFromHead)
+            .filter { it.isNotEmpty() }
+        return paths.map { path ->
+            val next = applyPath(position, side, path)
+            val baseline = evaluateForAblation(next, side, includeStrategicFeatures = false)
+            val full = evaluateForAblation(next, side, includeStrategicFeatures = true)
+            ExpertAblationCandidate(path, baseline, full - baseline, full)
+        }.distinctBy { candidate ->
+            val next = applyPath(position, side, candidate.path)
+            PositionKey(next.points, next.whiteOff, next.blackOff)
+        }
     }
 
     private fun evaluate(position: Position, perspective: Side): Double =
