@@ -61,10 +61,10 @@ fun main() {
             "encoder and search strategic features diverged in sample $sample"
         }
         check(kotlin.math.abs(
-            StrategicPositionFeatures.evaluation(Position(board, 0, 0), Side.WHITE) +
+            StrategicPositionFeatures.evaluation(Position(board, 0, 0), Side.WHITE) -
                 StrategicPositionFeatures.evaluation(Position(rotated, 0, 0), Side.BLACK)
         ) < 1e-6) {
-            "strategic evaluator is not color-symmetric in sample $sample"
+            "side-relative strategic evaluator changed under color rotation in sample $sample"
         }
     }
 
