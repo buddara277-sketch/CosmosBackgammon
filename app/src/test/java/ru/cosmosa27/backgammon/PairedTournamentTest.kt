@@ -69,41 +69,60 @@ class PairedTournamentTest {
         val games = System.getProperty("cosmos.neural128.champion.games")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.neural128.champion.games=100 to run the Orion128 match", games > 0)
 
-        val modelFile = File("build/neural-training-128/cosmos-narde-mlp-v2-latest.txt")
-        assertTrue("V2 checkpoint is missing: ${modelFile.absolutePath}", modelFile.isFile)
+        val checkpointGames = System.getProperty("cosmos.neural128.champion.checkpoints")
+            ?.split(",")
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.also { require(it.isNotEmpty()) { "No valid checkpoint game numbers supplied" } }
+            ?: emptyList()
         val orionCandidates = listOf(
             File("src/main/assets/orion128.txt"),
             File("app/src/main/assets/orion128.txt")
         )
         val orionFile = orionCandidates.firstOrNull { it.isFile }
         assertTrue("Frozen Orion128 asset is missing", orionFile != null)
+        val orionSnapshot = orionFile!!.readText()
         val seed = System.getProperty("cosmos.neural128.champion.seed")?.toIntOrNull() ?: 42
         val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
-        val report = PairedTournament.runAgainstOrion(
-            candidateSnapshot = modelFile.readText(),
-            orionSnapshot = orionFile!!.readText(),
-            games = games,
-            seed = seed,
-            maxTurnsPerGame = maxTurns
-        )
-        val output = buildString {
-            appendLine("V2 CANDIDATE vs ORION128")
-            appendLine("games=${report.games}")
-            appendLine("completed=${report.completedGames}")
-            appendLine("candidateWins=${report.candidateWins}")
-            appendLine("orionWins=${report.orionWins}")
-            appendLine("winRate=${report.winRate}")
-            appendLine("wilsonLower95=${report.confidenceLower95}")
-            appendLine("champion=${report.qualifiesAsChampion}")
-            appendLine("averageTurns=${report.averageTurns}")
-            appendLine("pairedSeeds=true")
-            appendLine("colorSwap=true")
+        val directory = File("build/neural-training-128")
+        directory.mkdirs()
+        val summary = StringBuilder()
+
+        val checkpoints = if (checkpointGames.isEmpty()) listOf(0) else checkpointGames
+        for (checkpoint in checkpoints) {
+            val modelFile = if (checkpoint == 0) {
+                File(directory, "cosmos-narde-mlp-v2-latest.txt")
+            } else {
+                File(directory, "v2_${checkpoint}g.txt")
+            }
+            assertTrue("V2 checkpoint is missing: ${modelFile.absolutePath}", modelFile.isFile)
+            val report = PairedTournament.runAgainstOrion(
+                candidateSnapshot = modelFile.readText(),
+                orionSnapshot = orionSnapshot,
+                games = games,
+                seed = seed,
+                maxTurnsPerGame = maxTurns
+            )
+            val label = if (checkpoint == 0) "latest" else "${checkpoint}g"
+            val output = buildString {
+                appendLine("V2 CANDIDATE vs ORION128")
+                appendLine("checkpointGames=$label")
+                appendLine("games=${report.games}")
+                appendLine("completed=${report.completedGames}")
+                appendLine("candidateWins=${report.candidateWins}")
+                appendLine("orionWins=${report.orionWins}")
+                appendLine("winRate=${report.winRate}")
+                appendLine("wilsonLower95=${report.confidenceLower95}")
+                appendLine("champion=${report.qualifiesAsChampion}")
+                appendLine("averageTurns=${report.averageTurns}")
+                appendLine("pairedSeeds=true")
+                appendLine("colorSwap=true")
+            }
+            println(output)
+            File(directory, "orion128-champion-$label-report.txt").writeText(output)
+            summary.appendLine("checkpointGames=$label,candidateWins=${report.candidateWins},orionWins=${report.orionWins},winRate=${report.winRate},wilsonLower95=${report.confidenceLower95}")
+            assertEquals("All paired games must finish for checkpoint $label", games, report.completedGames)
         }
-        println(output)
-        val reportFile = File("build/neural-training-128/orion128-champion-report.txt")
-        reportFile.parentFile?.mkdirs()
-        reportFile.writeText(output)
-        assertEquals("All paired games must finish", games, report.completedGames)
+        File(directory, "orion128-checkpoint-tournament-summary.txt").writeText(summary.toString())
     }
 
     @Test
