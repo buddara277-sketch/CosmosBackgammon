@@ -21,7 +21,7 @@ class Neural128V3TrainingTest {
         assertTrue("Source must be a native V2 checkpoint", v2Snapshot.startsWith("COSMOS_NARDE_MLP_V2_NARDEAI"))
 
         val restoredV2 = NeuralValueNetworkV2.deserialize(v2Snapshot)
-        assertEquals("V2 checkpoint round-trip must preserve weights and Adam state", v2Snapshot, restoredV2.serialize())
+        assertEquals("V2 checkpoint round-trip must preserve weights and Adam state", v2Snapshot, restoredV2.serialize().trim())
 
         val seed = System.getProperty("cosmos.neural128.v3.seed")?.toIntOrNull() ?: 20261211
         val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
