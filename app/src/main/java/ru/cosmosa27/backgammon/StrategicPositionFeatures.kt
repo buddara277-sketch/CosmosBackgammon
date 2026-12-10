@@ -46,13 +46,15 @@ internal object StrategicPositionFeatures {
             return best
         }
         fun blockedBehind(own: List<Int>, enemy: List<Int>): Int {
-            var covered = 0
-            for (start in 0 until 24) {
-                if (start <= 18 && (0..5).all { enemy[start + it] > 0 }) {
-                    for (progress in 0 until start) covered += own[progress]
+            // Count each trapped checker once, even when an enemy run contains
+            // overlapping six-point windows (a seven-point prime has two).
+            return (0 until 24).sumOf { progress ->
+                if (own[progress] <= 0) return@sumOf 0
+                val trapped = (0..18).any { start ->
+                    progress < start && (0..5).all { enemy[start + it] > 0 }
                 }
-            }
-            return covered.coerceAtMost(15)
+                if (trapped) own[progress] else 0
+            }.coerceAtMost(15)
         }
 
         val ownAbsolute = counts(side)
