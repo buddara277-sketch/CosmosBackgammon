@@ -148,12 +148,13 @@ internal object Neural128Training {
                 fresh += sample
                 replay.addLast(sample)
                 if (replay.size > 50000) replay.removeFirst()
+                // z-balance measures terminal game outcomes, not the fractional TD(lambda) targets.
                 if (current.side == Side.WHITE) {
                     whiteCount++
-                    if (target >= 0.5) whitePositive++
+                    if (result.winner == Side.WHITE) whitePositive++
                 } else {
                     blackCount++
-                    if (target >= 0.5) blackPositive++
+                    if (result.winner == Side.BLACK) blackPositive++
                 }
             }
             positionCount += fresh.size
