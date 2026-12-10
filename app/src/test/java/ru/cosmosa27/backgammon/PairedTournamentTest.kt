@@ -9,6 +9,13 @@ import java.io.File
 /** Opt-in 100-game paired benchmark against levels 1-5 and neural self-play. */
 class PairedTournamentTest {
     @Test
+    fun championRuleRequiresWilsonLowerBoundAboveFiftyPercent() {
+        assertTrue(PairedTournament.wilsonLowerBound(110, 200) < 0.5)
+        assertTrue(PairedTournament.wilsonLowerBound(220, 400) > 0.5)
+        assertTrue(PairedTournament.wilsonLowerBound(114, 200) > 0.5)
+    }
+
+    @Test
     fun compareNeuralAgainstLevelsOneAndFiveWhenRequested() {
         val games = System.getProperty("cosmos.neural.tournament.games")?.toIntOrNull() ?: 0
         assumeTrue("Set -Dcosmos.neural.tournament.games=100 to run the tournament", games > 0)
