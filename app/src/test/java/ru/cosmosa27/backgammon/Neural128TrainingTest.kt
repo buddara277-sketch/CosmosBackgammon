@@ -66,6 +66,9 @@ class Neural128TrainingTest {
             File(directory, "v2_${game}g.txt").writeText(snapshot)
         }
         File(directory, "cosmos-narde-mlp-v2-latest.txt").writeText(report.latestSnapshot)
+        val referenceModel = NeuralValueNetworkV2.fromOrionSnapshot(initial!!)
+        val trainedModel = NeuralValueNetworkV2.deserialize(report.latestSnapshot)
+        val drift = trainedModel.driftFrom(referenceModel)
         val reportText = buildString {
             appendLine("COSMOS 128x128 TWO-SIDED TD-LAMBDA")
             appendLine("architecture=194-128-128-1")
@@ -84,6 +87,13 @@ class Neural128TrainingTest {
             appendLine("initializationDiagnostic=${report.initializationDiagnostic}")
             appendLine("outputRange=${report.outputMin}..${report.outputMax}")
             appendLine("outputMean=${report.outputMean}")
+            appendLine("driftLayer1Relative=${drift[0].relativeNorm}")
+            appendLine("driftLayer1Cosine=${drift[0].cosineSimilarity}")
+            appendLine("driftLayer2Relative=${drift[1].relativeNorm}")
+            appendLine("driftLayer2Cosine=${drift[1].cosineSimilarity}")
+            appendLine("driftOutputRelative=${drift[2].relativeNorm}")
+            appendLine("driftOutputCosine=${drift[2].cosineSimilarity}")
+            appendLine("checkpointIntervalGames=500")
             appendLine()
             append(report.diagnostics)
         }
