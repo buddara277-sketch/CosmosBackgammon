@@ -35,7 +35,11 @@ internal object PairedTournament {
         val winRate: Double,
         val confidenceLower95: Double,
         val qualifiesAsChampion: Boolean,
-        val averageTurns: Double
+        val averageTurns: Double,
+        val candidateWhiteWins: Int,
+        val candidateBlackWins: Int,
+        val tiedPairs: Int,
+        val decisivePairs: Int
     )
 
     /**
@@ -62,6 +66,8 @@ internal object PairedTournament {
         var completed = 0
         var candidateWins = 0
         var orionWins = 0
+        var candidateWhiteWins = 0
+        var candidateBlackWins = 0
         var totalTurns = 0
         var tiedPairs = 0
         var decisivePairs = 0
@@ -72,14 +78,32 @@ internal object PairedTournament {
                 val result = playCandidateAgainstOrion(candidate, baseline, candidateSide, Random(pairSeed), maxTurnsPerGame) ?: continue
                 completed++
                 totalTurns += result.second
-                if (result.first == candidateSide) candidateWins++ else orionWins++
+                if (result.first == candidateSide) {
+                    candidateWins++
+                    if (candidateSide == Side.WHITE) candidateWhiteWins++ else candidateBlackWins++
+                } else {
+                    orionWins++
+                }
             }
             if (candidateWins - winsBeforePair == 1) tiedPairs++ else decisivePairs++
         }
         lastPairSplit = tiedPairs to decisivePairs
         val winRate = if (completed == 0) 0.0 else candidateWins.toDouble() / completed
         val lower = wilsonLowerBound(candidateWins, completed)
-        return ChampionReport(games, completed, candidateWins, orionWins, winRate, lower, completed == games && lower > 0.5, if (completed == 0) 0.0 else totalTurns.toDouble() / completed)
+        return ChampionReport(
+            games = games,
+            completedGames = completed,
+            candidateWins = candidateWins,
+            orionWins = orionWins,
+            winRate = winRate,
+            confidenceLower95 = lower,
+            qualifiesAsChampion = completed == games && lower > 0.5,
+            averageTurns = if (completed == 0) 0.0 else totalTurns.toDouble() / completed,
+            candidateWhiteWins = candidateWhiteWins,
+            candidateBlackWins = candidateBlackWins,
+            tiedPairs = tiedPairs,
+            decisivePairs = decisivePairs
+        )
     }
 
     internal var lastPairSplit: Pair<Int, Int> = 0 to 0
