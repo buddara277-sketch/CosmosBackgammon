@@ -432,6 +432,12 @@ fun main() {
             "|full=" + String.format(java.util.Locale.US, "%.4f", runnerCandidate.fullScore) +
             " split_excess=" + splitFeatures[2] + " runner_excess=" + runnerFeatures[2]
     )
+    check(splitCandidate.path.size == 2 && runnerCandidate.path.size == 2) {
+        "stack split and runner alternatives must consume the same two-die full turn"
+    }
+    check(splitCandidate.fullScore > runnerCandidate.fullScore) {
+        "strategic evaluator must rank the legal stack-splitting alternative above the runner"
+    }
     check(splitCandidate.strategicDelta.isFinite() && runnerCandidate.strategicDelta.isFinite())
 
     println("MEGA_TEACHER_RANKER_CONTRACT_PASS: parser, 294-feature parity, both sides, bear-off, scalar inference, Alice ablation and legal reranking")
