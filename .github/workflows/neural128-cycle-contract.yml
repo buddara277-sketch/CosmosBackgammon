@@ -10,6 +10,9 @@ on:
       - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralPositionEvaluator.kt'
       - 'app/src/test/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2Test.kt'
       - 'app/src/test/java/ru/cosmosa27/backgammon/Neural128TrainingTest.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/NardeAiFeatureCompatibilityTest.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/PairedTournamentTest.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/PairedTournament.kt'
       - '.github/workflows/neural128-cycle-contract.yml'
   workflow_dispatch:
 
