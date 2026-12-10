@@ -11,13 +11,18 @@ on:
           - NO
           - RUN_5000_GAME_TRAINING
         default: NO
+      run_checkpoint_curve:
+        description: "Run the 100-game Orion128 curve on selected saved checkpoints"
+        required: true
+        type: boolean
+        default: false
       run_orion_v0_match_only:
         description: "Run the zero-training Orion-to-V2 transfer control match"
         required: true
         type: boolean
         default: false
       run_orion_match_only:
-        description: "Use an existing smoke artifact and run only the 100-game Orion128 match"
+        description: "Use an existing smoke artifact and run a 400-game V2 confirmation match"
         required: true
         type: boolean
         default: false
@@ -57,7 +62,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Download existing V2 checkpoint artifact for champion match
-        if: ${{ inputs.run_orion_match_only }}
+        if: ${{ inputs.run_orion_match_only || inputs.run_checkpoint_curve }}
         uses: actions/download-artifact@v4
         with:
           name: cosmos-neural128-smoke-and-orion-match
@@ -73,13 +78,21 @@ jobs:
           -Dcosmos.neural128.seed=42
           -Dcosmos.neural128.maxTurns=700
       - name: Run 100-game paired Orion128 checkpoint matches (every 500 games)
-        if: ${{ (inputs.confirm_training == 'RUN_5000_GAME_TRAINING' || inputs.run_orion_match_only) && !inputs.run_orion_v0_match_only }}
+        if: ${{ (inputs.confirm_training == 'RUN_5000_GAME_TRAINING' || inputs.run_checkpoint_curve) && !inputs.run_orion_v0_match_only }}
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.PairedTournamentTest
           -Dcosmos.neural128.champion.games=100
-          -Dcosmos.neural128.champion.checkpoints=500,1000,1500,2000,2500,3000,3500,4000,4500,5000
-          -Dcosmos.neural128.champion.seed=42
+          -Dcosmos.neural128.champion.checkpoints=500,1000,2000,3500,5000
+          -Dcosmos.neural128.champion.seed=20261210
+          -Dcosmos.neural128.maxTurns=700
+      - name: Run 400-game paired V2 confirmation match against Orion128
+        if: ${{ inputs.run_orion_match_only && !inputs.run_orion_v0_match_only }}
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.PairedTournamentTest
+          -Dcosmos.neural128.champion.games=400
+          -Dcosmos.neural128.champion.seed=20261210
           -Dcosmos.neural128.maxTurns=700
       - name: Download original trained V2 checkpoint for drift analysis
         if: ${{ inputs.run_orion_v0_match_only }}
