@@ -47,11 +47,18 @@ internal object PairedTournament {
 
     /** Zero-training control: import the frozen Orion weights into V2 without optimizer updates. */
     fun runOrionV0AgainstOrion(orionSnapshot: String, games: Int = 100, seed: Int = 42, maxTurnsPerGame: Int = 700): ChampionReport =
-        runAgainstOrionModels(NeuralValueNetworkV2.fromOrionSnapshot(orionSnapshot), orionSnapshot, games, seed, maxTurnsPerGame)
+        runAgainstOrionModels(NeuralValueNetworkV2.fromOrionSnapshot(orionSnapshot), NeuralPositionEvaluator.deserialize(orionSnapshot), games, seed, maxTurnsPerGame)
 
-    private fun runAgainstOrionModels(candidate: NeuralValueNetworkV2, orionSnapshot: String, games: Int, seed: Int, maxTurnsPerGame: Int): ChampionReport {
+    /** Head-to-head between two native V2 checkpoints (e.g. V3 challenger vs V2 champion). */
+    fun runAgainstV2(candidateSnapshot: String, championSnapshot: String, games: Int = 400, seed: Int = 42, maxTurnsPerGame: Int = 700): ChampionReport =
+        runAgainstOrionModels(
+            NeuralValueNetworkV2.deserialize(candidateSnapshot),
+            NeuralValueNetworkV2.deserialize(championSnapshot),
+            games, seed, maxTurnsPerGame
+        )
+
+    private fun runAgainstOrionModels(candidate: NeuralValueNetworkV2, baseline: PositionValueEvaluator, games: Int, seed: Int, maxTurnsPerGame: Int): ChampionReport {
         require(games >= 2 && games % 2 == 0) { "Games must be even for paired color swaps" }
-        val orion = NeuralPositionEvaluator.deserialize(orionSnapshot)
         var completed = 0
         var candidateWins = 0
         var orionWins = 0
@@ -62,7 +69,7 @@ internal object PairedTournament {
             val pairSeed = seed + pair * 104729
             val winsBeforePair = candidateWins
             for (candidateSide in listOf(Side.WHITE, Side.BLACK)) {
-                val result = playCandidateAgainstOrion(candidate, orion, candidateSide, Random(pairSeed), maxTurnsPerGame) ?: continue
+                val result = playCandidateAgainstOrion(candidate, baseline, candidateSide, Random(pairSeed), maxTurnsPerGame) ?: continue
                 completed++
                 totalTurns += result.second
                 if (result.first == candidateSide) candidateWins++ else orionWins++
@@ -93,7 +100,7 @@ internal object PairedTournament {
 
     private fun playCandidateAgainstOrion(
         candidate: NeuralValueNetworkV2,
-        orion: NeuralPositionEvaluator,
+        baseline: PositionValueEvaluator,
         candidateSide: Side,
         random: Random,
         maxTurns: Int
@@ -125,7 +132,7 @@ internal object PairedTournament {
                 val legalFirstMoves = paths.mapNotNull { it.firstOrNull() }.distinct()
                 if (legalFirstMoves.isEmpty()) break
                 val evaluator: PositionValueEvaluator =
-                    if (side == candidateSide) candidate else orion
+                    if (side == candidateSide) candidate else baseline
                 val chosen = NeuralExpectiminimax.chooseMove(
                     position = position,
                     side = side,
