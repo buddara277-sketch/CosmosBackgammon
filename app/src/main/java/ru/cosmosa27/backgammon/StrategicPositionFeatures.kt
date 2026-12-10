@@ -33,7 +33,8 @@ internal object StrategicPositionFeatures {
             for (source in 0 until 24) {
                 if (values[source] <= 0) continue
                 for (distance in 1..6) {
-                    val target = (source + distance) % 24
+                    val target = source + distance
+                    if (target > 23) continue
                     // In long narde, a checker cannot land on an opponent-occupied point.
                     if (values[target] != 0 || enemy[target] != 0) continue
                     val moved = values.toMutableList()
@@ -58,16 +59,19 @@ internal object StrategicPositionFeatures {
         val opponentAbsolute = counts(side.opponent())
         val ownRelative = relative(ownAbsolute, side)
         val opponentRelative = relative(opponentAbsolute, side.opponent())
+        // For blockade/trapped counts, both sides must share the same board direction.
+        val opponentOnOwnTrack = relative(opponentAbsolute, side)
+        val ownOnOpponentTrack = relative(ownAbsolute, side.opponent())
 
         fun accessibleHomeEntries(targetSide: Side, enteringSide: Side): Int {
             var accessible = 0
-            for (progress in 18..23) {
-                val target = targetSide.pointAt(progress)
+            for (targetProgress in 18..23) {
+                val target = targetSide.pointAt(targetProgress)
                 if (post[target] * targetSide.sign != 0) continue
-                val canEnter = (0 until 24).any { sourceProgress ->
+                val canEnter = (0 until targetProgress).any { sourceProgress ->
                     val source = enteringSide.pointAt(sourceProgress)
                     post[source] * enteringSide.sign > 0 &&
-                        (1..6).any { die -> enteringSide.pointAt(sourceProgress + die) == target }
+                        (1..6).any { die -> sourceProgress + die == targetProgress }
                 }
                 if (canEnter) accessible++
             }
@@ -85,8 +89,8 @@ internal object StrategicPositionFeatures {
             primePotential(opponentRelative, ownRelative) / 6f,
             accessibleHomeEntries(side, side.opponent()) / 6f,
             accessibleHomeEntries(side.opponent(), side) / 6f,
-            blockedBehind(ownRelative, opponentRelative) / 15f,
-            blockedBehind(opponentRelative, ownRelative) / 15f
+            blockedBehind(ownRelative, opponentOnOwnTrack) / 15f,
+            blockedBehind(opponentRelative, ownOnOpponentTrack) / 15f
         )
     }
 
