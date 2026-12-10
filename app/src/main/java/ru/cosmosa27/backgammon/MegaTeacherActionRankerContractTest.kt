@@ -172,6 +172,65 @@ fun main() {
     ) < 1e-6)
     println("EVALUATOR_ABLATION: blocked baseline=$baselineBlocked full=$fullBlocked; released baseline=$baselineReleased full=$fullReleased")
 
+    // Tactical root ranking: compare legacy and v2-augmented scores over
+    // exactly the same production-legal full-turn candidates.
+    fun moveKey(path: List<Move>): String =
+        path.joinToString(";") { "${it.from},${it.to},${it.die}" }
+    fun verifyAblationRanking(label: String, position: Position, side: Side, dice: List<Int>) {
+        val legal = Rules.legalMovePaths(position, side, dice, 0)
+            .filter { it.isNotEmpty() }
+        val candidates = ExpertSearch.rankCandidatesForAblation(position, side, dice, 0, false)
+        check(candidates.isNotEmpty()) { "$label must expose legal full-turn candidates" }
+        check(candidates.all { it.path in legal }) { "$label ranking included a non-legal path" }
+        check(candidates.all {
+            kotlin.math.abs(it.fullScore - it.baselineScore - it.strategicDelta) < 1e-6 &&
+                it.baselineScore.isFinite() && it.fullScore.isFinite()
+        }) { "$label ablation scores must be finite and additive" }
+        val baselineOrder = candidates.sortedByDescending { it.baselineScore }
+        val fullOrder = candidates.sortedByDescending { it.fullScore }
+        val baselineTop = moveKey(baselineOrder.first().path)
+        val fullTop = moveKey(fullOrder.first().path)
+        var inversions = 0
+        for (i in candidates.indices) for (j in i + 1 until candidates.size) {
+            val a = candidates[i]
+            val b = candidates[j]
+            if ((a.baselineScore - b.baselineScore) * (a.fullScore - b.fullScore) < 0.0) inversions++
+        }
+        println("TACTICAL_ABLATION $label side=$side candidates=${candidates.size} rank_inversions=$inversions baseline_top=$baselineTop full_top=$fullTop")
+        // Mirror the same position and swap colors. The ranking score for every
+        // corresponding legal sequence must remain invariant.
+        val mirrored = Position(
+            List(24) { index -> -position.points[(index + 12) % 24] },
+            whiteOff = position.blackOff,
+            blackOff = position.whiteOff
+        )
+        val mirrorCandidates = ExpertSearch.rankCandidatesForAblation(
+            mirrored, side.opponent(), dice, 0, false
+        ).associateBy { moveKey(it.path) }
+        for (candidate in candidates) {
+            val mirroredPath = candidate.path.map { move ->
+                Move((move.from + 12) % 24, if (move.to == -1) -1 else (move.to + 12) % 24, move.die)
+            }
+            val counterpart = mirrorCandidates[moveKey(mirroredPath)]
+                ?: error("$label mirror is missing a legal corresponding path")
+            check(kotlin.math.abs(candidate.baselineScore - counterpart.baselineScore) < 1e-6)
+            check(kotlin.math.abs(candidate.fullScore - counterpart.fullScore) < 1e-6)
+        }
+    }
+
+    verifyAblationRanking("opening", Position.initial(), Side.WHITE, listOf(1, 2))
+    verifyAblationRanking("blockade", blockadePosition, Side.WHITE, listOf(1, 2))
+    val bearOffBoard = MutableList(24) { 0 }
+    bearOffBoard[18] = 1
+    bearOffBoard[20] = 2
+    bearOffBoard[23] = 2
+    bearOffBoard[6] = -1
+    bearOffBoard[8] = -2
+    bearOffBoard[11] = -2
+    val bearOffPosition = Position(bearOffBoard, whiteOff = 10, blackOff = 10)
+    check(bearOffPosition.checkers(Side.WHITE) == 15 && bearOffPosition.checkers(Side.BLACK) == 15)
+    verifyAblationRanking("bear-off", bearOffPosition, Side.WHITE, listOf(1, 6))
+
     // The evaluator must reward a real six-point prime for the side that owns it.
     val noPrimeBoard = MutableList(24) { 0 }
     noPrimeBoard[0] = 15
