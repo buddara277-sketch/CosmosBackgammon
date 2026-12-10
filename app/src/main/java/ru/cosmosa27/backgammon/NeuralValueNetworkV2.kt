@@ -30,6 +30,51 @@ internal class NeuralValueNetworkV2 private constructor(
          * Orion emits tanh(z) in [-1,1]; V2 emits sigmoid(logit) in [0,1].
          * Since sigmoid(2z) == (tanh(z)+1)/2, only the output layer is doubled.
          */
+        internal data class Initialization(
+            val model: NeuralValueNetworkV2,
+            val importedOrion: Boolean,
+            val diagnostic: String
+        )
+
+        /**
+         * Verifies the transferred network against the production Orion evaluator.
+         * Any parse, encoder, or numerical mismatch safely falls back to seeded random weights.
+         */
+        fun fromOrionSnapshotOrRandom(snapshot: String, seed: Int): Initialization {
+            return try {
+                val orion = NeuralPositionEvaluator.deserialize(snapshot)
+                val model = fromOrionSnapshot(snapshot)
+                val random = Random(seed)
+                val positions = ArrayList<Position>(257)
+                positions += Position.initial()
+                repeat(256) {
+                    val points = MutableList(24) { 0 }
+                    val order = (0 until 24).shuffled(random)
+                    for (index in 0 until 12) {
+                        points[order[index]] = if (index < 3) 2 else 1
+                        points[order[index + 12]] = -(if (index < 3) 2 else 1)
+                    }
+                    positions += Position(points, whiteOff = 0, blackOff = 0)
+                }
+                for (position in positions) {
+                    for (side in Side.values()) {
+                        val expected = (orion.value(position, side) + 1.0) / 2.0
+                        val actual = model.probability(position, side)
+                        require(kotlin.math.abs(actual - expected) < 1e-5) {
+                            "Orion transfer equivalence failed: expected=$expected actual=$actual"
+                        }
+                    }
+                }
+                Initialization(model, true, "Orion128 transfer verified on ${positions.size * 2} evaluations")
+            } catch (error: Exception) {
+                Initialization(
+                    create(seed),
+                    false,
+                    "Orion128 transfer rejected; seeded random initialization used: ${error.message}"
+                )
+            }
+        }
+
         fun fromOrionSnapshot(snapshot: String): NeuralValueNetworkV2 {
             val lines = snapshot.trim().lines()
             require(lines.firstOrNull() == "COSMOS_NARDE_MLP_NARDEAI_V1") {
