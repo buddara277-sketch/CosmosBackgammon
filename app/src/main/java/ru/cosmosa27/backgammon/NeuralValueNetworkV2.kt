@@ -8,7 +8,7 @@ import kotlin.random.Random
 
 /**
  * Независимая модель V2: 194 -> 128 -> 128 -> 1.
- * Выход — logit вероятности победы стороны, относительно которой закодирована позиция.
+ * Вход использует NardeAI-compatible encoder; выход — logit вероятности победы стороны.
  * Adam и его состояние сохраняются в checkpoint; старая V1-модель не изменяется.
  */
 internal class NeuralValueNetworkV2 private constructor(
@@ -20,7 +20,7 @@ internal class NeuralValueNetworkV2 private constructor(
     companion object {
         const val INPUTS = 194
         const val HIDDEN = 128
-        private const val MAGIC = "COSMOS_NARDE_MLP_V2"
+        private const val MAGIC = "COSMOS_NARDE_MLP_V2_NARDEAI"
 
         fun create(seed: Int = 20261207): NeuralValueNetworkV2 =
             NeuralValueNetworkV2(HIDDEN, seed, 0L, 0L)
