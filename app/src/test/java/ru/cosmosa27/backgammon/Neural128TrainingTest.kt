@@ -15,10 +15,16 @@ class Neural128TrainingTest {
 
         val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
         val seed = System.getProperty("cosmos.neural128.seed")?.toIntOrNull() ?: 42
-        val initial = System.getProperty("cosmos.neural128.orionSnapshot")
+        val explicitInitial = System.getProperty("cosmos.neural128.orionSnapshot")
             ?.let { File(it) }
             ?.takeIf { it.isFile }
             ?.readText()
+        val orionAsset = listOf(
+            File("src/main/assets/orion128.txt"),
+            File("app/src/main/assets/orion128.txt")
+        ).firstOrNull { it.isFile }
+        val initial = explicitInitial ?: orionAsset?.readText()
+        assertTrue("The smoke cycle must initialize from Orion128", initial?.startsWith("COSMOS_NARDE_MLP_NARDEAI_V1") == true)
         val report = Neural128Training.train(
             selfPlayGames = games,
             seed = seed,
