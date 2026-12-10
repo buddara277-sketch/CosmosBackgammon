@@ -196,7 +196,15 @@ fun main() {
             val b = candidates[j]
             if ((a.baselineScore - b.baselineScore) * (a.fullScore - b.fullScore) < 0.0) inversions++
         }
+        fun describe(candidate: ExpertAblationCandidate): String =
+            moveKey(candidate.path) + "|base=" + String.format(java.util.Locale.US, "%.4f", candidate.baselineScore) +
+                "|delta=" + String.format(java.util.Locale.US, "%.4f", candidate.strategicDelta) +
+                "|full=" + String.format(java.util.Locale.US, "%.4f", candidate.fullScore)
+        val baselineLeaders = baselineOrder.take(5).joinToString(" || ") { describe(it) }
+        val fullLeaders = fullOrder.take(5).joinToString(" || ") { describe(it) }
         println("TACTICAL_ABLATION $label side=$side candidates=${candidates.size} rank_inversions=$inversions baseline_top=$baselineTop full_top=$fullTop")
+        println("TACTICAL_BASELINE_TOP5 $label $baselineLeaders")
+        println("TACTICAL_FULL_TOP5 $label $fullLeaders")
         // Mirror the same position and swap colors. The ranking score for every
         // corresponding legal sequence must remain invariant.
         val mirrored = Position(
