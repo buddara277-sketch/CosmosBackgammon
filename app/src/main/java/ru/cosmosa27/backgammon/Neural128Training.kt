@@ -24,6 +24,25 @@ internal object Neural128Training {
         val averageTurns: Double
     )
 
+    internal fun terminalTarget(winner: Side, perspective: Side): Double =
+        if (winner == perspective) 1.0 else 0.0
+
+    /** Maps the next state's value into the current state's player perspective before TD(lambda). */
+    internal fun tdLambdaTarget(
+        currentSide: Side,
+        nextSide: Side,
+        nextProbability: Double,
+        futureReturn: Double,
+        lambda: Double
+    ): Double {
+        require(nextProbability in 0.0..1.0 && futureReturn in 0.0..1.0)
+        require(lambda in 0.0..1.0)
+        val samePerspective = nextSide == currentSide
+        val bootstrap = if (samePerspective) nextProbability else 1.0 - nextProbability
+        val continuation = if (samePerspective) futureReturn else 1.0 - futureReturn
+        return (1.0 - lambda) * bootstrap + lambda * continuation
+    }
+
     private data class PositionSample(val position: Position, val side: Side)
     private data class Sample(val features: FloatArray, val target: Double)
     private data class GameResult(
@@ -103,16 +122,17 @@ internal object Neural128Training {
             for (index in result.samples.indices.reversed()) {
                 val current = result.samples[index]
                 val target = if (index == result.samples.lastIndex) {
-                    if (result.winner == current.side) 1.0 else 0.0
+                    terminalTarget(result.winner, current.side)
                 } else {
                     val next = result.samples[index + 1]
-                    val nextReturnInCurrentPerspective =
-                        if (next.side == current.side) futureReturn else 1.0 - futureReturn
                     val nextProbability = model.probability(next.position, next.side)
-                    val bootstrapInCurrentPerspective =
-                        if (next.side == current.side) nextProbability else 1.0 - nextProbability
-                    (1.0 - lambda) * bootstrapInCurrentPerspective +
-                        lambda * nextReturnInCurrentPerspective
+                    tdLambdaTarget(
+                        currentSide = current.side,
+                        nextSide = next.side,
+                        nextProbability = nextProbability,
+                        futureReturn = futureReturn,
+                        lambda = lambda
+                    )
                 }
                 futureReturn = target
                 val sample = Sample(model.encode(current.position, current.side), target)
