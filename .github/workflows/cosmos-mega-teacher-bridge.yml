@@ -14,6 +14,8 @@ on:
       - 'app/src/main/java/ru/cosmosa27/backgammon/AliceEnsembleEvaluator.kt'
       - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralExpectiminimax.kt'
       - 'app/src/main/java/ru/cosmosa27/backgammon/MegaTeacherActionRanker.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/StrategicPositionFeatures.kt'
+      - 'tools/cosmos_mega_teacher/kotlin-bridge/build.gradle.kts'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - '.github/workflows/cosmos-mega-teacher-bridge.yml'
