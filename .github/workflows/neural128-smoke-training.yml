@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       confirm_training:
-        description: "Run 500 self-play games only when explicitly selected"
+        description: "Run 5000 self-play games and evaluate each 500-game checkpoint"
         required: true
         type: choice
         options:
           - NO
-          - RUN_500_GAME_SMOKE
+          - RUN_5000_GAME_TRAINING
         default: NO
       run_orion_v0_match_only:
         description: "Run the zero-training Orion-to-V2 transfer control match"
@@ -65,19 +65,20 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: app/build/neural-training-128
-      - name: Run 500-game two-sided TD(lambda) smoke
+      - name: Run 5000-game two-sided TD(lambda) training
         if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' }}
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace
-          -Dcosmos.neural128.games=500
+          -Dcosmos.neural128.games=5000
           -Dcosmos.neural128.seed=42
           -Dcosmos.neural128.maxTurns=700
-      - name: Run 100-game paired Orion128 champion match
+      - name: Run 100-game paired Orion128 checkpoint matches (every 500 games)
         if: ${{ (inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only) && !inputs.run_orion_v0_match_only }}
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.PairedTournamentTest
           -Dcosmos.neural128.champion.games=100
+          -Dcosmos.neural128.champion.checkpoints=500,1000,1500,2000,2500,3000,3500,4000,4500,5000
           -Dcosmos.neural128.champion.seed=42
           -Dcosmos.neural128.maxTurns=700
       - name: Download original trained V2 checkpoint for drift analysis
