@@ -3,6 +3,8 @@ package ru.cosmosa27.backgammon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import kotlin.random.Random
 
 class NeuralValueNetworkV2Test {
     @Test
@@ -10,6 +12,52 @@ class NeuralValueNetworkV2Test {
         val model = NeuralValueNetworkV2.create(seed = 17)
         val probability = model.probability(Position.initial(), Side.WHITE)
         assertTrue(probability > 0.0 && probability < 1.0)
+    }
+
+    @Test
+    fun importsOrion128WithExactTanhToSigmoidEquivalence() {
+        val candidates = listOf(
+            File("src/main/assets/orion128.txt"),
+            File("app/src/main/assets/orion128.txt")
+        )
+        val asset = candidates.firstOrNull { it.isFile }
+        org.junit.Assume.assumeTrue("Orion128 asset is required for transfer test", asset != null)
+        val snapshot = asset!!.readText()
+        val orion = NeuralPositionEvaluator.deserialize(snapshot)
+        val v2 = NeuralValueNetworkV2.fromOrionSnapshot(snapshot)
+        val random = Random(128194)
+        repeat(300) {
+            val white = IntArray(24)
+            val black = IntArray(24)
+            var whiteCount = 0
+            var blackCount = 0
+            repeat(30) {
+                val whiteTurn = random.nextBoolean()
+                if (whiteTurn && whiteCount < 15) {
+                    val point = random.nextInt(24)
+                    white[point]++
+                    whiteCount++
+                } else if (blackCount < 15) {
+                    val point = random.nextInt(24)
+                    black[point]++
+                    blackCount++
+                }
+            }
+            val points = List(24) { white[it] - black[it] }
+            val position = Position(
+                points,
+                whiteOff = 15 - whiteCount,
+                blackOff = 15 - blackCount
+            )
+            for (side in Side.values()) {
+                val expected = (orion.value(position, side) + 1.0) / 2.0
+                val actual = v2.probability(position, side)
+                assertTrue(
+                    "Orion/V2 transfer mismatch: expected=$expected actual=$actual",
+                    kotlin.math.abs(actual - expected) < 1e-5
+                )
+            }
+        }
     }
 
     @Test
