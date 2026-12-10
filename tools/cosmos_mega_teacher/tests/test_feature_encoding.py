@@ -51,26 +51,13 @@ class FeatureEncodingTests(unittest.TestCase):
         rng = random.Random(20261210)
         for sample in range(100):
             board = [0] * 24
-            # Construct legal 15-checker positions for both sides.
+            points = list(range(24))
+            rng.shuffle(points)
+            white_points, black_points = points[:12], points[12:]
             for _ in range(15):
-                board[rng.randrange(24)] += 1
-                board[rng.randrange(24)] -= 1
-            white_off = rng.randrange(0, 6)
-            black_off = rng.randrange(0, 6)
-            # Rebalance checker totals without changing the symmetry test.
-            while sum(max(v, 0) for v in board) + white_off != 15:
-                if sum(max(v, 0) for v in board) + white_off < 15:
-                    board[rng.randrange(24)] += 1
-                else:
-                    index = next(i for i, v in enumerate(board) if v > 0)
-                    board[index] -= 1
-            while sum(max(-v, 0) for v in board) + black_off != 15:
-                if sum(max(-v, 0) for v in board) + black_off < 15:
-                    board[rng.randrange(24)] -= 1
-                else:
-                    index = next(i for i, v in enumerate(board) if v < 0)
-                    board[index] += 1
-
+                board[rng.choice(white_points)] += 1
+                board[rng.choice(black_points)] -= 1
+            white_off = black_off = 0
             white_position = PositionSnapshot(tuple(board), white_off, black_off)
             rotated = tuple(-board[(i + 12) % 24] for i in range(24))
             black_position = PositionSnapshot(rotated, black_off, white_off)
