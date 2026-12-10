@@ -171,6 +171,25 @@ fun main() {
             StrategicPositionFeatures.evaluation(releasedPosition, Side.WHITE) * 8.0
     ) < 1e-6)
     println("EVALUATOR_ABLATION: blocked baseline=$baselineBlocked full=$fullBlocked; released baseline=$baselineReleased full=$fullReleased")
+    // Print every v2 term separately to detect duplicated or dominant signals.
+    fun printStrategicBreakdown(label: String, position: Position, side: Side) {
+        val f = StrategicPositionFeatures.encode(position, side)
+        val contribution = doubleArrayOf(
+            f[0] * 1.8, -f[2] * 1.35, f[4] * 3.2, f[6] * 2.2,
+            -f[8] * 2.0, -f[10] * 3.0,
+            -f[1] * 1.8, f[3] * 1.35, -f[5] * 3.2, -f[7] * 2.2,
+            f[9] * 2.0, f[11] * 3.0
+        ).map { it * 8.0 }
+        println(
+            "STRATEGIC_BREAKDOWN " + label + " features=" +
+                f.joinToString(",") { String.format(java.util.Locale.US, "%.4f", it) } +
+                " contributions=" +
+                contribution.joinToString(",") { String.format(java.util.Locale.US, "%.4f", it) } +
+                " total=" + String.format(java.util.Locale.US, "%.4f", contribution.sum())
+        )
+    }
+    printStrategicBreakdown("blocked", sevenPointPosition, Side.WHITE)
+    printStrategicBreakdown("released", releasedPosition, Side.WHITE)
 
     // Tactical root ranking: compare legacy and v2-augmented scores over
     // exactly the same production-legal full-turn candidates.
