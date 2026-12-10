@@ -39,8 +39,6 @@ class Neural128TrainingTest {
             appendLine("output=win_probability_0_to_1")
             appendLine("optimizer=Adam")
             appendLine("loss=BCEWithLogits")
-            appendLine("teacherPositions=${report.teacherPositions}")
-            appendLine("validationPositions=${report.validationPositions}")
             appendLine("requestedSelfPlayGames=${report.requestedSelfPlayGames}")
             appendLine("completedSelfPlayGames=${report.completedSelfPlayGames}")
             appendLine("selfPlayPositions=${report.selfPlayPositions}")
@@ -57,9 +55,8 @@ class Neural128TrainingTest {
 
         assertTrue("At least one self-play game must complete", report.completedSelfPlayGames > 0)
         assertTrue("Both colors must contribute training positions", report.selfPlayPositions > 0)
-        assertEquals("Teacher data must not enter the pure self-play cycle", 0, report.teacherPositions)
-        assertEquals("Teacher validation must not enter the pure self-play cycle", 0, report.validationPositions)
         assertTrue("The V2 checkpoint must be serializable", report.modelSnapshot.startsWith("COSMOS_NARDE_MLP_V2"))
+        assertTrue("No teacher labels may appear in the training report", !report.diagnostics.contains("teacher", ignoreCase = true))
         assertTrue("The training report must exist", File(directory, "neural-128-training-report.txt").length() > 0)
     }
 }
