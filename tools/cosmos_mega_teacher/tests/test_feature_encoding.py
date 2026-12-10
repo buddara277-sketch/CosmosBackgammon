@@ -42,8 +42,8 @@ class FeatureEncodingTests(unittest.TestCase):
         black = encode_candidate(position, "BLACK", (1, 2), 0, False, ((12, 13, 1),))
         self.assertEqual(white[:24], black[:24])
         self.assertEqual(white[24:48], black[24:48])
-        self.assertEqual(white[58 + 0], 1.0)
-        self.assertEqual(black[58 + 0], 1.0)
+        self.assertEqual(white[70 + 0], 1.0)
+        self.assertEqual(black[70 + 0], 1.0)
 
     def test_v2_features_are_diagonally_mirror_symmetric_for_random_positions(self):
         import random
