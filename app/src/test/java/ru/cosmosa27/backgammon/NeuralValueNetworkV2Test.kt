@@ -48,7 +48,7 @@ class NeuralValueNetworkV2Test {
     @Test
     fun adamTrainingReducesSingleSampleLoss() {
         val model = NeuralValueNetworkV2.create(seed = 19)
-        val features = NeuralPositionEvaluator.encode(Position.initial(), Side.WHITE)
+        val features = model.encode(Position.initial(), Side.WHITE)
         val before = model.probabilityFeatures(features)
         var lastLoss = Double.POSITIVE_INFINITY
         repeat(30) {
@@ -62,7 +62,7 @@ class NeuralValueNetworkV2Test {
     @Test
     fun checkpointRoundTripPreservesPredictionAndAdamState() {
         val model = NeuralValueNetworkV2.create(seed = 23)
-        val features = NeuralPositionEvaluator.encode(Position.initial(), Side.BLACK)
+        val features = model.encode(Position.initial(), Side.BLACK)
         model.trainFeatures(features, 0.0, 0.0005)
         val expected = model.probabilityFeatures(features)
         val restored = NeuralValueNetworkV2.deserialize(model.serialize())
