@@ -68,6 +68,32 @@ fun main() {
         }
     }
 
+    // Known-answer strategic fixtures: a one-move prime extension is allowed only
+    // when the destination is empty for both sides and remains on the board.
+    val primeBoard = MutableList(24) { 0 }
+    primeBoard[0] = 2
+    for (point in 2..6) primeBoard[point] = 2
+    val openPrimePotential = StrategicPositionFeatures.encode(Position(primeBoard), Side.WHITE)[6]
+    val blockedPrimeBoard = primeBoard.toMutableList().also { it[1] = -1 }
+    val blockedPrimePotential =
+        StrategicPositionFeatures.encode(Position(blockedPrimeBoard), Side.WHITE)[6]
+    check(openPrimePotential > blockedPrimePotential) {
+        "prime potential must reject opponent-occupied destinations"
+    }
+
+    // The evaluator must reward a real six-point prime for the side that owns it.
+    val noPrimeBoard = MutableList(24) { 0 }
+    noPrimeBoard[0] = 15
+    noPrimeBoard[12] = -15
+    val madePrimeBoard = noPrimeBoard.toMutableList()
+    madePrimeBoard[0] = 9
+    for (point in 1..6) madePrimeBoard[point] = 1
+    val noPrimeScore = StrategicPositionFeatures.evaluation(Position(noPrimeBoard), Side.WHITE)
+    val madePrimeScore = StrategicPositionFeatures.evaluation(Position(madePrimeBoard), Side.WHITE)
+    check(madePrimeScore > noPrimeScore) {
+        "own six-point prime must improve the side-relative strategic score"
+    }
+
     val position = Position.initial()
     val whitePath = Rules.legalMovePaths(position, Side.WHITE, listOf(1, 2), 0).first()
     val whiteFeatures = MegaTeacherFeatureEncoder.encodeCandidate(
