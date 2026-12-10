@@ -48,7 +48,7 @@ internal object StrategicPositionFeatures {
         fun blockedBehind(own: List<Int>, enemy: List<Int>): Int {
             var covered = 0
             for (start in 0 until 24) {
-                if ((0..5).all { enemy[(start + it) % 24] > 0 }) {
+                if (start <= 18 && (0..5).all { enemy[start + it] > 0 }) {
                     for (progress in 0 until start) covered += own[progress]
                 }
             }
@@ -65,13 +65,15 @@ internal object StrategicPositionFeatures {
 
         fun accessibleHomeEntries(targetSide: Side, enteringSide: Side): Int {
             var accessible = 0
-            for (targetProgress in 18..23) {
-                val target = targetSide.pointAt(targetProgress)
+            for (targetHomeProgress in 18..23) {
+                val target = targetSide.pointAt(targetHomeProgress)
                 if (post[target] * targetSide.sign != 0) continue
+                val targetProgress = enteringSide.progress(target)
+                if (targetProgress !in 1..23) continue
                 val canEnter = (0 until targetProgress).any { sourceProgress ->
                     val source = enteringSide.pointAt(sourceProgress)
                     post[source] * enteringSide.sign > 0 &&
-                        (1..6).any { die -> sourceProgress + die == targetProgress }
+                        targetProgress - sourceProgress in 1..6
                 }
                 if (canEnter) accessible++
             }
@@ -85,8 +87,8 @@ internal object StrategicPositionFeatures {
             opponentRelative.sumOf { max(0, it - 2) } / 15f,
             maxPrime(ownRelative) / 6f,
             maxPrime(opponentRelative) / 6f,
-            primePotential(ownRelative, opponentRelative) / 6f,
-            primePotential(opponentRelative, ownRelative) / 6f,
+            primePotential(ownRelative, opponentOnOwnTrack) / 6f,
+            primePotential(opponentRelative, ownOnOpponentTrack) / 6f,
             accessibleHomeEntries(side, side.opponent()) / 6f,
             accessibleHomeEntries(side.opponent(), side) / 6f,
             blockedBehind(ownRelative, opponentOnOwnTrack) / 15f,
