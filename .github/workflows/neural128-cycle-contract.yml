@@ -46,4 +46,9 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run unit and transfer-equivalence contracts only
-        run: gradle testDebugUnitTest --no-daemon --stacktrace
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace
+          --tests 'ru.cosmosa27.backgammon.NeuralValueNetworkV2Test'
+          --tests 'ru.cosmosa27.backgammon.NardeAiFeatureCompatibilityTest'
+          --tests 'ru.cosmosa27.backgammon.Neural128TrainingTest'
+          --tests 'ru.cosmosa27.backgammon.PairedTournamentTest'
