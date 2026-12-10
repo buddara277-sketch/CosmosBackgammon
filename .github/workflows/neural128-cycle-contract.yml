@@ -1,4 +1,5 @@
 name: Neural128 cycle contract
+# Contract-only workflow; no self-play training or APK assembly is launched here.
 
 on:
   push:
