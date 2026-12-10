@@ -1,6 +1,7 @@
 package ru.cosmosa27.backgammon
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -43,6 +44,14 @@ class NeuralValueNetworkV2Test {
                 )
             }
         }
+    }
+
+    @Test
+    fun failedOrionImportFallsBackToSeededRandomWeights() {
+        val initialization = NeuralValueNetworkV2.fromOrionSnapshotOrRandom("invalid checkpoint", 77)
+        assertFalse(initialization.importedOrion)
+        assertTrue(initialization.model.serialize().startsWith("COSMOS_NARDE_MLP_V2"))
+        assertTrue(initialization.diagnostic.contains("random initialization"))
     }
 
     @Test
