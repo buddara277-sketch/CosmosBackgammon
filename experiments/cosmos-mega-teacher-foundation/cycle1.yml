@@ -1,0 +1,48 @@
+cycle1:
+  network:
+    input: 194
+    hidden: [128, 128]
+    output: 1
+    activation: sigmoid
+    encoder: nardeai_compatible
+    output_scale: [0, 1]
+  weights_init:
+    source: orion128
+    conversion: tanh_to_sigmoid_output_layer_x2
+    equivalence_tolerance: 1.0e-5
+    fallback: seeded_random
+  selfplay:
+    games: 500
+    both_sides: same_network_same_weights
+    positions: one_per_turn_before_move
+    target: terminal_outcome_perspective_0_or_1
+    bootstrap: perspective_aware_td_lambda
+    lambda: 0.7
+    exploration:
+      mode: epsilon_greedy
+      epsilon_start: 0.10
+      epsilon_end: 0.02
+      schedule: linear_by_game
+  training:
+    optimizer: adam
+    loss: binary_cross_entropy_with_logits
+    learning_rate: 0.0005
+    learning_rate_schedule: cosine
+    replay_capacity_positions: 50000
+    updates_per_completed_game: 32
+    seed: 42
+  checkpoint:
+    save_every_games: 100
+    format: kotlin_native_v2_nardeai
+    directory: build/neural-training-128
+  tournament:
+    opponent: orion128
+    games: 100
+    paired_seeds: true
+    color_swap: true
+    confidence_interval: wilson_95
+    champion_rule: lower_bound_greater_than_0_50
+  teacher: disabled
+  execution:
+    training_requires_explicit_approval: true
+    apk_build: disabled
