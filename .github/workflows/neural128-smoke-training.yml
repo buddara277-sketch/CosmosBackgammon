@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   smoke-and-match:
-    if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only || inputs.run_orion_v0_match_only }}
+    if: ${{ inputs.confirm_training == 'RUN_5000_GAME_TRAINING' || inputs.run_orion_match_only || inputs.run_orion_v0_match_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -66,14 +66,14 @@ jobs:
           repository: ${{ github.repository }}
           path: app/build/neural-training-128
       - name: Run 5000-game two-sided TD(lambda) training
-        if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' }}
+        if: ${{ inputs.confirm_training == 'RUN_5000_GAME_TRAINING' }}
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace
           -Dcosmos.neural128.games=5000
           -Dcosmos.neural128.seed=42
           -Dcosmos.neural128.maxTurns=700
       - name: Run 100-game paired Orion128 checkpoint matches (every 500 games)
-        if: ${{ (inputs.confirm_training == 'RUN_500_GAME_SMOKE' || inputs.run_orion_match_only) && !inputs.run_orion_v0_match_only }}
+        if: ${{ (inputs.confirm_training == 'RUN_5000_GAME_TRAINING' || inputs.run_orion_match_only) && !inputs.run_orion_v0_match_only }}
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.PairedTournamentTest
