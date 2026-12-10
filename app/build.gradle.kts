@@ -55,6 +55,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "cosmos.neural128.maxTurns",
         "cosmos.neural128.champion.games",
         "cosmos.neural128.champion.seed",
+        "cosmos.neural128.champion.checkpoints",
         "cosmos.neural128.champion.maxTurns",
         "cosmos.neural128.v0.games",
         "cosmos.neural128.v0.seed",
