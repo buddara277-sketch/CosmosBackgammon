@@ -20,6 +20,7 @@ kotlin {
             "ru/cosmosa27/backgammon/NeuralExpectiminimax.kt",
             "ru/cosmosa27/backgammon/MegaTeacherGameLogExporterBridge.kt",
             "ru/cosmosa27/backgammon/MegaTeacherActionRanker.kt",
+            "ru/cosmosa27/backgammon/StrategicPositionFeatures.kt",
             "ru/cosmosa27/backgammon/MegaTeacherActionRankerContractTest.kt"
         )
     }
