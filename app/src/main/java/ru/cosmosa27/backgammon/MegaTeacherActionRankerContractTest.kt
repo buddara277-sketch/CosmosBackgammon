@@ -99,7 +99,11 @@ fun main() {
     blockadeBoard[12] = 3
     for (point in 6..11) blockadeBoard[point] = -2
     blockadeBoard[18] = -3
-    val blockadeFeatures = StrategicPositionFeatures.encode(Position(blockadeBoard), Side.WHITE)
+    val blockadePosition = Position(blockadeBoard)
+    check(blockadePosition.checkers(Side.WHITE) == 15 && blockadePosition.checkers(Side.BLACK) == 15)
+    check(Rules.legalMovePaths(blockadePosition, Side.WHITE, listOf(1, 2), 0).isNotEmpty())
+    check(Rules.legalMovePaths(blockadePosition, Side.BLACK, listOf(1, 2), 0).isNotEmpty())
+    val blockadeFeatures = StrategicPositionFeatures.encode(blockadePosition, Side.WHITE)
     check(blockadeFeatures[10] > 0f) {
         "white checkers behind a legal black six-point blockade must be detected"
     }
@@ -118,8 +122,13 @@ fun main() {
     sevenPointBlock[0] = 1
     sevenPointBlock[13] = 2 // white has passed both six-point windows
     for (point in 6..12) sevenPointBlock[point] = -1
+    // Complete both armies with borne-off checkers: this is a full 15-v-15 fixture.
+    val sevenPointPosition = Position(sevenPointBlock, whiteOff = 12, blackOff = 8)
+    check(sevenPointPosition.checkers(Side.WHITE) == 15 && sevenPointPosition.checkers(Side.BLACK) == 15)
+    check(Rules.legalMovePaths(sevenPointPosition, Side.WHITE, listOf(1, 2), 0).isNotEmpty())
+    check(Rules.legalMovePaths(sevenPointPosition, Side.BLACK, listOf(1, 2), 0).isNotEmpty())
     val sevenPointFeatures =
-        StrategicPositionFeatures.encode(Position(sevenPointBlock), Side.WHITE)
+        StrategicPositionFeatures.encode(sevenPointPosition, Side.WHITE)
     check(kotlin.math.abs(sevenPointFeatures[10] - 1f / 15f) < 1e-6) {
         "one checker behind a seven-point prime must count once, not once per overlapping window"
     }
@@ -127,18 +136,38 @@ fun main() {
     // Removing one point from the seven-point run opens the blockade and releases
     // the checker from the trapped-checker feature.
     val brokenSevenPointBlock = sevenPointBlock.toMutableList().also { it[9] = 0 }
+    val releasedPosition = Position(brokenSevenPointBlock, whiteOff = 12, blackOff = 8)
+    check(releasedPosition.checkers(Side.WHITE) == 15 && releasedPosition.checkers(Side.BLACK) == 15)
+    check(Rules.legalMovePaths(releasedPosition, Side.WHITE, listOf(1, 2), 0).isNotEmpty())
+    check(Rules.legalMovePaths(releasedPosition, Side.BLACK, listOf(1, 2), 0).isNotEmpty())
     val releasedFeatures =
-        StrategicPositionFeatures.encode(Position(brokenSevenPointBlock), Side.WHITE)
+        StrategicPositionFeatures.encode(releasedPosition, Side.WHITE)
     check(releasedFeatures[10] == 0f) {
         "a broken six-point blockade must not count the checker as trapped"
     }
 
     check(
-        StrategicPositionFeatures.evaluation(Position(brokenSevenPointBlock), Side.WHITE) >
-            StrategicPositionFeatures.evaluation(Position(sevenPointBlock), Side.WHITE)
+        StrategicPositionFeatures.evaluation(releasedPosition, Side.WHITE) >
+            StrategicPositionFeatures.evaluation(sevenPointPosition, Side.WHITE)
     ) {
         "breaking the opponent blockade must improve the trapped side's strategic evaluation"
     }
+
+    // Ablation: quantify the exact incremental contribution of the v2 layer
+    // on complete legal blockade/release positions without changing the baseline.
+    val baselineBlocked = ExpertSearch.evaluateForAblation(sevenPointPosition, Side.WHITE, false)
+    val fullBlocked = ExpertSearch.evaluateForAblation(sevenPointPosition, Side.WHITE, true)
+    val baselineReleased = ExpertSearch.evaluateForAblation(releasedPosition, Side.WHITE, false)
+    val fullReleased = ExpertSearch.evaluateForAblation(releasedPosition, Side.WHITE, true)
+    check(kotlin.math.abs(
+        (fullBlocked - baselineBlocked) -
+            StrategicPositionFeatures.evaluation(sevenPointPosition, Side.WHITE) * 8.0
+    ) < 1e-6)
+    check(kotlin.math.abs(
+        (fullReleased - baselineReleased) -
+            StrategicPositionFeatures.evaluation(releasedPosition, Side.WHITE) * 8.0
+    ) < 1e-6)
+    println("EVALUATOR_ABLATION: blocked baseline=$baselineBlocked full=$fullBlocked; released baseline=$baselineReleased full=$fullReleased")
 
     // The evaluator must reward a real six-point prime for the side that owns it.
     val noPrimeBoard = MutableList(24) { 0 }
