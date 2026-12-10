@@ -23,7 +23,8 @@ internal object Neural128Training {
         val blackPositiveRate: Double,
         val averageTurns: Double,
         val initializedFromOrion: Boolean,
-        val initializationDiagnostic: String
+        val initializationDiagnostic: String,
+        val zBalanceValid: Boolean
     )
 
     internal fun terminalTarget(winner: Side, perspective: Side): Double =
@@ -159,9 +160,9 @@ internal object Neural128Training {
 
             // Train only on completed self-play trajectories, sampled from replay.
             if (replay.isNotEmpty()) {
+                val replaySnapshot = replay.toList()
                 repeat(32) {
-                    val selected = replay.elementAt(random.nextInt(replay.size))
-                    update(selected)
+                    update(replaySnapshot[random.nextInt(replaySnapshot.size)])
                 }
             }
 
@@ -197,6 +198,10 @@ internal object Neural128Training {
             outputCount++
         }
         require(completed > 0) { "No self-play games completed; increase maxTurnsPerGame" }
+        val finalWhiteRate = if (whiteCount == 0) 0.0 else whitePositive.toDouble() / whiteCount
+        val finalBlackRate = if (blackCount == 0) 0.0 else blackPositive.toDouble() / blackCount
+        val zBalanceValid = whiteCount > 0 && blackCount > 0 &&
+            finalWhiteRate in 0.45..0.55 && finalBlackRate in 0.45..0.55
 
         return Report(
             requestedSelfPlayGames = selfPlayGames,
@@ -209,11 +214,12 @@ internal object Neural128Training {
             modelSnapshot = finalSnapshot,
             latestSnapshot = finalSnapshot,
             checkpoints = checkpoints,
-            whitePositiveRate = if (whiteCount == 0) 0.0 else whitePositive.toDouble() / whiteCount,
-            blackPositiveRate = if (blackCount == 0) 0.0 else blackPositive.toDouble() / blackCount,
+            whitePositiveRate = finalWhiteRate,
+            blackPositiveRate = finalBlackRate,
             averageTurns = totalTurns.toDouble() / completed,
             initializedFromOrion = initializedFromOrion,
-            initializationDiagnostic = initializationDiagnostic
+            initializationDiagnostic = initializationDiagnostic,
+            zBalanceValid = zBalanceValid
         )
     }
 
