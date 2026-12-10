@@ -19,8 +19,8 @@ class ModelExportTests(unittest.TestCase):
             checkpoint_sha256="c" * 64,
         )
         self.assertTrue(content.startswith("COSMOS_MEGA_TEACHER_MLP_V1\n"))
-        self.assertIn("FEATURE_COUNT=282\n", content)
-        self.assertIn("LAYER=282,2\n", content)
+        self.assertIn("FEATURE_COUNT=294\n", content)
+        self.assertIn("LAYER=294,2\n", content)
         self.assertTrue(content.endswith("W=2,-1\nB=0.125\n"))
         self.assertEqual(
             content,
@@ -35,7 +35,7 @@ class ModelExportTests(unittest.TestCase):
     def test_rejects_non_sha256_provenance(self):
         with self.assertRaises(ValueError):
             serialize_dense_layers(
-                [([[0.0] * 282], [0.0])],
+                [([[0.0] * 294], [0.0])],
                 plan_id="bad",
                 training_data_sha256="b" * 64,
                 checkpoint_sha256="c" * 64,
@@ -53,7 +53,7 @@ class ModelExportTests(unittest.TestCase):
     def test_rejects_non_finite_weights(self):
         with self.assertRaises(ValueError):
             serialize_dense_layers(
-                [([[float("nan")] * 282], [0.0])],
+                [([[float("nan")] * 294], [0.0])],
                 plan_id=self.digest,
                 training_data_sha256="b" * 64,
                 checkpoint_sha256="c" * 64,
@@ -62,7 +62,7 @@ class ModelExportTests(unittest.TestCase):
     def test_requires_scalar_output(self):
         with self.assertRaises(ValueError):
             serialize_dense_layers(
-                [([[0.0] * 282, [1.0] * 282], [0.0, 0.0])],
+                [([[0.0] * 294, [1.0] * 294], [0.0, 0.0])],
                 plan_id=self.digest,
                 training_data_sha256="b" * 64,
                 checkpoint_sha256="c" * 64,
