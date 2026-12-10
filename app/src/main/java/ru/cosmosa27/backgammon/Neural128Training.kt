@@ -219,12 +219,13 @@ internal object Neural128Training {
             var headMoves = 0
             var guard = 0
             while (paths.isNotEmpty() && paths.any { it.isNotEmpty() } && guard++ < 4) {
-                val legalFirstMoves = paths.mapNotNull { it.firstOrNull() }.distinct()
+                val activePaths = paths.filter { it.isNotEmpty() }
+                val legalFirstMoves = activePaths.map { it.first() }.distinct()
                 if (legalFirstMoves.isEmpty()) break
                 val chosen = if (random.nextDouble() < epsilon) {
-                    paths[random.nextInt(paths.size)].first()
+                    activePaths[random.nextInt(activePaths.size)].first()
                 } else {
-                    paths.maxByOrNull { path ->
+                    activePaths.maxByOrNull { path ->
                         val next = path.fold(position) { current, move ->
                             Rules.apply(current, side, move)
                         }
