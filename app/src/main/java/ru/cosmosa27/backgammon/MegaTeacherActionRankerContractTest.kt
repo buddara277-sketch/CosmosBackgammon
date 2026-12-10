@@ -54,6 +54,18 @@ fun main() {
         check(whiteVector.contentEquals(blackVector)) {
             "v2 mirror symmetry mismatch in randomized sample $sample"
         }
+        val shared = StrategicPositionFeatures.encode(
+            Position(board, 0, 0), Side.WHITE, listOf(Move(fromWhite, toWhite, 1))
+        )
+        check(whiteVector.copyOfRange(58, 70).contentEquals(shared)) {
+            "encoder and search strategic features diverged in sample $sample"
+        }
+        check(kotlin.math.abs(
+            StrategicPositionFeatures.evaluation(Position(board, 0, 0), Side.WHITE) +
+                StrategicPositionFeatures.evaluation(Position(rotated, 0, 0), Side.BLACK)
+        ) < 1e-6) {
+            "strategic evaluator is not color-symmetric in sample $sample"
+        }
     }
 
     val position = Position.initial()
