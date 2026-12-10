@@ -6,18 +6,18 @@ fun main() {
     val digestB = "b".repeat(64)
     val digestC = "c".repeat(64)
     val firstWeights = buildList {
-        add((0 until 282).joinToString(",") { index -> if (index == 0) "1" else "0" })
-        add((0 until 282).joinToString(",") { index -> if (index == 36) "1" else "0" })
+        add((0 until 294).joinToString(",") { index -> if (index == 0) "1" else "0" })
+        add((0 until 294).joinToString(",") { index -> if (index == 36) "1" else "0" })
     }
     val snapshot = buildString {
         appendLine("COSMOS_MEGA_TEACHER_MLP_V1")
-        appendLine("FEATURE_SCHEMA=cosmos-mega-teacher-state-action/v1")
-        appendLine("FEATURE_COUNT=282")
+        appendLine("FEATURE_SCHEMA=cosmos-mega-teacher-state-action/v2")
+        appendLine("FEATURE_COUNT=294")
         appendLine("PLAN_ID=$digestA")
         appendLine("TRAINING_DATA_SHA256=$digestB")
         appendLine("CHECKPOINT_SHA256=$digestC")
         appendLine("LAYER_COUNT=2")
-        appendLine("LAYER=282,2")
+        appendLine("LAYER=294,2")
         firstWeights.forEach { appendLine("W=$it") }
         appendLine("B=0,0")
         appendLine("LAYER=2,1")
@@ -34,7 +34,7 @@ fun main() {
     val whiteFeatures = MegaTeacherFeatureEncoder.encodeCandidate(
         position, Side.WHITE, listOf(1, 2), 0, false, whitePath
     )
-    check(whiteFeatures.size == 282)
+    check(whiteFeatures.size == 294)
     check(whiteFeatures[0] == 1f)
     check(whiteFeatures[36] == 1f)
     check(kotlin.math.abs(ranker.score(whiteFeatures) - 1.25) < 1e-6)
@@ -50,9 +50,9 @@ fun main() {
         Position(List(24) { index -> if (index == 23) 1 else 0 }, whiteOff = 14),
         Side.WHITE, listOf(1, 2), 0, false, listOf(Move(23, -1, 1))
     )
-    check(bearingOffFeatures[58 + 24 + 24] == 1f)
-    check(bearingOffFeatures[58 + 49] == 1f)
-    check(bearingOffFeatures[58 + 55] == 1f)
+    check(bearingOffFeatures[70 + 24 + 24] == 1f)
+    check(bearingOffFeatures[70 + 49] == 1f)
+    check(bearingOffFeatures[70 + 55] == 1f)
 
     val legalFirstMoves = Rules.legalMoves(position, Side.WHITE, listOf(1, 2), 0)
     val alice = object : PositionValueEvaluator {
@@ -73,5 +73,5 @@ fun main() {
         alice, ranker, teacherWeight = 0.10, depth = 1
     )
     check(assisted in legalFirstMoves)
-    println("MEGA_TEACHER_RANKER_CONTRACT_PASS: parser, 282-feature parity, both sides, bear-off, scalar inference, Alice ablation and legal reranking")
+    println("MEGA_TEACHER_RANKER_CONTRACT_PASS: parser, 294-feature parity, both sides, bear-off, scalar inference, Alice ablation and legal reranking")
 }
