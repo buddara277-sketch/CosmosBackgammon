@@ -59,6 +59,31 @@ jobs:
           -Dcosmos.neural128.v3.seed=20261211
           -Dcosmos.neural128.initialSnapshot=build/neural-training-128/cosmos-narde-mlp-v2-latest.txt
           -Dcosmos.neural128.maxTurns=700
+      - name: Verify V3 training and champion match actually executed
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          if not files:
+              raise SystemExit("No Gradle unit-test XML reports found")
+          matched = []
+          for path in files:
+              root = ET.parse(path).getroot()
+              for case in root.findall(".//testcase"):
+                  if "Neural128V3TrainingTest" in case.attrib.get("classname", ""):
+                      matched.append((case, root.attrib))
+          if not matched:
+              raise SystemExit("Neural128V3TrainingTest did not execute")
+          skipped = sum(1 for case, _ in matched if case.find("skipped") is not None)
+          failed = sum(1 for case, _ in matched if case.find("failure") is not None or case.find("error") is not None)
+          if skipped or failed:
+              raise SystemExit(f"V3 test invalid: skipped={skipped}, failed={failed}")
+          print(f"Verified {len(matched)} V3 test case(s): executed, not skipped, no failures")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
