@@ -27,6 +27,140 @@ internal object PairedTournament {
         val turns: Int
     )
 
+    data class ChampionReport(
+        val games: Int,
+        val completedGames: Int,
+        val candidateWins: Int,
+        val orionWins: Int,
+        val winRate: Double,
+        val confidenceLower95: Double,
+        val qualifiesAsChampion: Boolean,
+        val averageTurns: Double
+    )
+
+    /**
+     * Paired-seed, color-swapped head-to-head: V2 candidate versus frozen Orion128.
+     * This reports a champion decision only when the 95% Wilson lower bound exceeds 50%.
+     */
+    fun runAgainstOrion(
+        candidateSnapshot: String,
+        orionSnapshot: String,
+        games: Int = 100,
+        seed: Int = 42,
+        maxTurnsPerGame: Int = 700
+    ): ChampionReport {
+        require(games >= 2 && games % 2 == 0) { "Games must be even for paired color swaps" }
+        val candidate = NeuralValueNetworkV2.deserialize(candidateSnapshot)
+        val orion = NeuralPositionEvaluator.deserialize(orionSnapshot)
+        var completed = 0
+        var candidateWins = 0
+        var orionWins = 0
+        var totalTurns = 0
+
+        repeat(games / 2) { pair ->
+            val pairSeed = seed + pair * 104729
+            for (candidateSide in listOf(Side.WHITE, Side.BLACK)) {
+                val result = playCandidateAgainstOrion(
+                    candidate = candidate,
+                    orion = orion,
+                    candidateSide = candidateSide,
+                    random = Random(pairSeed),
+                    maxTurns = maxTurnsPerGame
+                ) ?: continue
+                completed++
+                totalTurns += result.second
+                if (result.first == candidateSide) candidateWins++ else orionWins++
+            }
+        }
+        val winRate = if (completed == 0) 0.0 else candidateWins.toDouble() / completed
+        val lower = wilsonLowerBound(candidateWins, completed)
+        return ChampionReport(
+            games = games,
+            completedGames = completed,
+            candidateWins = candidateWins,
+            orionWins = orionWins,
+            winRate = winRate,
+            confidenceLower95 = lower,
+            qualifiesAsChampion = completed == games && lower > 0.5,
+            averageTurns = if (completed == 0) 0.0 else totalTurns.toDouble() / completed
+        )
+    }
+
+    internal fun wilsonLowerBound(wins: Int, games: Int): Double {
+        require(wins in 0..games && games >= 0)
+        if (games == 0) return 0.0
+        val z = 1.959963984540054
+        val n = games.toDouble()
+        val p = wins.toDouble() / n
+        val z2 = z * z
+        val denominator = 1.0 + z2 / n
+        val center = p + z2 / (2.0 * n)
+        val margin = z * kotlin.math.sqrt((p * (1.0 - p) / n) + z2 / (4.0 * n * n))
+        return (center - margin) / denominator
+    }
+
+    private fun playCandidateAgainstOrion(
+        candidate: NeuralValueNetworkV2,
+        orion: NeuralPositionEvaluator,
+        candidateSide: Side,
+        random: Random,
+        maxTurns: Int
+    ): Pair<Side, Int>? {
+        var position = Position.initial()
+        var openingA = random.nextInt(1, 7)
+        var openingB = random.nextInt(1, 7)
+        while (openingA == openingB) {
+            openingA = random.nextInt(1, 7)
+            openingB = random.nextInt(1, 7)
+        }
+        val openingSide = if (openingA > openingB) Side.WHITE else Side.BLACK
+        var side = openingSide
+        var secondPlayerFirstTurnPending = true
+        var dice = listOf(openingA, openingB)
+        var turns = 0
+
+        while (turns < maxTurns) {
+            val isDouble = dice.distinct().size == 1
+            val isSecondFirst = secondPlayerFirstTurnPending && side == openingSide.opponent()
+            val allowTwoFromHead = isSecondFirst && isDouble && dice[0] in setOf(3, 4, 6)
+            if (isSecondFirst) secondPlayerFirstTurnPending = false
+
+            var paths = Rules.legalMovePaths(position, side, dice, 0, allowTwoFromHead)
+            var remainingDice = dice.toMutableList()
+            var headMoves = 0
+            var guard = 0
+            while (paths.isNotEmpty() && paths.any { it.isNotEmpty() } && guard++ < 4) {
+                val legalFirstMoves = paths.mapNotNull { it.firstOrNull() }.distinct()
+                if (legalFirstMoves.isEmpty()) break
+                val evaluator: PositionValueEvaluator =
+                    if (side == candidateSide) candidate else orion
+                val chosen = NeuralExpectiminimax.chooseMove(
+                    position = position,
+                    side = side,
+                    dice = remainingDice,
+                    headMoves = headMoves,
+                    allowTwoFromHead = allowTwoFromHead,
+                    legalFirstMoves = legalFirstMoves,
+                    evaluator = evaluator,
+                    depth = 1
+                )
+                val matching = paths.filter { it.firstOrNull() == chosen }
+                if (matching.isEmpty()) break
+                position = Rules.apply(position, side, chosen)
+                paths = matching.map { it.drop(1) }
+                remainingDice.remove(chosen.die)
+                if (chosen.from == side.head) headMoves++
+                if (position.off(side) >= 15) return side to (turns + 1)
+            }
+            turns++
+            side = side.opponent()
+            val a = random.nextInt(1, 7)
+            val b = random.nextInt(1, 7)
+            dice = if (a == b) listOf(a, a, a, a) else listOf(a, b)
+        }
+        return null
+    }
+
     fun run(
         modelSnapshot: String,
         games: Int = 400,
