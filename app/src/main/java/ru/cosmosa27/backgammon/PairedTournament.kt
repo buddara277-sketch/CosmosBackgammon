@@ -56,15 +56,20 @@ internal object PairedTournament {
         var candidateWins = 0
         var orionWins = 0
         var totalTurns = 0
+        var tiedPairs = 0
+        var decisivePairs = 0
         repeat(games / 2) { pair ->
             val pairSeed = seed + pair * 104729
+            val winsBeforePair = candidateWins
             for (candidateSide in listOf(Side.WHITE, Side.BLACK)) {
                 val result = playCandidateAgainstOrion(candidate, orion, candidateSide, Random(pairSeed), maxTurnsPerGame) ?: continue
                 completed++
                 totalTurns += result.second
                 if (result.first == candidateSide) candidateWins++ else orionWins++
             }
+            if (candidateWins - winsBeforePair == 1) tiedPairs++ else decisivePairs++
         }
+        lastPairSplit = tiedPairs to decisivePairs
         val winRate = if (completed == 0) 0.0 else candidateWins.toDouble() / completed
         val lower = wilsonLowerBound(candidateWins, completed)
         return ChampionReport(games, completed, candidateWins, orionWins, winRate, lower, completed == games && lower > 0.5, if (completed == 0) 0.0 else totalTurns.toDouble() / completed)
