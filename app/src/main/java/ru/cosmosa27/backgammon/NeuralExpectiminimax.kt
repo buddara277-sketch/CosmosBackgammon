@@ -66,6 +66,7 @@ internal object NeuralExpectiminimax {
         val memo = HashMap<Key, Double>()
         var bestPath = paths.first()
         var bestValue = Double.NEGATIVE_INFINITY
+        var secondBestValue = Double.NEGATIVE_INFINITY
 
         for (path in paths) {
             val next = applyPath(position, side, path)
