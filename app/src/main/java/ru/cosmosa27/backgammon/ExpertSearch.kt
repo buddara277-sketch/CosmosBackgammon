@@ -265,6 +265,46 @@ internal object ExpertSearch {
         baselinePrimeStructureScore(position, perspective) -
             baselinePrimeStructureScore(position, perspective.opponent())
 
+    /** Isolated legacy longest-prime term, side-relative, for component overlap diagnostics. */
+    internal fun baselineLongestPrimeContribution(position: Position, perspective: Side): Double =
+        baselineLongestPrimeStructureScore(position, perspective) -
+            baselineLongestPrimeStructureScore(position, perspective.opponent())
+
+    /** Isolated legacy trapped-checker term, side-relative, for component overlap diagnostics. */
+    internal fun baselineTrappedContribution(position: Position, perspective: Side): Double =
+        baselineTrappedStructureScore(position, perspective) -
+            baselineTrappedStructureScore(position, perspective.opponent())
+
+    private fun baselineLongestPrimeStructureScore(position: Position, side: Side): Double {
+        var run = 0
+        var longest = 0
+        for (progress in 0..23) {
+            val count = maxOf(0, position.points[side.pointAt(progress)] * side.sign)
+            run = if (count >= 2) run + 1 else 0
+            longest = maxOf(longest, run)
+        }
+        return longest * longest * 1.7
+    }
+
+    private fun baselineTrappedStructureScore(position: Position, side: Side): Double {
+        var trappedBehindPrime = 0
+        val opponent = side.opponent()
+        for (progress in 0..23) {
+            val point = side.pointAt(progress)
+            val count = maxOf(0, position.points[point] * side.sign)
+            if (count >= 2) {
+                val enemyBehind = (0..23).sumOf { enemyProgress ->
+                    val enemyPoint = opponent.pointAt(enemyProgress)
+                    if (enemyProgress < opponent.progress(point)) {
+                        maxOf(0, position.points[enemyPoint] * opponent.sign)
+                    } else 0
+                }
+                trappedBehindPrime += enemyBehind
+            }
+        }
+        return trappedBehindPrime * 0.22
+    }
+
     private fun baselinePrimeStructureScore(position: Position, side: Side): Double {
         var prime = 0
         var longestPrime = 0
