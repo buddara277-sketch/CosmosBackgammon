@@ -79,6 +79,8 @@ class Neural128TrainingTest {
             appendLine("whitePositiveRate=${report.whitePositiveRate}")
             appendLine("blackPositiveRate=${report.blackPositiveRate}")
             appendLine("averageTurns=${report.averageTurns}")
+            appendLine("initializedFromOrion=${report.initializedFromOrion}")
+            appendLine("initializationDiagnostic=${report.initializationDiagnostic}")
             appendLine("outputRange=${report.outputMin}..${report.outputMax}")
             appendLine("outputMean=${report.outputMean}")
             appendLine()
@@ -89,6 +91,7 @@ class Neural128TrainingTest {
 
         assertTrue("At least one self-play game must complete", report.completedSelfPlayGames > 0)
         assertTrue("Both colors must contribute training positions", report.selfPlayPositions > 0)
+        assertTrue("Orion weights must pass transfer equivalence or fallback explicitly", report.initializationDiagnostic.isNotBlank())
         assertTrue("The V2 checkpoint must be serializable", report.modelSnapshot.startsWith("COSMOS_NARDE_MLP_V2"))
         assertTrue("No teacher labels may appear in the training report", !report.diagnostics.contains("teacher", ignoreCase = true))
         assertTrue("The training report must exist", File(directory, "neural-128-training-report.txt").length() > 0)
