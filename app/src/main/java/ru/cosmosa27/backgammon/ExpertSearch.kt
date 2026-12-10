@@ -238,7 +238,8 @@ internal object ExpertSearch {
     private fun evaluate(position: Position, perspective: Side): Double {
         if (position.off(perspective) >= 15) return 1_000_000.0
         if (position.off(perspective.opponent()) >= 15) return -1_000_000.0
-        return sideScore(position, perspective) - sideScore(position, perspective.opponent())
+        return sideScore(position, perspective) - sideScore(position, perspective.opponent()) +
+            StrategicPositionFeatures.evaluation(position, perspective) * 8.0
     }
 
     /** Long-narde evaluation: race tempo, primes, advanced anchors and efficient bear-off. */
