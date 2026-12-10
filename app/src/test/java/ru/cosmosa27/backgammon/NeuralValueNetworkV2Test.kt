@@ -21,34 +21,19 @@ class NeuralValueNetworkV2Test {
             File("app/src/main/assets/orion128.txt")
         )
         val asset = candidates.firstOrNull { it.isFile }
-        org.junit.Assume.assumeTrue("Orion128 asset is required for transfer test", asset != null)
+        assertTrue("Orion128 asset must be present in unit-test checkout", asset != null)
         val snapshot = asset!!.readText()
         val orion = NeuralPositionEvaluator.deserialize(snapshot)
         val v2 = NeuralValueNetworkV2.fromOrionSnapshot(snapshot)
         val random = Random(128194)
         repeat(300) {
-            val white = IntArray(24)
-            val black = IntArray(24)
-            var whiteCount = 0
-            var blackCount = 0
-            repeat(30) {
-                val whiteTurn = random.nextBoolean()
-                if (whiteTurn && whiteCount < 15) {
-                    val point = random.nextInt(24)
-                    white[point]++
-                    whiteCount++
-                } else if (blackCount < 15) {
-                    val point = random.nextInt(24)
-                    black[point]++
-                    blackCount++
-                }
+            val points = MutableList(24) { 0 }
+            val order = (0 until 24).shuffled(random)
+            for (index in 0 until 12) {
+                points[order[index]] = if (index < 3) 2 else 1
+                points[order[index + 12]] = -(if (index < 3) 2 else 1)
             }
-            val points = List(24) { white[it] - black[it] }
-            val position = Position(
-                points,
-                whiteOff = 15 - whiteCount,
-                blackOff = 15 - blackCount
-            )
+            val position = Position(points, whiteOff = 0, blackOff = 0)
             for (side in Side.values()) {
                 val expected = (orion.value(position, side) + 1.0) / 2.0
                 val actual = v2.probability(position, side)
