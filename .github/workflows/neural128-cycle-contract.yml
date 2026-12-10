@@ -1,5 +1,6 @@
 name: Neural128 cycle contract
 # Contract-only workflow; no self-play training or APK assembly is launched here.
+# Re-run contract after correcting the V0 test source formatting.
 # Covers Orion transfer, NardeAI encoder symmetry, TD perspective, champion CI, and V0 control diagnostics.
 
 on:
