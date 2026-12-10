@@ -112,6 +112,27 @@ fun main() {
         "blockade and trapped-checker features must be invariant under color rotation"
     }
 
+    // A seven-point enemy run contains two overlapping six-point windows,
+    // but a trapped checker must be counted only once.
+    val sevenPointBlock = MutableList(24) { 0 }
+    sevenPointBlock[0] = 1
+    sevenPointBlock[13] = 2 // white has passed both six-point windows
+    for (point in 6..12) sevenPointBlock[point] = -1
+    val sevenPointFeatures =
+        StrategicPositionFeatures.encode(Position(sevenPointBlock), Side.WHITE)
+    check(kotlin.math.abs(sevenPointFeatures[10] - 1f / 15f) < 1e-6) {
+        "one checker behind a seven-point prime must count once, not once per overlapping window"
+    }
+
+    // Removing one point from the seven-point run opens the blockade and releases
+    // the checker from the trapped-checker feature.
+    val brokenSevenPointBlock = sevenPointBlock.toMutableList().also { it[9] = 0 }
+    val releasedFeatures =
+        StrategicPositionFeatures.encode(Position(brokenSevenPointBlock), Side.WHITE)
+    check(releasedFeatures[10] == 0f) {
+        "a broken six-point blockade must not count the checker as trapped"
+    }
+
     // The evaluator must reward a real six-point prime for the side that owns it.
     val noPrimeBoard = MutableList(24) { 0 }
     noPrimeBoard[0] = 15
