@@ -42,31 +42,24 @@ internal object PairedTournament {
      * Paired-seed, color-swapped head-to-head: V2 candidate versus frozen Orion128.
      * This reports a champion decision only when the 95% Wilson lower bound exceeds 50%.
      */
-    fun runAgainstOrion(
-        candidateSnapshot: String,
-        orionSnapshot: String,
-        games: Int = 100,
-        seed: Int = 42,
-        maxTurnsPerGame: Int = 700
-    ): ChampionReport {
+    fun runAgainstOrion(candidateSnapshot: String, orionSnapshot: String, games: Int = 100, seed: Int = 42, maxTurnsPerGame: Int = 700): ChampionReport =
+        runAgainstOrionModels(NeuralValueNetworkV2.deserialize(candidateSnapshot), orionSnapshot, games, seed, maxTurnsPerGame)
+
+    /** Zero-training control: import the frozen Orion weights into V2 without optimizer updates. */
+    fun runOrionV0AgainstOrion(orionSnapshot: String, games: Int = 100, seed: Int = 42, maxTurnsPerGame: Int = 700): ChampionReport =
+        runAgainstOrionModels(NeuralValueNetworkV2.fromOrionSnapshot(orionSnapshot), orionSnapshot, games, seed, maxTurnsPerGame)
+
+    private fun runAgainstOrionModels(candidate: NeuralValueNetworkV2, orionSnapshot: String, games: Int, seed: Int, maxTurnsPerGame: Int): ChampionReport {
         require(games >= 2 && games % 2 == 0) { "Games must be even for paired color swaps" }
-        val candidate = NeuralValueNetworkV2.deserialize(candidateSnapshot)
         val orion = NeuralPositionEvaluator.deserialize(orionSnapshot)
         var completed = 0
         var candidateWins = 0
         var orionWins = 0
         var totalTurns = 0
-
         repeat(games / 2) { pair ->
             val pairSeed = seed + pair * 104729
             for (candidateSide in listOf(Side.WHITE, Side.BLACK)) {
-                val result = playCandidateAgainstOrion(
-                    candidate = candidate,
-                    orion = orion,
-                    candidateSide = candidateSide,
-                    random = Random(pairSeed),
-                    maxTurns = maxTurnsPerGame
-                ) ?: continue
+                val result = playCandidateAgainstOrion(candidate, orion, candidateSide, Random(pairSeed), maxTurnsPerGame) ?: continue
                 completed++
                 totalTurns += result.second
                 if (result.first == candidateSide) candidateWins++ else orionWins++
@@ -74,16 +67,7 @@ internal object PairedTournament {
         }
         val winRate = if (completed == 0) 0.0 else candidateWins.toDouble() / completed
         val lower = wilsonLowerBound(candidateWins, completed)
-        return ChampionReport(
-            games = games,
-            completedGames = completed,
-            candidateWins = candidateWins,
-            orionWins = orionWins,
-            winRate = winRate,
-            confidenceLower95 = lower,
-            qualifiesAsChampion = completed == games && lower > 0.5,
-            averageTurns = if (completed == 0) 0.0 else totalTurns.toDouble() / completed
-        )
+        return ChampionReport(games, completed, candidateWins, orionWins, winRate, lower, completed == games && lower > 0.5, if (completed == 0) 0.0 else totalTurns.toDouble() / completed)
     }
 
     internal fun wilsonLowerBound(wins: Int, games: Int): Double {
