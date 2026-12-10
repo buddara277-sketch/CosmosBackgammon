@@ -1,0 +1,61 @@
+name: Neural128 smoke training and Orion128 match
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_training:
+        description: "Training starts only when this is explicitly selected"
+        required: true
+        type: choice
+        options:
+          - NO
+          - RUN_500_GAME_SMOKE
+        default: NO
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neural128-smoke-training-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  smoke-and-match:
+    if: ${{ inputs.confirm_training == 'RUN_500_GAME_SMOKE' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run 500-game two-sided TD(lambda) smoke
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace
+          -Dcosmos.neural128.games=500
+          -Dcosmos.neural128.seed=42
+          -Dcosmos.neural128.maxTurns=700
+      - name: Run 100-game paired Orion128 champion match
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace
+          -Dcosmos.neural128.champion.games=100
+          -Dcosmos.neural128.champion.seed=42
+          -Dcosmos.neural128.maxTurns=700
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-smoke-and-orion-match
+          path: app/build/neural-training-128/
+          if-no-files-found: warn
+          retention-days: 90
