@@ -28,13 +28,14 @@ internal object StrategicPositionFeatures {
             }
             return best
         }
-        fun primePotential(values: List<Int>): Int {
+        fun primePotential(values: List<Int>, enemy: List<Int>): Int {
             var best = maxPrime(values)
             for (source in 0 until 24) {
                 if (values[source] <= 0) continue
                 for (distance in 1..6) {
                     val target = (source + distance) % 24
-                    if (values[target] != 0) continue
+                    // In long narde, a checker cannot land on an opponent-occupied point.
+                    if (values[target] != 0 || enemy[target] != 0) continue
                     val moved = values.toMutableList()
                     moved[source]--
                     moved[target]++
@@ -80,8 +81,8 @@ internal object StrategicPositionFeatures {
             opponentRelative.sumOf { max(0, it - 2) } / 15f,
             maxPrime(ownRelative) / 6f,
             maxPrime(opponentRelative) / 6f,
-            primePotential(ownRelative) / 6f,
-            primePotential(opponentRelative) / 6f,
+            primePotential(ownRelative, opponentRelative) / 6f,
+            primePotential(opponentRelative, ownRelative) / 6f,
             accessibleHomeEntries(side, side.opponent()) / 6f,
             accessibleHomeEntries(side.opponent(), side) / 6f,
             blockedBehind(ownRelative, opponentRelative) / 15f,
@@ -92,10 +93,16 @@ internal object StrategicPositionFeatures {
     /** Positive values favor the requested side; weights are deliberately conservative. */
     fun evaluation(position: Position, side: Side): Double {
         val f = encode(position, side)
-        fun score(offset: Int) =
-            f[offset] * 1.8 - f[offset + 2] * 1.35 +
-            f[offset + 4] * 3.2 + f[offset + 6] * 2.2 -
-            f[offset + 8] * 2.0 - f[offset + 10] * 3.0
-        return score(0) - score(1)
+        // Features are interleaved by side: own at even indices, opponent at odd.
+        // Threats/trapped checkers are penalties for the side they belong to.
+        val ownScore =
+            f[0] * 1.8 - f[2] * 1.35 +
+            f[4] * 3.2 + f[6] * 2.2 -
+            f[8] * 2.0 - f[10] * 3.0
+        val opponentScore =
+            f[1] * 1.8 - f[3] * 1.35 +
+            f[5] * 3.2 + f[7] * 2.2 -
+            f[9] * 2.0 - f[11] * 3.0
+        return ownScore - opponentScore
     }
 }
