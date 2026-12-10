@@ -1,5 +1,6 @@
 name: Neural128 cycle contract
 # Contract-only workflow; no self-play training or APK assembly is launched here.
+# Covers Orion transfer, NardeAI encoder symmetry, TD perspective, and champion CI.
 
 on:
   push:
