@@ -245,6 +245,75 @@ fun main() {
         }
     }
 
+    // Correlate the strategic layer with the legacy evaluator's explicit
+    // prime-related terms across every legal blockade candidate. Also isolate
+    // candidates that participate in no pairwise rank inversion.
+    fun List<Double>.averageOrZero(): Double = if (isEmpty()) 0.0 else average()
+    fun pearson(xs: List<Double>, ys: List<Double>): Double {
+        val mx = xs.average()
+        val my = ys.average()
+        val numerator = xs.indices.sumOf { (xs[it] - mx) * (ys[it] - my) }
+        val dx = xs.sumOf { (it - mx) * (it - mx) }
+        val dy = ys.sumOf { (it - my) * (it - my) }
+        return if (dx <= 1e-12 || dy <= 1e-12) 0.0 else numerator / kotlin.math.sqrt(dx * dy)
+    }
+    fun ranks(values: List<Double>): List<Double> {
+        val order = values.indices.sortedBy { values[it] }
+        val result = MutableList(values.size) { 0.0 }
+        var start = 0
+        while (start < order.size) {
+            var end = start + 1
+            while (end < order.size && values[order[end]] == values[order[start]]) end++
+            val averageRank = (start + 1 + end).toDouble() / 2.0
+            for (index in start until end) result[order[index]] = averageRank
+            start = end
+        }
+        return result
+    }
+    fun diagnosePrimeOverlap(position: Position, side: Side, dice: List<Int>) {
+        val candidates = ExpertSearch.rankCandidatesForAblation(position, side, dice, 0, false)
+        val primeDeltas = candidates.map { candidate ->
+            var after = position
+            for (move in candidate.path) after = Rules.apply(after, side, move)
+            ExpertSearch.baselinePrimeContribution(after, side)
+        }
+        val layerDeltas = candidates.map { it.strategicDelta }
+        val baseOrder = candidates.indices.sortedByDescending { candidates[it].baselineScore }
+        val fullOrder = candidates.indices.sortedByDescending { candidates[it].fullScore }
+        val baseRanks = baseOrder.withIndex().associate { it.value to it.index }
+        val fullRanks = fullOrder.withIndex().associate { it.value to it.index }
+        val involved = mutableSetOf<Int>()
+        for (i in candidates.indices) for (j in i + 1 until candidates.size) {
+            if ((candidates[i].baselineScore - candidates[j].baselineScore) *
+                (candidates[i].fullScore - candidates[j].fullScore) < 0.0) {
+                involved.add(i)
+                involved.add(j)
+            }
+        }
+        val unaffected = candidates.indices.filter { it !in involved }
+        val noInversionAbs = unaffected.map { kotlin.math.abs(layerDeltas[it]) }
+        println(
+            "PRIME_OVERLAP blockade candidates=${candidates.size} inversion_pairs=${candidates.indices.sumOf { i ->
+                (i + 1 until candidates.size).count { j ->
+                    (candidates[i].baselineScore - candidates[j].baselineScore) *
+                        (candidates[i].fullScore - candidates[j].fullScore) < 0.0
+                }
+            }} involved_candidates=${involved.size} pearson=${String.format(java.util.Locale.US, "%.4f", pearson(primeDeltas, layerDeltas))}" +
+                " spearman=${String.format(java.util.Locale.US, "%.4f", pearson(ranks(primeDeltas), ranks(layerDeltas)))}" +
+                " no_inversion_candidates=${unaffected.size} no_inversion_abs_layer_mean=${String.format(java.util.Locale.US, "%.4f", noInversionAbs.averageOrZero())}" +
+                " no_inversion_abs_layer_max=${String.format(java.util.Locale.US, "%.4f", noInversionAbs.maxOrNull() ?: 0.0)}"
+        )
+        candidates.forEachIndexed { index, candidate ->
+            println(
+                "PRIME_OVERLAP_CANDIDATE index=$index inverted=${index in involved}" +
+                    " prime=${String.format(java.util.Locale.US, "%.4f", primeDeltas[index])}" +
+                    " layer=${String.format(java.util.Locale.US, "%.4f", layerDeltas[index])}" +
+                    " baseRank=${baseRanks[index]} fullRank=${fullRanks[index]}"
+            )
+        }
+    }
+    diagnosePrimeOverlap(blockadePosition, Side.WHITE, listOf(1, 2))
+
     verifyAblationRanking("opening", Position.initial(), Side.WHITE, listOf(1, 2))
     verifyAblationRanking("blockade", blockadePosition, Side.WHITE, listOf(1, 2))
     val bearOffBoard = MutableList(24) { 0 }
