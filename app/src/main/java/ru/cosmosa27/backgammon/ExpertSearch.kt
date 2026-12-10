@@ -260,6 +260,39 @@ internal object ExpertSearch {
         } else 0.0
     }
 
+    /** Legacy evaluator's explicit prime-related terms, for ablation diagnostics. */
+    internal fun baselinePrimeContribution(position: Position, perspective: Side): Double =
+        baselinePrimeStructureScore(position, perspective) -
+            baselinePrimeStructureScore(position, perspective.opponent())
+
+    private fun baselinePrimeStructureScore(position: Position, side: Side): Double {
+        var prime = 0
+        var longestPrime = 0
+        var primeValue = 0.0
+        var trappedBehindPrime = 0
+        val opponent = side.opponent()
+        for (progress in 0..23) {
+            val point = side.pointAt(progress)
+            val count = maxOf(0, position.points[point] * side.sign)
+            if (count >= 2) {
+                prime++
+                longestPrime = maxOf(longestPrime, prime)
+                val enemyBehind = (0..23).sumOf { enemyProgress ->
+                    val enemyPoint = opponent.pointAt(enemyProgress)
+                    if (enemyProgress < opponent.progress(point)) {
+                        maxOf(0, position.points[enemyPoint] * opponent.sign)
+                    } else 0
+                }
+                trappedBehindPrime += enemyBehind
+            } else {
+                if (prime >= 2) primeValue += prime * prime * 1.25
+                prime = 0
+            }
+        }
+        if (prime >= 2) primeValue += prime * prime * 1.25
+        return primeValue + longestPrime * longestPrime * 1.7 + trappedBehindPrime * 0.22
+    }
+
     /**
      * Deterministic root-ranking comparison. Every item is a production-legal
      * full-turn path; scores differ only by the optional v2 strategic layer.
