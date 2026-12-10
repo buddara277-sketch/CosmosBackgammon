@@ -46,8 +46,13 @@ internal object Neural128Training {
         require(lambda in 0.0..1.0)
 
         val random = Random(seed)
-        val model = initialSnapshot?.let(NeuralValueNetworkV2::deserialize)
-            ?: NeuralValueNetworkV2.create(seed)
+        val model = initialSnapshot?.let { snapshot ->
+            if (snapshot.startsWith("COSMOS_NARDE_MLP_NARDEAI_V1")) {
+                NeuralValueNetworkV2.fromOrionSnapshot(snapshot)
+            } else {
+                NeuralValueNetworkV2.deserialize(snapshot)
+            }
+        } ?: NeuralValueNetworkV2.create(seed)
         val baseRate = 0.0005
         val estimatedSteps = selfPlayGames.toLong() * 32L
         if (model.scheduledUpdates <= model.optimizerUpdates) {
@@ -217,12 +222,14 @@ internal object Neural128Training {
                 val legalFirstMoves = paths.mapNotNull { it.firstOrNull() }.distinct()
                 if (legalFirstMoves.isEmpty()) break
                 val chosen = if (random.nextDouble() < epsilon) {
-                    legalFirstMoves[random.nextInt(legalFirstMoves.size)]
+                    paths[random.nextInt(paths.size)].first()
                 } else {
-                    legalFirstMoves.maxByOrNull { move ->
-                        val next = Rules.apply(position, side, move)
+                    paths.maxByOrNull { path ->
+                        val next = path.fold(position) { current, move ->
+                            Rules.apply(current, side, move)
+                        }
                         if (next.off(side) >= 15) 1.0 else evaluator.probability(next, side)
-                    } ?: legalFirstMoves.first()
+                    }?.firstOrNull() ?: legalFirstMoves.first()
                 }
                 val matching = paths.filter { it.firstOrNull() == chosen }
                 if (matching.isEmpty()) break
