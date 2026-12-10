@@ -43,7 +43,7 @@ internal object PairedTournament {
      * This reports a champion decision only when the 95% Wilson lower bound exceeds 50%.
      */
     fun runAgainstOrion(candidateSnapshot: String, orionSnapshot: String, games: Int = 100, seed: Int = 42, maxTurnsPerGame: Int = 700): ChampionReport =
-        runAgainstOrionModels(NeuralValueNetworkV2.deserialize(candidateSnapshot), orionSnapshot, games, seed, maxTurnsPerGame)
+        runAgainstOrionModels(NeuralValueNetworkV2.deserialize(candidateSnapshot), NeuralPositionEvaluator.deserialize(orionSnapshot), games, seed, maxTurnsPerGame)
 
     /** Zero-training control: import the frozen Orion weights into V2 without optimizer updates. */
     fun runOrionV0AgainstOrion(orionSnapshot: String, games: Int = 100, seed: Int = 42, maxTurnsPerGame: Int = 700): ChampionReport =
