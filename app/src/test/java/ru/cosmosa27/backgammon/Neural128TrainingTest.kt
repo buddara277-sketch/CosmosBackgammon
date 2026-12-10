@@ -35,7 +35,7 @@ class Neural128TrainingTest {
         val directory = File("build/neural-training-128")
         directory.mkdirs()
         for ((game, snapshot) in report.checkpoints) {
-            File(directory, "v1_${game}g.txt").writeText(snapshot)
+            File(directory, "v2_${game}g.txt").writeText(snapshot)
         }
         File(directory, "cosmos-narde-mlp-v2-latest.txt").writeText(report.latestSnapshot)
         val reportText = buildString {
