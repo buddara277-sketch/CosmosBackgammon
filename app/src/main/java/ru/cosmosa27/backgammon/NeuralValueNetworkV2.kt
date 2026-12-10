@@ -25,6 +25,45 @@ internal class NeuralValueNetworkV2 private constructor(
         fun create(seed: Int = 20261207): NeuralValueNetworkV2 =
             NeuralValueNetworkV2(HIDDEN, seed, 0L, 0L)
 
+        /**
+         * Imports the production Orion128 NardeAI-compatible checkpoint.
+         * Orion emits tanh(z) in [-1,1]; V2 emits sigmoid(logit) in [0,1].
+         * Since sigmoid(2z) == (tanh(z)+1)/2, only the output layer is doubled.
+         */
+        fun fromOrionSnapshot(snapshot: String): NeuralValueNetworkV2 {
+            val lines = snapshot.trim().lines()
+            require(lines.firstOrNull() == "COSMOS_NARDE_MLP_NARDEAI_V1") {
+                "Orion checkpoint must use NardeAI-compatible encoding"
+            }
+            require(lines.getOrNull(1)?.toIntOrNull() == HIDDEN) {
+                "Orion checkpoint must have 128 hidden units"
+            }
+            val model = NeuralValueNetworkV2(HIDDEN, 0, 0L, 0L)
+            var cursor = 2
+            fun vector(size: Int): FloatArray {
+                val values = lines.getOrNull(cursor++)?.split(",")?.map {
+                    it.toFloatOrNull() ?: error("Invalid Orion weight")
+                } ?: error("Missing Orion weight vector")
+                require(values.size == size && values.all { it.isFinite() }) {
+                    "Invalid Orion weight vector size or value"
+                }
+                return values.toFloatArray()
+            }
+            for (i in 0 until HIDDEN) model.w1[i] = vector(INPUTS)
+            model.b1 = vector(HIDDEN)
+            for (i in 0 until HIDDEN) model.w2[i] = vector(HIDDEN)
+            model.b2 = vector(HIDDEN)
+            model.w3 = vector(HIDDEN).also { values ->
+                for (i in values.indices) values[i] *= 2f
+            }
+            model.b3 = (lines.getOrNull(cursor++)?.toFloatOrNull()
+                ?: error("Missing Orion output bias")) * 2f
+            require(model.b3.isFinite() && cursor == lines.size) {
+                "Invalid Orion output bias or trailing data"
+            }
+            return model
+        }
+
         fun deserialize(snapshot: String): NeuralValueNetworkV2 {
             val lines = snapshot.trim().lines()
             require(lines.firstOrNull() == MAGIC) { "Unsupported V2 model format" }
@@ -129,7 +168,10 @@ internal class NeuralValueNetworkV2 private constructor(
     )
 
     fun probability(position: Position, perspective: Side): Double =
-        probabilityFeatures(NeuralPositionEvaluator.encode(position, perspective))
+        probabilityFeatures(NeuralPositionEvaluator.encodeNardeAiCompatible(position, perspective))
+
+    internal fun encode(position: Position, perspective: Side): FloatArray =
+        NeuralPositionEvaluator.encodeNardeAiCompatible(position, perspective)
 
     /** Shared evaluator contract: converts win probability [0, 1] to value [-1, 1]. */
     override fun value(position: Position, sideToMove: Side): Double =
