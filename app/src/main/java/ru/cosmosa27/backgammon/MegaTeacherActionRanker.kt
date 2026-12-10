@@ -232,7 +232,7 @@ internal object MegaTeacherFeatureEncoder {
         features[69] = blockedBehind(opponentRelative, ownRelative) / 15f
 
         val available = dice.toMutableList()
-        var cursor = 58
+        var cursor = 70
         for (move in moves) {
             require(move.from in 0..23 && (move.to == -1 || move.to in 0..23)) {
                 "Candidate contains an invalid point"
