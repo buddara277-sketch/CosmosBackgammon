@@ -135,7 +135,10 @@ fun main() {
 
     // Removing one point from the seven-point run opens the blockade and releases
     // the checker from the trapped-checker feature.
-    val brokenSevenPointBlock = sevenPointBlock.toMutableList().also { it[9] = 0 }
+    val brokenSevenPointBlock = sevenPointBlock.toMutableList().also {
+        it[9] = 0
+        it[5] = -1 // relocate the checker; preserve the full 15-checker army
+    }
     val releasedPosition = Position(brokenSevenPointBlock, whiteOff = 12, blackOff = 8)
     check(releasedPosition.checkers(Side.WHITE) == 15 && releasedPosition.checkers(Side.BLACK) == 15)
     check(Rules.legalMovePaths(releasedPosition, Side.WHITE, listOf(1, 2), 0).isNotEmpty())
