@@ -283,6 +283,38 @@ fun main() {
         // each resulting board. Subtract the root score to measure each move's
         // actual incremental effect rather than a large shared position offset.
         val layerDeltas = candidates.map { it.strategicDelta - rootLayer }
+        fun componentVector(board: Position): DoubleArray {
+            val f = StrategicPositionFeatures.encode(board, side)
+            return doubleArrayOf(
+                f[0] * 1.8, -f[1] * 1.8,
+                -f[2] * 1.35, f[3] * 1.35,
+                f[4] * 3.2, -f[5] * 3.2,
+                f[6] * 2.2, -f[7] * 2.2,
+                -f[8] * 2.0, f[9] * 2.0,
+                -f[10] * 3.0, f[11] * 3.0
+            ).also { values -> for (i in values.indices) values[i] *= 8.0 }
+        }
+        val rootComponents = componentVector(position)
+        val componentDeltas = candidates.map { candidate ->
+            var after = position
+            for (move in candidate.path) after = Rules.apply(after, side, move)
+            val afterComponents = componentVector(after)
+            DoubleArray(5) { group ->
+                val indices = when (group) {
+                    0 -> 0..1       // occupied-point density
+                    1 -> 2..3       // excess stacks
+                    2 -> 4..7       // longest prime and prime potential
+                    3 -> 8..9       // home-entry access
+                    else -> 10..11 // trapped checkers
+                }
+                indices.sumOf { afterComponents[it] - rootComponents[it] }
+            }
+        }
+        fun standardDeviation(values: List<Double>): Double {
+            if (values.isEmpty()) return 0.0
+            val mean = values.average()
+            return kotlin.math.sqrt(values.sumOf { (it - mean) * (it - mean) } / values.size)
+        }
         val baseOrder = candidates.indices.sortedByDescending { candidates[it].baselineScore }
         val fullOrder = candidates.indices.sortedByDescending { candidates[it].fullScore }
         val baseRanks = baseOrder.withIndex().associate { it.value to it.index }
@@ -305,14 +337,20 @@ fun main() {
                 }
             }} involved_candidates=${involved.size} pearson=${String.format(java.util.Locale.US, "%.4f", pearson(primeDeltas, layerDeltas))}" +
                 " spearman=${String.format(java.util.Locale.US, "%.4f", pearson(ranks(primeDeltas), ranks(layerDeltas)))}" +
-                " no_inversion_candidates=${unaffected.size} no_inversion_abs_layer_mean=${String.format(java.util.Locale.US, "%.4f", noInversionAbs.averageOrZero())}" +
-                " no_inversion_abs_layer_max=${String.format(java.util.Locale.US, "%.4f", noInversionAbs.maxOrNull() ?: 0.0)}"
+                " layer_std=${String.format(java.util.Locale.US, "%.4f", standardDeviation(layerDeltas))}" +
+                " layer_range=${String.format(java.util.Locale.US, "%.4f", (layerDeltas.maxOrNull() ?: 0.0) - (layerDeltas.minOrNull() ?: 0.0))}" +
+                " no_inversion_candidates=${unaffected.size} no_inversion_layer_std=${String.format(java.util.Locale.US, "%.4f", standardDeviation(unaffected.map { layerDeltas[it] }))}" +
+                " no_inversion_layer_range=${String.format(java.util.Locale.US, "%.4f", (unaffected.maxOfOrNull { layerDeltas[it] } ?: 0.0) - (unaffected.minOfOrNull { layerDeltas[it] } ?: 0.0))}"
         )
+        val componentNames = listOf("occupancy", "stacks", "prime", "home", "trapped")
         candidates.forEachIndexed { index, candidate ->
             println(
                 "PRIME_OVERLAP_CANDIDATE index=$index inverted=${index in involved}" +
                     " prime_move_delta=${String.format(java.util.Locale.US, "%.4f", primeDeltas[index])}" +
                     " layer_move_delta=${String.format(java.util.Locale.US, "%.4f", layerDeltas[index])}" +
+                    " components=" + componentNames.indices.joinToString(",") { group ->
+                        "${componentNames[group]}:${String.format(java.util.Locale.US, "%.4f", componentDeltas[index][group])}"
+                    } +
                     " baseRank=${baseRanks[index]} fullRank=${fullRanks[index]}"
             )
         }
@@ -427,7 +465,8 @@ fun main() {
         "splitting a four-checker stack must not increase own excess-stack feature"
     }
     println(
-        "FOUR_CHECKER_STACK split=" + moveKey(splitCandidate.path) +
+        "FOUR_CHECKER_STACK legal_paths=${stackLegal.size} distinct_candidates=${stackCandidates.size}" +
+            " split=" + moveKey(splitCandidate.path) +
             "|base=" + String.format(java.util.Locale.US, "%.4f", splitCandidate.baselineScore) +
             "|delta=" + String.format(java.util.Locale.US, "%.4f", splitCandidate.strategicDelta) +
             "|full=" + String.format(java.util.Locale.US, "%.4f", splitCandidate.fullScore) +
@@ -440,6 +479,13 @@ fun main() {
     check(splitCandidate.path.size == 2 && runnerCandidate.path.size == 2) {
         "stack split and runner alternatives must consume the same two-die full turn"
     }
+    val stackTopFive = stackCandidates.sortedByDescending { it.fullScore }.take(5)
+    println("FOUR_CHECKER_STACK_TOP5 " + stackTopFive.joinToString(" || ") { candidate ->
+        moveKey(candidate.path) + "|base=" +
+            String.format(java.util.Locale.US, "%.4f", candidate.baselineScore) +
+            "|delta=" + String.format(java.util.Locale.US, "%.4f", candidate.strategicDelta) +
+            "|full=" + String.format(java.util.Locale.US, "%.4f", candidate.fullScore)
+    })
     check(splitCandidate.fullScore > runnerCandidate.fullScore) {
         "strategic evaluator must rank the legal stack-splitting alternative above the runner"
     }
