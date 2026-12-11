@@ -1,4 +1,4 @@
-name: Neural128 V6 continuation training and V6 champion match
+name: Neural128 V6 continuation training and V5 champion match
 
 on:
   workflow_dispatch:
@@ -48,7 +48,7 @@ jobs:
       - name: Download confirmed V5 champion checkpoint
         uses: actions/download-artifact@v5
         with:
-          name: cosmos-neural128-v5-training-and-v3-match
+          name: cosmos-neural128-v5-training-and-v4-match
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
