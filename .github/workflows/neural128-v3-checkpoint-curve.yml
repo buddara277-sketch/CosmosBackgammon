@@ -44,7 +44,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Compile checkpoint curve test before tournament
-        run: gradle testDebugUnitTest --no-daemon --stacktrace --tests ru.cosmosa27.backgammon.Neural128V3CheckpointCurveTest -Dcosmos.neural128.curve.games=0
+        run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
         continue-on-error: false
       - name: Download V3 checkpoints and frozen V2 champion
         uses: actions/download-artifact@v4
