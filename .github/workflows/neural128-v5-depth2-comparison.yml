@@ -1,0 +1,78 @@
+name: V5 depth-2 expectiminimax versus depth-1 — sequential confirmation
+
+on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/neural128-v5-depth2-comparison.yml'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralDepthComparisonTournament.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/Neural128Depth2ComparisonTest.kt'
+      - 'app/build.gradle.kts'
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "V6 training run containing the frozen V5 checkpoint artifact"
+        required: true
+        type: string
+        default: "48783626724"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: neural128-v5-depth2-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  depth2-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile depth comparison and existing neural search
+        run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
+      - name: Download frozen V5 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-v6-training-and-v5-match
+          run-id: ${{ inputs.source_run_id || '48783626724' }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128
+      - name: Run preregistered 400 / 1200 game comparison
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.Neural128Depth2ComparisonTest
+          -Dcosmos.neural128.depth2.games=400
+          -Dcosmos.neural128.depth2.seed=20261217
+          -Dcosmos.neural128.depth2.snapshot=build/neural-training-128/cosmos-neural-mlp-v5-latest.txt
+          -Dcosmos.neural128.depth2.maxTurns=700
+      - name: Verify completed sequential comparison
+        if: always()
+        run: |
+          test -s app/build/neural-training-128/v5-depth2-vs-depth1-report.txt
+          grep -q '^pairedSeeds=true$' app/build/neural-training-128/v5-depth2-vs-depth1-report.txt
+          grep -q '^sameCheckpointForBoth=true$' app/build/neural-training-128/v5-depth2-vs-depth1-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-vs-depth1
+          path: app/build/neural-training-128/v5-depth2-vs-depth1-report.txt
+          if-no-files-found: warn
+          retention-days: 90
