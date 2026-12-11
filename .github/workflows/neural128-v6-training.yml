@@ -1,0 +1,90 @@
+name: Neural128 V6 continuation training and V6 champion match
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_v6:
+        description: "Resume the V5 champion checkpoint, train V6 for 10000 self-play games, and run 400 games vs V5"
+        required: true
+        type: boolean
+        default: false
+      source_run_id:
+        description: "Completed run containing the confirmed V5 champion checkpoint artifact"
+        required: true
+        type: string
+        default: "48764201425"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: neural128-v6-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  v6-training-and-match:
+    if: ${{ inputs.run_v6 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - name: Compile V6 training and tournament test before the long run
+        run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
+      - name: Download confirmed V5 champion checkpoint
+        uses: actions/download-artifact@v5
+        with:
+          name: cosmos-neural128-v5-training-and-v3-match
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128
+      - name: Resume V5 weights and Adam state, train V6, then match V5
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.Neural128V6TrainingTest
+          -Dcosmos.neural128.v6.games=10000
+          -Dcosmos.neural128.v6.seed=20261215
+          -Dcosmos.neural128.initialSnapshot=build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
+          -Dcosmos.neural128.maxTurns=700
+      - name: Verify V6 training and tournament test actually ran
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          cases = []
+          for path in files:
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  if "Neural128V6TrainingTest" in case.attrib.get("classname", ""):
+                      cases.append(case)
+          if not cases:
+              sys.exit("V6 validation failed: Neural128V6TrainingTest was not executed.")
+          skipped = [c for c in cases if c.find("skipped") is not None]
+          failed = [c for c in cases if c.find("failure") is not None or c.find("error") is not None]
+          if skipped or failed:
+              sys.exit(f"V6 validation failed: skipped={len(skipped)}, failed={len(failed)}")
+          print(f"Verified: {len(cases)} V6 training/tournament test case(s) executed without skips or failures.")
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: cosmos-neural128-v6-training-and-v5-match
+          path: app/build/neural-training-128/
+          if-no-files-found: warn
+          retention-days: 90
