@@ -60,6 +60,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "cosmos.neural128.v4.seed",
         "cosmos.neural128.v5.games",
         "cosmos.neural128.v5.seed",
+        "cosmos.neural128.v6.games",
+        "cosmos.neural128.v6.seed",
         "cosmos.neural128.champion.games",
         "cosmos.neural128.champion.seed",
         "cosmos.neural128.champion.checkpoints",
