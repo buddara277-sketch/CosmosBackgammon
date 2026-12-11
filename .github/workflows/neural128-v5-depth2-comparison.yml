@@ -61,7 +61,7 @@ jobs:
           --tests ru.cosmosa27.backgammon.Neural128Depth2ComparisonTest
           -Dcosmos.neural128.depth2.games=400
           -Dcosmos.neural128.depth2.seed=20261217
-          -Dcosmos.neural128.depth2.snapshot=build/neural-training-128/cosmos-neural-mlp-v5-latest.txt
+          -Dcosmos.neural128.depth2.snapshot=build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
           -Dcosmos.neural128.depth2.maxTurns=700
       - name: Verify completed sequential comparison
         if: always()
