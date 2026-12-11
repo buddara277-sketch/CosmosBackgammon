@@ -1,0 +1,76 @@
+name: Neural128 V3 fixed checkpoint learning curve vs V2
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_curve:
+        description: "Evaluate V3 checkpoints at 1000/2500/5000/7500 games, 250 paired games each vs fixed V2"
+        required: true
+        type: boolean
+        default: false
+      source_run_id:
+        description: "Completed V3 run containing V2 champion and V3 checkpoints"
+        required: true
+        type: string
+        default: "48612506983"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: neural128-v3-checkpoint-curve-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  v3-checkpoint-curve:
+    if: ${{ inputs.run_curve }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile checkpoint curve test before tournament
+        run: gradle testDebugUnitTest --no-daemon --stacktrace --tests ru.cosmosa27.backgammon.Neural128V3CheckpointCurveTest -Dcosmos.neural128.curve.games=0
+        continue-on-error: false
+      - name: Download V3 checkpoints and frozen V2 champion
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-v3-training-and-v2-match
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128
+      - name: Evaluate four fixed V3 checkpoints against V2
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.Neural128V3CheckpointCurveTest
+          -Dcosmos.neural128.curve.games=250
+          -Dcosmos.neural128.curve.seed=20261213
+          -Dcosmos.neural128.maxTurns=700
+      - name: Verify curve reports
+        run: |
+          test -s app/build/neural-training-128/v3-checkpoint-curve-summary.txt
+          for point in 1000 2500 5000 7500; do
+            test -s "app/build/neural-training-128/v3-curve-${point}g-vs-v2-report.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v3-checkpoint-curve
+          path: app/build/neural-training-128/v3-*
+          if-no-files-found: warn
+          retention-days: 90
