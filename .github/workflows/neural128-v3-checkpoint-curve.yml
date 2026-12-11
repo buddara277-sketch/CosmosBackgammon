@@ -1,6 +1,11 @@
 name: Neural128 V3 fixed checkpoint learning curve vs V2
 
 on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/neural128-v3-checkpoint-curve.yml'
   workflow_dispatch:
     inputs:
       run_curve:
@@ -24,7 +29,7 @@ concurrency:
 
 jobs:
   v3-checkpoint-curve:
-    if: ${{ inputs.run_curve }}
+    if: ${{ github.event_name == 'push' || inputs.run_curve }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -54,7 +59,7 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: app/build/neural-training-128
-      - name: Evaluate four fixed V3 checkpoints against V2
+      - name: Evaluate five fixed V3 checkpoints against V2
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.Neural128V3CheckpointCurveTest
@@ -64,7 +69,7 @@ jobs:
       - name: Verify curve reports
         run: |
           test -s app/build/neural-training-128/v3-checkpoint-curve-summary.txt
-          for point in 1000 2500 5000 7500; do
+          for point in 1000 2500 5000 7500 10000; do
             test -s "app/build/neural-training-128/v3-curve-${point}g-vs-v2-report.txt"
           done
       - uses: actions/upload-artifact@v4
