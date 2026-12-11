@@ -55,7 +55,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: cosmos-neural128-v3-training-and-v2-match
-          run-id: ${{ inputs.source_run_id }}
+          run-id: ${{ inputs.source_run_id || '48612506983' }}
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: app/build/neural-training-128
