@@ -12,12 +12,12 @@ import java.io.File
  */
 class Neural128V3CheckpointCurveTest {
     @Test
-    fun evaluatesFourV3CheckpointsAgainstTheSameV2Opponent() {
+    fun evaluatesFiveV3CheckpointsAgainstTheSameV2Opponent() {
         val games = System.getProperty("cosmos.neural128.curve.games")?.toIntOrNull() ?: 250
         assumeTrue("Set curve.games=250 to run the tournament; zero is compile-only", games > 0)
         val seed = System.getProperty("cosmos.neural128.curve.seed")?.toIntOrNull() ?: 20261213
         val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
-        val checkpoints = listOf(1000, 2500, 5000, 7500)
+        val checkpoints = listOf(1000, 2500, 5000, 7500, 10000)
         require(games == 250) { "Pre-registered curve uses exactly 250 games per checkpoint" }
 
         val directory = File("build/neural-training-128")
@@ -70,14 +70,14 @@ class Neural128V3CheckpointCurveTest {
 
         val summary = buildString {
             appendLine("V3 FIXED CHECKPOINT LEARNING CURVE vs V2")
-            appendLine("newCheckpoints=1000,2500,5000,7500")
+            appendLine("newCheckpoints=1000,2500,5000,7500,10000")
             appendLine("gamesPerCheckpoint=$games")
             appendLine("totalNewTournamentGames=${games * checkpoints.size}")
             appendLine("commonSeed=$seed")
             appendLine("pairedSeeds=true")
             appendLine("colorSwap=true")
             appendLine("opponent=V2-final-fixed")
-            appendLine("archivedFinalPoint=V3-10000g-vs-V2-400g-report.txt (separate seed and n=400; not rerun)")
+            appendLine("archivedFinalPoint=V3-10000g-vs-V2-400g-report.txt retained separately; new 10000g point uses the common 250-game curve protocol")
             appendLine()
             reports.forEach { appendLine(it) }
         }
