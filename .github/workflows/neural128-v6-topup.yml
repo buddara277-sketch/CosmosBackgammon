@@ -1,0 +1,80 @@
+name: Neural128 V6 versus V5 — preregistered 1200-game confirmation
+
+on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/neural128-v6-topup.yml'
+  workflow_dispatch:
+    inputs:
+      run_topup:
+        description: "Add 800 fresh paired/color-swapped games to the archived 400-game V6/V5 result"
+        required: true
+        type: boolean
+        default: false
+      source_run_id:
+        description: "Completed V6 run containing V5/V6 checkpoints and the first 400-game report"
+        required: true
+        type: string
+        default: "48783626724"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: neural128-v6-topup-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  v6-top-up-confirmation:
+    if: ${{ github.event_name == 'push' || inputs.run_topup }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - name: Compile V6 top-up test
+        run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
+      - name: Download frozen V5/V6 checkpoints and original match report
+        uses: actions/download-artifact@v5
+        with:
+          name: cosmos-neural128-v6-training-and-v5-match
+          run-id: ${{ inputs.source_run_id || '48783626724' }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128
+      - name: Run 800 fresh paired games and apply 640/1200 threshold
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.Neural128V6TopUpTest
+          -Dcosmos.neural128.v6topup.games=800
+          -Dcosmos.neural128.v6topup.seed=20261216
+          -Dcosmos.neural128.maxTurns=700
+      - name: Verify top-up report
+        if: always()
+        run: |
+          test -s app/build/neural-training-128/v6-v5-1200-game-confirmation-report.txt
+          grep -q '^totalGames=1200$' app/build/neural-training-128/v6-v5-1200-game-confirmation-report.txt
+          grep -q '^preregisteredThreshold=640/1200$' app/build/neural-training-128/v6-v5-1200-game-confirmation-report.txt
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: cosmos-neural128-v6-v5-1200-game-confirmation
+          path: app/build/neural-training-128/v6-v5-1200-game-confirmation-report.txt
+          if-no-files-found: warn
+          retention-days: 90
