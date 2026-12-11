@@ -2,6 +2,7 @@ package ru.cosmosa27.backgammon
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
@@ -13,6 +14,7 @@ class Neural128V3CheckpointCurveTest {
     @Test
     fun evaluatesFourV3CheckpointsAgainstTheSameV2Opponent() {
         val games = System.getProperty("cosmos.neural128.curve.games")?.toIntOrNull() ?: 250
+        assumeTrue("Set curve.games=250 to run the tournament; zero is compile-only", games > 0)
         val seed = System.getProperty("cosmos.neural128.curve.seed")?.toIntOrNull() ?: 20261213
         val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
         val checkpoints = listOf(1000, 2500, 5000, 7500)
