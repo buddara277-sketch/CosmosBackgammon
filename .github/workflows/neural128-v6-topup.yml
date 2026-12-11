@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       run_topup:
-        description: "Add 800 fresh paired/color-swapped games to the archived 400-game V6/V5 result"
+        description: "Add 800 fresh paired/color-swapped games to the archived 400-game V6/V5 result (test JVM flags are forwarded)"
         required: true
         type: boolean
         default: false
