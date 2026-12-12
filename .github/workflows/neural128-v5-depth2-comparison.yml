@@ -1,14 +1,6 @@
-name: V5 depth-2 expectiminimax versus depth-1 — sequential confirmation
+name: V5 depth-2 expectiminimax versus depth-1 — short screening
 
 on:
-  push:
-    branches:
-      - experiment/cosmos-mega-teacher-foundation
-    paths:
-      - '.github/workflows/neural128-v5-depth2-comparison.yml'
-      - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralDepthComparisonTournament.kt'
-      - 'app/src/test/java/ru/cosmosa27/backgammon/Neural128Depth2ComparisonTest.kt'
-      - 'app/build.gradle.kts'
   workflow_dispatch:
     inputs:
       source_run_id:
