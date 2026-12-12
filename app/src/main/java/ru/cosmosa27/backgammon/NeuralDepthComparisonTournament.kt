@@ -3,6 +3,7 @@ package ru.cosmosa27.backgammon
 import kotlin.random.Random
 
 /** Same V5 weights, different search depth. Search itself consumes no randomness. */
+// Kept as a bounded screening runner; do not use for full-scale confirmation.
 internal object NeuralDepthComparisonTournament {
     data class Result(
         val games: Int,
