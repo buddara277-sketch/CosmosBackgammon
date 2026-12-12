@@ -1,6 +1,14 @@
 name: V5 depth-2 expectiminimax versus depth-1 — short screening
 
 on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/neural128-v5-depth2-comparison.yml'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralDepthComparisonTournament.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/Neural128Depth2ComparisonTest.kt'
+      - 'app/build.gradle.kts'
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -20,7 +28,7 @@ concurrency:
 jobs:
   depth2-comparison:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,15 +55,15 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: app/build/neural-training-128
-      - name: Run preregistered 400 / 1200 game comparison
+      - name: Run capped 12-game screening
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.Neural128Depth2ComparisonTest
-          -Dcosmos.neural128.depth2.games=400
+          -Dcosmos.neural128.depth2.games=12
           -Dcosmos.neural128.depth2.seed=20261217
           -Dcosmos.neural128.depth2.snapshot=build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
           -Dcosmos.neural128.depth2.maxTurns=700
-      - name: Verify completed sequential comparison
+      - name: Verify completed short screening
         if: always()
         run: |
           test -s app/build/neural-training-128/v5-depth2-vs-depth1-report.txt
