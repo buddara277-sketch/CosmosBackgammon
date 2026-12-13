@@ -54,14 +54,30 @@ internal object PairedTournament {
         runAgainstOrionModels(NeuralValueNetworkV2.fromOrionSnapshot(orionSnapshot), NeuralPositionEvaluator.deserialize(orionSnapshot), games, seed, maxTurnsPerGame)
 
     /** Head-to-head between two native V2 checkpoints (e.g. V3 challenger vs V2 champion). */
-    fun runAgainstV2(candidateSnapshot: String, championSnapshot: String, games: Int = 400, seed: Int = 42, maxTurnsPerGame: Int = 700): ChampionReport =
-        runAgainstOrionModels(
+    fun runAgainstV2(
+        candidateSnapshot: String,
+        championSnapshot: String,
+        games: Int = 400,
+        seed: Int = 42,
+        maxTurnsPerGame: Int = 700,
+        searchDepth: Int = 1
+    ): ChampionReport {
+        require(searchDepth >= 1)
+        return runAgainstOrionModels(
             NeuralValueNetworkV2.deserialize(candidateSnapshot),
             NeuralValueNetworkV2.deserialize(championSnapshot),
-            games, seed, maxTurnsPerGame
+            games, seed, maxTurnsPerGame, searchDepth
         )
+    }
 
-    private fun runAgainstOrionModels(candidate: NeuralValueNetworkV2, baseline: PositionValueEvaluator, games: Int, seed: Int, maxTurnsPerGame: Int): ChampionReport {
+    private fun runAgainstOrionModels(
+        candidate: NeuralValueNetworkV2,
+        baseline: PositionValueEvaluator,
+        games: Int,
+        seed: Int,
+        maxTurnsPerGame: Int,
+        searchDepth: Int = 1
+    ): ChampionReport {
         require(games >= 2 && games % 2 == 0) { "Games must be even for paired color swaps" }
         var completed = 0
         var candidateWins = 0
@@ -75,7 +91,7 @@ internal object PairedTournament {
             val pairSeed = seed + pair * 104729
             val winsBeforePair = candidateWins
             for (candidateSide in listOf(Side.WHITE, Side.BLACK)) {
-                val result = playCandidateAgainstOrion(candidate, baseline, candidateSide, Random(pairSeed), maxTurnsPerGame) ?: continue
+                val result = playCandidateAgainstOrion(candidate, baseline, candidateSide, Random(pairSeed), maxTurnsPerGame, searchDepth) ?: continue
                 completed++
                 totalTurns += result.second
                 if (result.first == candidateSide) {
@@ -127,7 +143,8 @@ internal object PairedTournament {
         baseline: PositionValueEvaluator,
         candidateSide: Side,
         random: Random,
-        maxTurns: Int
+        maxTurns: Int,
+        searchDepth: Int = 1
     ): Pair<Side, Int>? {
         var position = Position.initial()
         var openingA = random.nextInt(1, 7)
@@ -165,7 +182,7 @@ internal object PairedTournament {
                     allowTwoFromHead = allowTwoFromHead,
                     legalFirstMoves = legalFirstMoves,
                     evaluator = evaluator,
-                    depth = 1
+                    depth = searchDepth
                 )
                 val matching = paths.filter { it.firstOrNull() == chosen }
                 if (matching.isEmpty()) break
