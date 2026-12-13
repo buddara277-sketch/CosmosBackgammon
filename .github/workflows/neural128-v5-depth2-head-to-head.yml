@@ -1,6 +1,11 @@
 name: V5 depth-2 new versus old — separate 100-game tournament
 
 on:
+  workflow_run:
+    workflows:
+      - "V5 depth-2 continuation — 100 self-play games"
+    types:
+      - completed
   workflow_dispatch:
     inputs:
       training_run_id:
@@ -23,12 +28,13 @@ concurrency:
 
 jobs:
   v5-depth2-head-to-head:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'experiment/cosmos-mega-teacher-foundation') }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,7 +53,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: cosmos-neural128-v5-depth2-new
-          run-id: ${{ inputs.training_run_id }}
+          run-id: ${{ github.event.workflow_run.id || inputs.training_run_id }}
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: app/build/neural-training-128/new
