@@ -1,15 +1,6 @@
 name: V5 depth-2 continuation — 100 self-play games
 
 on:
-  push:
-    branches:
-      - experiment/cosmos-mega-teacher-foundation
-    paths:
-      - '.github/workflows/neural128-v5-depth2-training.yml'
-      - 'app/src/main/java/ru/cosmosa27/backgammon/Neural128Training.kt'
-      - 'app/src/main/java/ru/cosmosa27/backgammon/NeuralExpectiminimax.kt'
-      - 'app/src/test/java/ru/cosmosa27/backgammon/Neural128V5Depth2TrainingTest.kt'
-      - 'app/build.gradle.kts'
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -80,6 +71,6 @@ jobs:
         with:
           name: cosmos-neural128-v5-depth2-new
           path: |
-            app/build/neural-training-128/v5-depth2-new-*.txt
+            app/build/neural-training-128/v5-depth2-new*.txt
           if-no-files-found: warn
           retention-days: 90
