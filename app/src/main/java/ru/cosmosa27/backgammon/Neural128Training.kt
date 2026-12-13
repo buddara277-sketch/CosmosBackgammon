@@ -40,8 +40,6 @@ internal object Neural128Training {
     ): Double {
         require(nextProbability in 0.0..1.0 && futureReturn in 0.0..1.0)
         require(lambda in 0.0..1.0)
-        require(searchDepth >= 1)
-        require(checkpointEveryGames > 0)
         val samePerspective = nextSide == currentSide
         val bootstrap = if (samePerspective) nextProbability else 1.0 - nextProbability
         val continuation = if (samePerspective) futureReturn else 1.0 - futureReturn
@@ -71,6 +69,8 @@ internal object Neural128Training {
         require(selfPlayGames > 0 && maxTurnsPerGame > 0)
         require(epsilonStart in 0.0..1.0 && epsilonEnd in 0.0..1.0)
         require(lambda in 0.0..1.0)
+        require(searchDepth >= 1)
+        require(checkpointEveryGames > 0)
 
         val random = Random(seed)
         var initializedFromOrion = false
