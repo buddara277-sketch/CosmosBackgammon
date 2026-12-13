@@ -1,0 +1,85 @@
+name: V5 depth-2 new versus old — separate 100-game tournament
+
+on:
+  workflow_dispatch:
+    inputs:
+      training_run_id:
+        description: "Successful run ID of V5 depth-2 100-game training"
+        required: true
+        type: string
+      original_v5_run_id:
+        description: "Run containing the frozen original V5 checkpoint"
+        required: true
+        type: string
+        default: "48783626724"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: neural128-v5-depth2-head-to-head
+  cancel-in-progress: false
+
+jobs:
+  v5-depth2-head-to-head:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile paired tournament
+        run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
+      - name: Download newly trained V5 depth-2 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-v5-depth2-new
+          run-id: ${{ inputs.training_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128/new
+      - name: Download frozen original V5 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-v6-training-and-v5-match
+          run-id: ${{ inputs.original_v5_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128/old
+      - name: Run separate 100-game paired tournament — both networks depth 2
+        timeout-minutes: 345
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.Neural128V5Depth2TournamentTest
+          -Dcosmos.neural128.v5depth2.matchGames=100
+          -Dcosmos.neural128.v5depth2.matchSeed=20261221
+          -Dcosmos.neural128.v5depth2.newSnapshot=build/neural-training-128/new/v5-depth2-new-latest.txt
+          -Dcosmos.neural128.v5depth2.oldSnapshot=build/neural-training-128/old/cosmos-narde-mlp-v5-latest.txt
+          -Dcosmos.neural128.v5depth2.matchMaxTurns=700
+      - name: Verify completed head-to-head report
+        if: success()
+        run: |
+          test -s app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
+          grep -q '^searchDepth=2$' app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
+          grep -q '^pairedSeeds=true$' app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
+          grep -q '^colorSwap=true$' app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-new-vs-old-100
+          path: app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
+          if-no-files-found: warn
+          retention-days: 90
