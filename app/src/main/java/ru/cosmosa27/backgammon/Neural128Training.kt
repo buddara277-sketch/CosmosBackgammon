@@ -132,6 +132,11 @@ internal object Neural128Training {
 
             completed++
             totalTurns += result.turns
+            // Count terminal outcomes once per completed game, not once per position.
+            // Position-weighting biases color win rates by game length and turn count.
+            whiteCount++
+            blackCount++
+            if (result.winner == Side.WHITE) whitePositive++ else blackPositive++
             val fresh = ArrayList<Sample>(result.samples.size)
             var futureReturn = 0.0
             for (index in result.samples.indices.reversed()) {
@@ -154,14 +159,7 @@ internal object Neural128Training {
                 fresh += sample
                 replay.addLast(sample)
                 if (replay.size > 50000) replay.removeFirst()
-                // z-balance measures terminal game outcomes, not the fractional TD(lambda) targets.
-                if (current.side == Side.WHITE) {
-                    whiteCount++
-                    if (result.winner == Side.WHITE) whitePositive++
-                } else {
-                    blackCount++
-                    if (result.winner == Side.BLACK) blackPositive++
-                }
+                // Terminal color win-rate counters are updated once per game above.
             }
             positionCount += fresh.size
 
