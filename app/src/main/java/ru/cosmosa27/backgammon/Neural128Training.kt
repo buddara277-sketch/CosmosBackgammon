@@ -40,6 +40,8 @@ internal object Neural128Training {
     ): Double {
         require(nextProbability in 0.0..1.0 && futureReturn in 0.0..1.0)
         require(lambda in 0.0..1.0)
+        require(searchDepth >= 1)
+        require(checkpointEveryGames > 0)
         val samePerspective = nextSide == currentSide
         val bootstrap = if (samePerspective) nextProbability else 1.0 - nextProbability
         val continuation = if (samePerspective) futureReturn else 1.0 - futureReturn
@@ -61,7 +63,10 @@ internal object Neural128Training {
         initialSnapshot: String? = null,
         epsilonStart: Double = 0.10,
         epsilonEnd: Double = 0.02,
-        lambda: Double = 0.7
+        lambda: Double = 0.7,
+        searchDepth: Int = 1,
+        checkpointEveryGames: Int = 500,
+        onCheckpoint: ((Int, String) -> Unit)? = null
     ): Report {
         require(selfPlayGames > 0 && maxTurnsPerGame > 0)
         require(epsilonStart in 0.0..1.0 && epsilonEnd in 0.0..1.0)
@@ -121,7 +126,8 @@ internal object Neural128Training {
                 evaluator = model,
                 random = Random(seed.toLong() + 700001L * (gameIndex + 1)),
                 maxTurns = maxTurnsPerGame,
-                epsilon = epsilon
+                epsilon = epsilon,
+                searchDepth = searchDepth
             ) ?: continue
 
             completed++
@@ -182,9 +188,10 @@ internal object Neural128Training {
                 updates = 0L
             }
 
-            if ((gameIndex + 1) % 500 == 0) {
+            if ((gameIndex + 1) % checkpointEveryGames == 0) {
                 val snapshot = model.serialize()
                 checkpoints[gameIndex + 1] = snapshot
+                onCheckpoint?.invoke(gameIndex + 1, snapshot)
             }
         }
 
@@ -228,7 +235,8 @@ internal object Neural128Training {
         evaluator: NeuralValueNetworkV2,
         random: Random,
         maxTurns: Int,
-        epsilon: Double
+        epsilon: Double,
+        searchDepth: Int
     ): GameResult? {
         var position = Position.initial()
         var dieA = random.nextInt(1, 7)
@@ -262,12 +270,16 @@ internal object Neural128Training {
                 val chosen = if (random.nextDouble() < epsilon) {
                     activePaths[random.nextInt(activePaths.size)].first()
                 } else {
-                    activePaths.maxByOrNull { path ->
-                        val next = path.fold(position) { current, move ->
-                            Rules.apply(current, side, move)
-                        }
-                        if (next.off(side) >= 15) 1.0 else evaluator.probability(next, side)
-                    }?.firstOrNull() ?: legalFirstMoves.first()
+                    NeuralExpectiminimax.chooseMove(
+                        position = position,
+                        side = side,
+                        dice = remainingDice,
+                        headMoves = headMoves,
+                        allowTwoFromHead = allowTwoFromHead,
+                        legalFirstMoves = legalFirstMoves,
+                        evaluator = evaluator,
+                        depth = searchDepth
+                    )
                 }
                 val matching = paths.filter { it.firstOrNull() == chosen }
                 if (matching.isEmpty()) break
