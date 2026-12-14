@@ -15,15 +15,21 @@ internal class NeuralValueNetworkV2 private constructor(
     private val hidden: Int,
     seed: Int,
     private var optimizerStep: Long,
-    private var scheduleTotalSteps: Long
+    private var scheduleTotalSteps: Long,
+    private val inputSize: Int = INPUTS
 ) : PositionValueEvaluator {
     companion object {
         const val INPUTS = 194
+        const val STRATEGIC_INPUTS = INPUTS + StrategicPositionFeatures.COUNT
         const val HIDDEN = 128
         private const val MAGIC = "COSMOS_NARDE_MLP_V2_NARDEAI"
+        private const val STRATEGIC_MAGIC = "COSMOS_NARDE_MLP_V3_STRATEGIC"
 
         fun create(seed: Int = 20261207): NeuralValueNetworkV2 =
             NeuralValueNetworkV2(HIDDEN, seed, 0L, 0L)
+
+        fun createStrategic(seed: Int = 20261207): NeuralValueNetworkV2 =
+            NeuralValueNetworkV2(HIDDEN, seed, 0L, 0L, STRATEGIC_INPUTS)
 
         /**
          * Imports the production Orion128 NardeAI-compatible checkpoint.
@@ -111,12 +117,17 @@ internal class NeuralValueNetworkV2 private constructor(
 
         fun deserialize(snapshot: String): NeuralValueNetworkV2 {
             val lines = snapshot.trim().lines()
-            require(lines.firstOrNull() == MAGIC) { "Unsupported V2 model format" }
-            require(lines.getOrNull(1) == "194,128,128,1") { "Unexpected V2 architecture" }
+            val format = lines.firstOrNull()
+            val inputSize = when (format) {
+                MAGIC -> INPUTS
+                STRATEGIC_MAGIC -> STRATEGIC_INPUTS
+                else -> error("Unsupported V2/V3 model format: $format")
+            }
+            require(lines.getOrNull(1) == "$inputSize,128,128,1") { "Unexpected model architecture" }
             val step = lines.getOrNull(2)?.toLongOrNull() ?: error("Missing Adam step")
             val scheduleTotal = lines.getOrNull(3)?.toLongOrNull() ?: error("Missing LR schedule length")
             require(step >= 0L && scheduleTotal >= 0L) { "Invalid optimizer metadata" }
-            val model = NeuralValueNetworkV2(HIDDEN, 0, step, scheduleTotal)
+            val model = NeuralValueNetworkV2(HIDDEN, 0, step, scheduleTotal, inputSize)
             var cursor = 4
             fun vector(size: Int): FloatArray {
                 val values = lines.getOrNull(cursor++)?.split(",")?.map { token ->
@@ -158,20 +169,20 @@ internal class NeuralValueNetworkV2 private constructor(
         }
     }
 
-    private val w1 = Array(hidden) { FloatArray(INPUTS) }
+    private val w1 = Array(hidden) { FloatArray(inputSize) }
     private var b1 = FloatArray(hidden)
     private val w2 = Array(hidden) { FloatArray(hidden) }
     private var b2 = FloatArray(hidden)
     private var w3 = FloatArray(hidden)
     private var b3 = 0f
 
-    private val mw1 = Array(hidden) { FloatArray(INPUTS) }
+    private val mw1 = Array(hidden) { FloatArray(inputSize) }
     private var mb1 = FloatArray(hidden)
     private val mw2 = Array(hidden) { FloatArray(hidden) }
     private var mb2 = FloatArray(hidden)
     private var mw3 = FloatArray(hidden)
     private var mb3 = 0f
-    private val vw1 = Array(hidden) { FloatArray(INPUTS) }
+    private val vw1 = Array(hidden) { FloatArray(inputSize) }
     private var vb1 = FloatArray(hidden)
     private val vw2 = Array(hidden) { FloatArray(hidden) }
     private var vb2 = FloatArray(hidden)
@@ -180,11 +191,11 @@ internal class NeuralValueNetworkV2 private constructor(
 
     init {
         val random = Random(seed)
-        val firstLimit = sqrt(2.0 / INPUTS).toFloat()
+        val firstLimit = sqrt(2.0 / inputSize).toFloat()
         val secondLimit = sqrt(2.0 / hidden).toFloat()
         val outputLimit = sqrt(1.0 / hidden).toFloat()
         for (i in 0 until hidden) {
-            for (j in 0 until INPUTS) w1[i][j] = gaussian(random) * firstLimit
+            for (j in 0 until inputSize) w1[i][j] = gaussian(random) * firstLimit
             for (j in 0 until hidden) w2[i][j] = gaussian(random) * secondLimit
             w3[i] = gaussian(random) * outputLimit
         }
@@ -211,6 +222,7 @@ internal class NeuralValueNetworkV2 private constructor(
         )
     }
 
+    internal val inputFeatureCount: Int get() = inputSize
     internal val optimizerUpdates: Long get() = optimizerStep
     internal val scheduledUpdates: Long get() = scheduleTotalSteps
 
@@ -234,10 +246,34 @@ internal class NeuralValueNetworkV2 private constructor(
     )
 
     fun probability(position: Position, perspective: Side): Double =
-        probabilityFeatures(NeuralPositionEvaluator.encodeNardeAiCompatible(position, perspective))
+        probabilityFeatures(encode(position, perspective))
 
-    internal fun encode(position: Position, perspective: Side): FloatArray =
-        NeuralPositionEvaluator.encodeNardeAiCompatible(position, perspective)
+    internal fun encode(position: Position, perspective: Side): FloatArray {
+        val base = NeuralPositionEvaluator.encodeNardeAiCompatible(position, perspective)
+        if (inputSize == INPUTS) return base
+        require(inputSize == STRATEGIC_INPUTS) { "Unsupported input feature count: $inputSize" }
+        return base + StrategicPositionFeatures.encode(position, perspective)
+    }
+
+    /** Upgrade a frozen 194-input checkpoint without changing its current predictions. */
+    internal fun withStrategicFeatures(): NeuralValueNetworkV2 {
+        if (inputSize == STRATEGIC_INPUTS) return this
+        require(inputSize == INPUTS) { "Only the native 194-input model can be upgraded" }
+        val upgraded = NeuralValueNetworkV2(HIDDEN, 0, optimizerStep, scheduleTotalSteps, STRATEGIC_INPUTS)
+        fun copyRows(source: Array<FloatArray>, target: Array<FloatArray>) {
+            for (i in source.indices) source[i].copyInto(target[i], endIndex = INPUTS)
+        }
+        copyRows(w1, upgraded.w1); b1.copyInto(upgraded.b1)
+        copyRows(mw1, upgraded.mw1); mb1.copyInto(upgraded.mb1)
+        copyRows(vw1, upgraded.vw1); vb1.copyInto(upgraded.vb1)
+        for (i in 0 until hidden) {
+            w2[i].copyInto(upgraded.w2[i]); mw2[i].copyInto(upgraded.mw2[i]); vw2[i].copyInto(upgraded.vw2[i])
+        }
+        b2.copyInto(upgraded.b2); mb2.copyInto(upgraded.mb2); vb2.copyInto(upgraded.vb2)
+        w3.copyInto(upgraded.w3); mw3.copyInto(upgraded.mw3); vw3.copyInto(upgraded.vw3)
+        upgraded.b3 = b3; upgraded.mb3 = mb3; upgraded.vb3 = vb3
+        return upgraded
+    }
 
     /** Shared evaluator contract: converts win probability [0, 1] to value [-1, 1]. */
     override fun value(position: Position, sideToMove: Side): Double =
@@ -246,7 +282,7 @@ internal class NeuralValueNetworkV2 private constructor(
     fun probabilityFeatures(input: FloatArray): Double = sigmoid(forward(input).logit.toDouble())
 
     fun trainFeatures(input: FloatArray, target: Double, learningRate: Double): TrainStats {
-        require(input.size == INPUTS)
+        require(input.size == inputSize)
         require(target in 0.0..1.0)
         require(learningRate > 0.0 && learningRate.isFinite())
 
@@ -278,7 +314,7 @@ internal class NeuralValueNetworkV2 private constructor(
         var norm1Squared = 0f
         for (i in 0 until hidden) {
             norm1Squared += firstDelta[i] * firstDelta[i]
-            for (j in 0 until INPUTS) {
+            for (j in 0 until inputSize) {
                 val g = firstDelta[i] * input[j]
                 norm1Squared += g * g
             }
@@ -296,7 +332,7 @@ internal class NeuralValueNetworkV2 private constructor(
             for (j in 0 until hidden) {
                 adam(w2[i], mw2[i], vw2[i], j, secondDelta[i] * pass.first[j], rate, correction1, correction2)
             }
-            for (j in 0 until INPUTS) {
+            for (j in 0 until inputSize) {
                 adam(w1[i], mw1[i], vw1[i], j, firstDelta[i] * input[j], rate, correction1, correction2)
             }
         }
@@ -340,11 +376,11 @@ internal class NeuralValueNetworkV2 private constructor(
     }
 
     private fun forward(input: FloatArray): Pass {
-        require(input.size == INPUTS)
+        require(input.size == inputSize)
         val first = FloatArray(hidden)
         for (i in 0 until hidden) {
             var sum = b1[i]
-            for (j in 0 until INPUTS) sum += w1[i][j] * input[j]
+            for (j in 0 until inputSize) sum += w1[i][j] * input[j]
             first[i] = max(0f, sum)
         }
         val second = FloatArray(hidden)
@@ -359,8 +395,8 @@ internal class NeuralValueNetworkV2 private constructor(
     }
 
     fun serialize(): String = buildString {
-        appendLine(MAGIC)
-        appendLine("194,128,128,1")
+        appendLine(if (inputSize == STRATEGIC_INPUTS) STRATEGIC_MAGIC else MAGIC)
+        appendLine("$inputSize,128,128,1")
         appendLine(optimizerStep)
         appendLine(scheduleTotalSteps)
         fun vector(values: FloatArray) { appendLine(values.joinToString(",")) }
