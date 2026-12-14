@@ -12,7 +12,7 @@ class Neural128V5Depth2TournamentTest {
     fun comparesNewV5AgainstFrozenOldV5AtDepth2() {
         val games = System.getProperty("cosmos.neural128.v5depth2.matchGames")?.toIntOrNull() ?: 0
         assumeTrue("Set cosmos.neural128.v5depth2.matchGames to 100 to run the separate tournament", games > 0)
-        require(games == 100) { "This bounded head-to-head is fixed at 100 paired games" }
+        require(games == 10) { "Each resumable head-to-head shard is fixed at 10 paired games" }
 
         val newPath = System.getProperty("cosmos.neural128.v5depth2.newSnapshot")
             ?: error("New V5 depth-2 checkpoint path is required")
@@ -30,6 +30,8 @@ class Neural128V5Depth2TournamentTest {
         assertEquals(oldSnapshot, NeuralValueNetworkV2.deserialize(oldSnapshot).serialize().trim())
 
         val seed = System.getProperty("cosmos.neural128.v5depth2.matchSeed")?.toIntOrNull() ?: 20261221
+        val shard = System.getProperty("cosmos.neural128.v5depth2.matchShard")?.toIntOrNull() ?: 0
+        require(shard in 0..9) { "Shard index must be between 0 and 9" }
         val maxTurns = System.getProperty("cosmos.neural128.v5depth2.matchMaxTurns")?.toIntOrNull() ?: 700
         val match = PairedTournament.runAgainstV2(
             candidateSnapshot = newSnapshot,
@@ -43,7 +45,8 @@ class Neural128V5Depth2TournamentTest {
 
         val report = buildString {
             appendLine("V5 DEPTH-2 NEW CHECKPOINT vs FROZEN V5 OLD CHECKPOINT")
-            appendLine("purpose=bounded_paired_head_to_head")
+            appendLine("purpose=bounded_paired_head_to_head_shard")
+            appendLine("shard=$shard")
             appendLine("championPromotionAuthorized=false")
             appendLine("games=${match.games}")
             appendLine("completed=${match.completedGames}")
@@ -66,7 +69,7 @@ class Neural128V5Depth2TournamentTest {
         }
         val directory = File("build/neural-training-128")
         directory.mkdirs()
-        File(directory, "v5-depth2-new-vs-old-100-game-report.txt").writeText(report)
+        File(directory, "v5-depth2-new-vs-old-shard-${shard}.txt").writeText(report)
         println(report)
     }
 }
