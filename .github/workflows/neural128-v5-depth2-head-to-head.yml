@@ -1,4 +1,4 @@
-name: V5 depth-2 new versus old — resumable 100-game tournament
+name: V5 depth-2 new versus old — recover missing shard 0
 
 on:
   workflow_run:
@@ -35,12 +35,12 @@ jobs:
   shards:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'experiment/cosmos-mega-teacher-foundation') || (github.event_name == 'push' && github.ref_name == 'experiment/cosmos-mega-teacher-foundation') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        shard: [0]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +59,15 @@ jobs:
           gradle-version: '8.9'
       - name: Compile paired tournament
         run: gradle compileDebugUnitTestKotlin --no-daemon
+      - name: Restore 24 completed shard reports from the previous run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cosmos-neural128-v5-depth2-match-shard-*
+          run-id: 49295493607
+          github-token: \${{ github.token }}
+          repository: \${{ github.repository }}
+          merge-multiple: true
+          path: shard-reports
       - name: Download newly trained V5 depth-2 checkpoint
         uses: actions/download-artifact@v4
         with:
@@ -76,7 +85,7 @@ jobs:
           repository: ${{ github.repository }}
           path: app/build/neural-training-128/old
       - name: Run 4-game paired shard — both networks depth 2
-        timeout-minutes: 40
+        timeout-minutes: 280
         env:
           COSMOS_MATCH_SHARD: ${{ matrix.shard }}
         run: |
@@ -107,6 +116,11 @@ jobs:
         with:
           pattern: cosmos-neural128-v5-depth2-match-shard-*
           merge-multiple: true
+          path: shard-reports
+      - name: Restore prior shard reports
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-v5-depth2-match-shard-recovery-bundle
           path: shard-reports
       - name: Aggregate completed shards and calculate Wilson interval
         shell: bash
