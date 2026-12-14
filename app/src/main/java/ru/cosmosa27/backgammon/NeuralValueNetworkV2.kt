@@ -261,7 +261,10 @@ internal class NeuralValueNetworkV2 private constructor(
         require(inputSize == INPUTS) { "Only the native 194-input model can be upgraded" }
         val upgraded = NeuralValueNetworkV2(HIDDEN, 0, optimizerStep, scheduleTotalSteps, STRATEGIC_INPUTS)
         fun copyRows(source: Array<FloatArray>, target: Array<FloatArray>) {
-            for (i in source.indices) source[i].copyInto(target[i], endIndex = INPUTS)
+            for (i in source.indices) {
+                source[i].copyInto(target[i], endIndex = INPUTS)
+                target[i].fill(0f, INPUTS, STRATEGIC_INPUTS)
+            }
         }
         copyRows(w1, upgraded.w1); b1.copyInto(upgraded.b1)
         copyRows(mw1, upgraded.mw1); mb1.copyInto(upgraded.mb1)
