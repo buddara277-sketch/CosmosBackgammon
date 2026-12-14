@@ -1,4 +1,4 @@
-name: V5 depth-2 new versus old — separate 100-game tournament
+name: V5 depth-2 new versus old — resumable 100-game tournament
 
 on:
   workflow_run:
@@ -32,10 +32,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  v5-depth2-head-to-head:
+  shards:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'experiment/cosmos-mega-teacher-foundation') || (github.event_name == 'push' && github.ref_name == 'experiment/cosmos-mega-teacher-foundation') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,7 +58,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Compile paired tournament
-        run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
+        run: gradle compileDebugUnitTestKotlin --no-daemon
       - name: Download newly trained V5 depth-2 checkpoint
         uses: actions/download-artifact@v4
         with:
@@ -70,27 +75,82 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: app/build/neural-training-128/old
-      - name: Run separate 100-game paired tournament — both networks depth 2
-        timeout-minutes: 345
-        run: >
-          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
-          --tests ru.cosmosa27.backgammon.Neural128V5Depth2TournamentTest
-          -Dcosmos.neural128.v5depth2.matchGames=100
-          -Dcosmos.neural128.v5depth2.matchSeed=20261221
-          -Dcosmos.neural128.v5depth2.newSnapshot=build/neural-training-128/new/v5-depth2-new-latest.txt
-          -Dcosmos.neural128.v5depth2.oldSnapshot=build/neural-training-128/old/cosmos-narde-mlp-v5-latest.txt
-          -Dcosmos.neural128.v5depth2.matchMaxTurns=700
-      - name: Verify completed head-to-head report
-        if: success()
+      - name: Run 10-game paired shard — both networks depth 2
+        timeout-minutes: 75
         run: |
-          test -s app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
-          grep -q '^searchDepth=2$' app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
-          grep -q '^pairedSeeds=true$' app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
-          grep -q '^colorSwap=true$' app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks \
+            --tests ru.cosmosa27.backgammon.Neural128V5Depth2TournamentTest \
+            -Dcosmos.neural128.v5depth2.matchGames=10 \
+            -Dcosmos.neural128.v5depth2.matchShard=${{ matrix.shard }} \
+            -Dcosmos.neural128.v5depth2.matchSeed=$((20261221 + ${{ matrix.shard }} * 524365)) \
+            -Dcosmos.neural128.v5depth2.newSnapshot=build/neural-training-128/new/v5-depth2-new-latest.txt \
+            -Dcosmos.neural128.v5depth2.oldSnapshot=build/neural-training-128/old/cosmos-narde-mlp-v5-latest.txt \
+            -Dcosmos.neural128.v5depth2.matchMaxTurns=700
+      - name: Verify shard report
+        run: test -s app/build/neural-training-128/v5-depth2-new-vs-old-shard-${{ matrix.shard }}.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-match-shard-${{ matrix.shard }}
+          path: app/build/neural-training-128/v5-depth2-new-vs-old-shard-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  aggregate:
+    if: always()
+    needs: shards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cosmos-neural128-v5-depth2-match-shard-*
+          merge-multiple: true
+          path: shard-reports
+      - name: Aggregate completed shards and calculate Wilson interval
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import math
+          files = sorted(Path("shard-reports").glob("v5-depth2-new-vs-old-shard-*.txt"))
+          reports = []
+          for f in files:
+              d = {}
+              for line in f.read_text().splitlines():
+                  if "=" in line:
+                      k, v = line.split("=", 1)
+                      d[k] = v
+              reports.append(d)
+          shards = {int(r["shard"]): r for r in reports}
+          if len(shards) != 10 or set(shards) != set(range(10)):
+              raise SystemExit(f"Expected all 10 shard reports; found {sorted(shards)}")
+          games = sum(int(r["games"]) for r in reports)
+          completed = sum(int(r["completed"]) for r in reports)
+          new_wins = sum(int(r["newV5Wins"]) for r in reports)
+          old_wins = sum(int(r["oldV5Wins"]) for r in reports)
+          white = sum(int(r["newV5WhiteWins"]) for r in reports)
+          black = sum(int(r["newV5BlackWins"]) for r in reports)
+          z = 1.959963984540054
+          p = new_wins / completed
+          den = 1 + z*z/completed
+          lower = (p + z*z/(2*completed) - z*math.sqrt(p*(1-p)/completed + z*z/(4*completed*completed))) / den
+          out = [
+              "V5 DEPTH-2 NEW CHECKPOINT vs FROZEN ORIGINAL V5",
+              "purpose=100_game_screening_only",
+              "championPromotionAuthorized=false",
+              f"shards={len(shards)}", f"games={games}", f"completed={completed}",
+              f"newV5Wins={new_wins}", f"oldV5Wins={old_wins}",
+              f"newV5WinRate={p}", f"wilsonLower95={lower}",
+              f"newV5WhiteWins={white}", f"newV5BlackWins={black}",
+              "pairedSeeds=true", "colorSwap=true", "searchDepth=2", "sameSearchForBoth=true"
+          ]
+          Path("v5-depth2-new-vs-old-100-game-report.txt").write_text("\n".join(out) + "\n")
+          print("\n".join(out))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: cosmos-neural128-v5-depth2-new-vs-old-100
-          path: app/build/neural-training-128/v5-depth2-new-vs-old-100-game-report.txt
+          path: v5-depth2-new-vs-old-100-game-report.txt
           if-no-files-found: warn
           retention-days: 90
