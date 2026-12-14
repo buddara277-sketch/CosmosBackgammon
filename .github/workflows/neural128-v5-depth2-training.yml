@@ -1,6 +1,11 @@
-name: V5 depth-2 continuation — 100 self-play games
+name: V5 depth-2 strategic continuation — 100 self-play games
 
 on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/neural128-v5-depth2-training.yml'
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -20,7 +25,7 @@ concurrency:
 jobs:
   train-v5-depth2:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 420
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,8 +52,8 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: app/build/neural-training-128
-      - name: Train V5 continuation with depth-2 search — exactly 100 games
-        timeout-minutes: 345
+      - name: Train V5 continuation with depth-2 search and 12 strategic features — exactly 100 games
+        timeout-minutes: 400
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.Neural128V5Depth2TrainingTest
@@ -56,12 +61,112 @@ jobs:
           -Dcosmos.neural128.v5depth2.seed=20261220
           -Dcosmos.neural128.v5depth2.initialSnapshot=build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
           -Dcosmos.neural128.v5depth2.maxTurns=700
+          -Dcosmos.neural128.v5depth2.strategicFeatures=true
       - name: Verify completed 100-game depth-2 training
         if: success()
         run: |
           test -s app/build/neural-training-128/v5-depth2-new-latest.txt
           test -s app/build/neural-training-128/v5-depth2-new-training-report.txt
-          grep -q '^searchDepth=2$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^searchDepth=2
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^inputFeatures=206
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-new
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^strategicFeatures=true
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-new
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^learningRateSchedule=local_warmup_cosine
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-new
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^learningRateUpdates=3200
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-new
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1120000
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-new
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-new
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
           grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
           for game in 10 20 30 40 50 60 70 80 90 100; do
             test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
