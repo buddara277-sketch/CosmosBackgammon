@@ -22,10 +22,35 @@ internal object Neural128Training {
         val whitePositiveRate: Double,
         val blackPositiveRate: Double,
         val averageTurns: Double,
+        val learningRateMin: Double,
+        val learningRateMax: Double,
+        val learningRateUpdates: Long,
+        val inputFeatures: Int,
         val initializedFromOrion: Boolean,
         val initializationDiagnostic: String,
         val zBalanceValid: Boolean
     )
+
+    internal fun continuationLearningRate(
+        base: Double,
+        step: Long,
+        totalSteps: Long,
+        warmupFraction: Double = 0.05,
+        minimumRatio: Double = 0.10
+    ): Double {
+        require(base > 0.0 && base.isFinite())
+        require(totalSteps > 0L && step >= 0L)
+        require(warmupFraction in 0.0..0.5 && minimumRatio in 0.0..1.0)
+        val warmupSteps = (totalSteps * warmupFraction).toLong().coerceIn(1L, maxOf(1L, totalSteps - 1L))
+        if (step < warmupSteps) {
+            val progress = (step + 1L).toDouble() / warmupSteps.toDouble()
+            return base * (minimumRatio + (1.0 - minimumRatio) * progress)
+        }
+        val decaySteps = maxOf(1L, totalSteps - warmupSteps - 1L)
+        val progress = ((step - warmupSteps).toDouble() / decaySteps.toDouble()).coerceIn(0.0, 1.0)
+        val cosine = 0.5 * (1.0 + kotlin.math.cos(Math.PI * progress))
+        return base * (minimumRatio + (1.0 - minimumRatio) * cosine)
+    }
 
     internal fun terminalTarget(winner: Side, perspective: Side): Double =
         if (winner == perspective) 1.0 else 0.0
@@ -64,6 +89,7 @@ internal object Neural128Training {
         lambda: Double = 0.7,
         searchDepth: Int = 1,
         checkpointEveryGames: Int = 500,
+        useStrategicFeatures: Boolean = false,
         onCheckpoint: ((Int, String) -> Unit)? = null
     ): Report {
         require(selfPlayGames > 0 && maxTurnsPerGame > 0)
@@ -75,7 +101,7 @@ internal object Neural128Training {
         val random = Random(seed)
         var initializedFromOrion = false
         var initializationDiagnostic = "Seeded random initialization"
-        val model = initialSnapshot?.let { snapshot ->
+        val loadedModel = initialSnapshot?.let { snapshot ->
             if (snapshot.startsWith("COSMOS_NARDE_MLP_NARDEAI_V1")) {
                 val initialization = NeuralValueNetworkV2.fromOrionSnapshotOrRandom(snapshot, seed)
                 initializedFromOrion = initialization.importedOrion
@@ -85,12 +111,25 @@ internal object Neural128Training {
                 initializationDiagnostic = "Resumed native V2 checkpoint"
                 NeuralValueNetworkV2.deserialize(snapshot)
             }
-        } ?: NeuralValueNetworkV2.create(seed)
+        }
+        val model = when {
+            loadedModel != null && useStrategicFeatures -> {
+                initializationDiagnostic += "; upgraded with 12 strategic inputs"
+                loadedModel.withStrategicFeatures()
+            }
+            loadedModel != null -> loadedModel
+            useStrategicFeatures -> NeuralValueNetworkV2.createStrategic(seed)
+            else -> NeuralValueNetworkV2.create(seed)
+        }
         val baseRate = 0.0005
         val estimatedSteps = selfPlayGames.toLong() * 32L
-        if (model.scheduledUpdates <= model.optimizerUpdates) {
-            model.setScheduleTotalSteps(model.optimizerUpdates + estimatedSteps)
-        }
+        // The serialized optimizer step is cumulative. A continuation must schedule
+        // against its own local step counter, not divide the old global step by a
+        // newly extended total (which collapses the LR almost to zero).
+        model.setScheduleTotalSteps(model.optimizerUpdates + estimatedSteps)
+        var scheduleStep = 0L
+        var learningRateMin = Double.POSITIVE_INFINITY
+        var learningRateMax = 0.0
 
         val replay = ArrayDeque<Sample>()
         val checkpoints = linkedMapOf<Int, String>()
@@ -110,12 +149,13 @@ internal object Neural128Training {
         var outputCount = 0
 
         fun update(sample: Sample) {
-            val rate = NeuralValueNetworkV2.cosineLearningRate(
-                baseRate, model.optimizerUpdates, model.scheduledUpdates
-            ).coerceAtLeast(0.000001)
+            val rate = continuationLearningRate(baseRate, scheduleStep, estimatedSteps)
+            learningRateMin = minOf(learningRateMin, rate)
+            learningRateMax = maxOf(learningRateMax, rate)
             val stats = model.trainFeatures(sample.features, sample.target, rate)
             lossSum += stats.loss
             updates++
+            scheduleStep++
         }
 
         for (gameIndex in 0 until selfPlayGames) {
@@ -223,6 +263,10 @@ internal object Neural128Training {
             whitePositiveRate = finalWhiteRate,
             blackPositiveRate = finalBlackRate,
             averageTurns = totalTurns.toDouble() / completed,
+            learningRateMin = if (learningRateMin.isFinite()) learningRateMin else 0.0,
+            learningRateMax = learningRateMax,
+            learningRateUpdates = scheduleStep,
+            inputFeatures = model.inputFeatureCount,
             initializedFromOrion = initializedFromOrion,
             initializationDiagnostic = initializationDiagnostic,
             zBalanceValid = zBalanceValid
