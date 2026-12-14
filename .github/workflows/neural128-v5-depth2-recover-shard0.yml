@@ -1,0 +1,131 @@
+name: Recover V5 depth-2 shard 0 and aggregate 100-game screening
+
+on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/neural128-v5-depth2-recover-shard0.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: neural128-v5-depth2-recover-shard0
+  cancel-in-progress: false
+
+jobs:
+  recover-and-aggregate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/cosmos-mega-teacher-foundation
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Download the 24 completed shard reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cosmos-neural128-v5-depth2-match-shard-*
+          run-id: 49295493607
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          merge-multiple: true
+          path: shard-reports
+      - name: Download newly trained V5 depth-2 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-v5-depth2-new
+          run-id: 49120588005
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128/new
+      - name: Download frozen original V5 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-v6-training-and-v5-match
+          run-id: 48783626724
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128/old
+      - name: Compile paired tournament
+        run: gradle compileDebugUnitTestKotlin --no-daemon
+      - name: Recover missing paired shard 0 (four games)
+        timeout-minutes: 280
+        env:
+          COSMOS_MATCH_SHARD: '0'
+        run: |
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks \
+            --tests ru.cosmosa27.backgammon.Neural128V5Depth2TournamentTest \
+            -Dcosmos.neural128.v5depth2.matchGames=4 \
+            -Dcosmos.neural128.v5depth2.matchShard=0 \
+            -Dcosmos.neural128.v5depth2.matchSeed=20261221 \
+            -Dcosmos.neural128.v5depth2.newSnapshot=build/neural-training-128/new/v5-depth2-new-latest.txt \
+            -Dcosmos.neural128.v5depth2.oldSnapshot=build/neural-training-128/old/cosmos-narde-mlp-v5-latest.txt \
+            -Dcosmos.neural128.v5depth2.matchMaxTurns=700
+      - name: Verify all 25 reports and aggregate 100 games
+        shell: bash
+        run: |
+          cp app/build/neural-training-128/v5-depth2-new-vs-old-shard-0.txt shard-reports/
+          python3 - <<'PY'
+          from pathlib import Path
+          import math
+          files = sorted(Path("shard-reports").glob("v5-depth2-new-vs-old-shard-*.txt"))
+          reports = []
+          for f in files:
+              d = {}
+              for line in f.read_text().splitlines():
+                  if "=" in line:
+                      k, v = line.split("=", 1)
+                      d[k] = v
+              reports.append(d)
+          shards = {int(r["shard"]): r for r in reports}
+          if len(shards) != 25 or set(shards) != set(range(25)):
+              raise SystemExit(f"Expected all 25 shard reports; found {sorted(shards)}")
+          if any(int(r["games"]) != 4 or int(r["completed"]) != 4 for r in reports):
+              raise SystemExit("Every shard must contain exactly four completed games")
+          games = sum(int(r["games"]) for r in reports)
+          completed = sum(int(r["completed"]) for r in reports)
+          new_wins = sum(int(r["newV5Wins"]) for r in reports)
+          old_wins = sum(int(r["oldV5Wins"]) for r in reports)
+          white = sum(int(r["newV5WhiteWins"]) for r in reports)
+          black = sum(int(r["newV5BlackWins"]) for r in reports)
+          z = 1.959963984540054
+          p = new_wins / completed
+          den = 1 + z*z/completed
+          lower = (p + z*z/(2*completed) - z*math.sqrt(p*(1-p)/completed + z*z/(4*completed*completed))) / den
+          out = [
+              "V5 DEPTH-2 NEW CHECKPOINT vs FROZEN ORIGINAL V5",
+              "purpose=100_game_screening_only",
+              "championPromotionAuthorized=false",
+              f"shards={len(shards)}", f"games={games}", f"completed={completed}",
+              f"newV5Wins={new_wins}", f"oldV5Wins={old_wins}",
+              f"newV5WinRate={p}", f"wilsonLower95={lower}",
+              f"newV5WhiteWins={white}", f"newV5BlackWins={black}",
+              "pairedSeeds=true", "colorSwap=true", "searchDepth=2", "sameSearchForBoth=true"
+          ]
+          Path("v5-depth2-new-vs-old-100-game-report.txt").write_text("\\n".join(out) + "\\n")
+          print("\\n".join(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-new-vs-old-100-recovered
+          path: |
+            shard-reports/v5-depth2-new-vs-old-shard-*.txt
+            v5-depth2-new-vs-old-100-game-report.txt
+          if-no-files-found: warn
+          retention-days: 90
