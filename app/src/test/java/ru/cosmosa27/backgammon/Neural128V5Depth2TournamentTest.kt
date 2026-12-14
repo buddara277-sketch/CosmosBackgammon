@@ -12,7 +12,7 @@ class Neural128V5Depth2TournamentTest {
     fun comparesNewV5AgainstFrozenOldV5AtDepth2() {
         val games = System.getProperty("cosmos.neural128.v5depth2.matchGames")?.toIntOrNull() ?: 0
         assumeTrue("Set cosmos.neural128.v5depth2.matchGames to 100 to run the separate tournament", games > 0)
-        require(games == 10) { "Each resumable head-to-head shard is fixed at 10 paired games" }
+        require(games == 4) { "Each resumable head-to-head shard is fixed at 4 paired games" }
 
         val newPath = System.getProperty("cosmos.neural128.v5depth2.newSnapshot")
             ?: error("New V5 depth-2 checkpoint path is required")
@@ -30,8 +30,10 @@ class Neural128V5Depth2TournamentTest {
         assertEquals(oldSnapshot, NeuralValueNetworkV2.deserialize(oldSnapshot).serialize().trim())
 
         val seed = System.getProperty("cosmos.neural128.v5depth2.matchSeed")?.toIntOrNull() ?: 20261221
-        val shard = System.getProperty("cosmos.neural128.v5depth2.matchShard")?.toIntOrNull() ?: 0
-        require(shard in 0..9) { "Shard index must be between 0 and 9" }
+        val shard = System.getProperty("cosmos.neural128.v5depth2.matchShard")?.toIntOrNull()
+            ?: System.getenv("COSMOS_MATCH_SHARD")?.toIntOrNull()
+            ?: error("Explicit match shard index is required; refusing to write a default shard report")
+        require(shard in 0..24) { "Shard index must be between 0 and 24" }
         val maxTurns = System.getProperty("cosmos.neural128.v5depth2.matchMaxTurns")?.toIntOrNull() ?: 700
         val match = PairedTournament.runAgainstV2(
             candidateSnapshot = newSnapshot,
@@ -41,7 +43,7 @@ class Neural128V5Depth2TournamentTest {
             maxTurnsPerGame = maxTurns,
             searchDepth = 2
         )
-        assertEquals("All 100 head-to-head games must complete", games, match.completedGames)
+        assertEquals("All games in this paired shard must complete", games, match.completedGames)
 
         val report = buildString {
             appendLine("V5 DEPTH-2 NEW CHECKPOINT vs FROZEN V5 OLD CHECKPOINT")
