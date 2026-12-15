@@ -1,3 +1,4 @@
+import os
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -28,6 +29,30 @@ def make_request(position_id: str = "position-1") -> AnalysisRequest:
 
 
 class ExpertSearchBatchTests(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("COSMOS_RUN_KOTLIN_BRIDGE_INTEGRATION") == "1",
+        "real Gradle bridge integration is enabled only in the bridge CI workflow",
+    )
+    def test_real_kotlin_bridge_process_handles_multiple_positions(self):
+        board = [0] * 24
+        board[0] = 15
+        board[12] = -15
+        request = AnalysisRequest(
+            position_id="integration-position",
+            game_id="integration-game",
+            position=PositionSnapshot(tuple(board), 0, 0),
+            side_to_move="WHITE",
+            dice=(1, 2),
+            candidates=(
+                LegalCandidate("path-a", (Move(0, 1, 1), Move(0, 2, 2))),
+                LegalCandidate("path-b", (Move(0, 2, 2), Move(2, 3, 1))),
+            ),
+        )
+        results = ExpertSearchStrategy(timeout_seconds=120).analyze_many((request, request))
+        self.assertEqual(len(results), 2)
+        self.assertTrue(all(not isinstance(result, Exception) for result in results))
+        self.assertTrue(all(result.scores for result in results))
+
     def test_repo_root_resolves_actual_gradle_project(self):
         root = ExpertSearchStrategy._repo_root()
         self.assertTrue((root / "settings.gradle.kts").is_file())
