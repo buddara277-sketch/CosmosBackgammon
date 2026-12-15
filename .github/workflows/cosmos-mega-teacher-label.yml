@@ -65,7 +65,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: cosmos-mega-teacher-game-log
-          run-id: ${{ inputs.dataset_run_id || '49615784362' }}
+          run-id: ${{ inputs.dataset_run_id || '49622390826' }}
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: raw
