@@ -51,9 +51,11 @@ class Neural128V5Depth2TrainingTest {
         assertTrue("Must resume the frozen native V5 checkpoint",
             training.initializationDiagnostic.startsWith("Resumed native V2 checkpoint"))
         assertEquals("All 40 recovery games must complete", 40, training.completedSelfPlayGames)
+        val finalModel = NeuralValueNetworkV2.deserialize(training.latestSnapshot)
         assertEquals("The continuation must perform 32 updates per completed game",
-            sourceOptimizerUpdates + 1280L,
-            NeuralValueNetworkV2.deserialize(training.latestSnapshot).optimizerUpdates)
+            sourceOptimizerUpdates + 1280L, finalModel.optimizerUpdates)
+        assertEquals("New strategic columns must use their own 1280-step Adam clock",
+            if (useStrategicFeatures) 1280L else 0L, finalModel.strategicInputUpdates)
         assertEquals("All 1280 scheduled updates must use the restarted LR schedule", 1280L,
             training.learningRateUpdates)
         assertTrue("Learning rate must not collapse at checkpoint continuation",
@@ -93,7 +95,8 @@ class Neural128V5Depth2TrainingTest {
             appendLine("learningRateBase=0.0005")
             appendLine("replayCapacity=50000")
             appendLine("sourceOptimizerUpdates=$sourceOptimizerUpdates")
-            appendLine("optimizerUpdates=${NeuralValueNetworkV2.deserialize(training.latestSnapshot).optimizerUpdates}")
+            appendLine("optimizerUpdates=" + finalModel.optimizerUpdates)
+            appendLine("strategicInputOptimizerUpdates=" + finalModel.strategicInputUpdates)
             appendLine("whitePositiveRate=${training.whitePositiveRate}")
             appendLine("blackPositiveRate=${training.blackPositiveRate}")
             appendLine("averageTurns=${training.averageTurns}")
