@@ -1,6 +1,11 @@
 name: Cosmos Mega Teacher — export verified game dataset
 
 on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/cosmos-mega-teacher-dataset.yml'
   workflow_dispatch:
     inputs:
       positions:
@@ -57,7 +62,7 @@ jobs:
           gradle-version: '8.9'
       - name: Generate completed games and full legal candidate paths
         timeout-minutes: 150
-        run: gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks --tests ru.cosmosa27.backgammon.TeacherDatasetExporterTest -Dcosmos.mega.teacher.dataset.positions=${{ inputs.positions }} -Dcosmos.mega.teacher.dataset.seed=${{ inputs.seed }} -Dcosmos.mega.teacher.dataset.maxGames=${{ inputs.max_games }} -Dcosmos.mega.teacher.dataset.maxTurns=700 -Dcosmos.mega.teacher.dataset.sampleEvery=1 -Dcosmos.mega.teacher.dataset.maxSamplesPerPhase=700 -Dcosmos.mega.teacher.dataset.mixedDifficulty=${{ inputs.mixed_difficulty }} -Dcosmos.mega.teacher.dataset.sourceReference=experiment/cosmos-mega-teacher-foundation -Dcosmos.mega.teacher.dataset.engineVersion=cosmos-rules-v1 -Dcosmos.mega.teacher.dataset.sourceCommit=${{ github.sha }}
+        run: gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks --tests ru.cosmosa27.backgammon.TeacherDatasetExporterTest -Dcosmos.mega.teacher.dataset.positions=${{ inputs.positions || '1200' }} -Dcosmos.mega.teacher.dataset.seed=${{ inputs.seed || '20261222' }} -Dcosmos.mega.teacher.dataset.maxGames=${{ inputs.max_games || '100' }} -Dcosmos.mega.teacher.dataset.maxTurns=700 -Dcosmos.mega.teacher.dataset.sampleEvery=1 -Dcosmos.mega.teacher.dataset.maxSamplesPerPhase=700 -Dcosmos.mega.teacher.dataset.mixedDifficulty=${{ inputs.mixed_difficulty }} -Dcosmos.mega.teacher.dataset.sourceReference=experiment/cosmos-mega-teacher-foundation -Dcosmos.mega.teacher.dataset.engineVersion=cosmos-rules-v1 -Dcosmos.mega.teacher.dataset.sourceCommit=${{ github.sha }}
       - name: Validate archive with the Python production reader
         env:
           PYTHONPATH: tools/cosmos_mega_teacher
