@@ -62,7 +62,7 @@ class ExpertSearchBatchTests(unittest.TestCase):
             return_value=subprocess.CompletedProcess(["gradle"], 0, stdout, ""),
         ):
             results = strategy.analyze_many((make_request("p1"), make_request("p2")))
-        self.assertIsNotInstance(results[0], Exception)
+        self.assertFalse(isinstance(results[0], Exception))
         self.assertIsInstance(results[1], ExpertSearchBridgeError)
 
 
