@@ -1,0 +1,188 @@
+name: Cosmos Mega Teacher — train and export portable model
+
+on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/cosmos-mega-teacher-train.yml'
+  workflow_dispatch:
+    inputs:
+      label_run_id:
+        description: "Successful Actions run containing labeled training data"
+        required: true
+        default: "49618140369"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cosmos-mega-teacher-training
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout exact source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CPU PyTorch
+        run: python -m pip install --upgrade pip && python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Download reviewed labels and deterministic training plan
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-mega-teacher-labeled-training-data
+          run-id: ${{ inputs.label_run_id || '49618140369' }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: label-artifact
+      - name: Train, evaluate held-out games and export portable Kotlin model
+        timeout-minutes: 120
+        env:
+          PYTHONPATH: tools/cosmos_mega_teacher
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          import torch
+
+          from cosmos_mega_teacher.game_log import read_game_log
+          from cosmos_mega_teacher.model import pairwise_logistic_loss_torch
+          from cosmos_mega_teacher.model_export import export_checkpoint
+          from cosmos_mega_teacher.training_data import prepare_training_data
+          from cosmos_mega_teacher.training_engine import encode_unique_candidates, load_checkpoint, train_model
+          from cosmos_mega_teacher.training_plan import TrainingRunConfig, create_training_plan
+
+          root = Path("label-artifact/mega-teacher-labeling")
+          output = Path("build/mega-teacher-training")
+          output.mkdir(parents=True, exist_ok=True)
+          entries, source_report = read_game_log(root / "labeled-game-log.jsonl")
+          plan_data = json.loads((root / "training-plan.json").read_text(encoding="utf-8"))
+          dataset = plan_data["dataset"]
+          teacher = plan_data["teacher"]
+          training = plan_data["training"]
+          model = plan_data["model"]
+          optimizer = plan_data["optimizer"]
+          config = TrainingRunConfig(
+              model_family=model["family"],
+              hidden_layers=tuple(model["hidden_layers"]),
+              optimizer=optimizer["name"],
+              learning_rate=optimizer["learning_rate"],
+              weight_decay=optimizer["weight_decay"],
+              batch_size=training["batch_size"],
+              epochs=training["epochs"],
+              seed=training["seed"],
+              device=training["device"],
+          )
+          bundle = prepare_training_data(
+              entries,
+              dataset_name=dataset["name"],
+              dataset_version=dataset["version"],
+              teacher_name=teacher["name"],
+              teacher_version=teacher["version"],
+              search_config=plan_data["search_config"],
+              split_seed=plan_data["split_seed"],
+              max_positions_per_game=128,
+              tie_epsilon=1e-6,
+          )
+          plan = create_training_plan(bundle, config)
+          assert plan.plan_id == plan_data["plan_id"], "reconstructed training plan ID mismatch"
+          assert bundle.artifact_sha256 == plan_data["training_data_sha256"], "training data digest mismatch"
+          assert plan.total_optimizer_steps == plan_data["total_optimizer_steps"]
+
+          print(
+              f"source_games={source_report.games} positions={source_report.entries} "
+              f"pairwise_examples={len(bundle.examples)} train_steps={plan.total_optimizer_steps}"
+          )
+          execution = train_model(bundle, plan, output / "runs")
+          (output / "training-execution-report.json").write_text(
+              execution.to_json() + "\n", encoding="utf-8"
+          )
+          exported_path = output / "mega-teacher-model.txt"
+          exported = export_checkpoint(
+              execution.checkpoint_path,
+              exported_path,
+              expected_plan_id=plan.plan_id,
+              expected_training_data_sha256=bundle.artifact_sha256,
+          )
+          (output / "model-export-report.json").write_text(
+              json.dumps(exported, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+          )
+
+          # Evaluate once on the held-out game split after checkpoint selection.
+          # The test split is never used by train_model or for epoch selection.
+          test_rows = [example for example in bundle.examples if example.split == "test"]
+          feature_vectors, preferred_indexes, other_indexes = encode_unique_candidates(test_rows)
+          candidate_features = torch.tensor(feature_vectors, dtype=torch.float32)
+          del feature_vectors
+          preferred = candidate_features.index_select(
+              0, torch.tensor(preferred_indexes, dtype=torch.long)
+          )
+          other = candidate_features.index_select(
+              0, torch.tensor(other_indexes, dtype=torch.long)
+          )
+          loaded_model, metadata = load_checkpoint(
+              execution.checkpoint_path,
+              expected_plan_id=plan.plan_id,
+              expected_training_data_sha256=bundle.artifact_sha256,
+              device="cpu",
+          )
+          loaded_model.eval()
+          with torch.no_grad():
+              preferred_scores = loaded_model(preferred)
+              other_scores = loaded_model(other)
+              test_accuracy = float((preferred_scores > other_scores).float().mean().item())
+              test_loss = float(pairwise_logistic_loss_torch(preferred_scores, other_scores).item())
+          test_report = {
+              "test_examples": len(test_rows),
+              "test_games": plan.test_games,
+              "pairwise_accuracy": test_accuracy,
+              "pairwise_logistic_loss": test_loss,
+              "checkpoint_selected_by": "validation_loss_only",
+              "test_split_used_for_training_or_selection": False,
+          }
+          (output / "held-out-test-report.json").write_text(
+              json.dumps(test_report, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+          )
+          print("held_out_test=" + json.dumps(test_report, sort_keys=True))
+          print(
+              f"best_epoch={execution.best_epoch} best_validation_loss={execution.best_validation_loss:.8f} "
+              f"checkpoint_sha256={execution.checkpoint_sha256} "
+              f"portable_model_sha256={exported['artifact_sha256']}"
+          )
+          PY
+      - name: Verify the actual exported model with the Kotlin production ranker
+        run: gradle -q :megaTeacherBridge:runMegaTeacherRankerContractTest --no-daemon -Dcosmos.mega.teacher.ranker.snapshot=build/mega-teacher-training/mega-teacher-model.txt -Dcosmos.mega.teacher.ranker.expectedPlanId=ed467a72cc2483242f42161ff8a3766e45082ff729f9df043b2cf188a3208a38 -Dcosmos.mega.teacher.ranker.expectedTrainingDataSha256=12292a40169ebe0b8679110d29ea1357395448c05e9b5330e60523698e66d21e
+      - name: Upload trained checkpoint, portable model and evaluations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-mega-teacher-trained-model
+          path: build/mega-teacher-training/**
+          if-no-files-found: warn
+          retention-days: 90
