@@ -6,13 +6,14 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Continue the frozen V5 checkpoint for 100 self-play games using depth-2 expectiminimax. */
+/** Resume the saved V5 depth-2 run for 40 additional games with strategic features. */
 class Neural128V5Depth2TrainingTest {
     @Test
     fun trainsV5WithDepth2AndPersistsEveryTenGames() {
         val games = System.getProperty("cosmos.neural128.v5depth2.games")?.toIntOrNull() ?: 0
         assumeTrue("Set cosmos.neural128.v5depth2.games to 100 to run depth-2 continuation", games > 0)
-        require(games == 100) { "This bounded run is fixed at exactly 100 games" }
+        require(games == 40) { "This recovery run is fixed at exactly 40 additional games" }
+        val priorGames = 60
 
         val sourcePath = System.getProperty("cosmos.neural128.v5depth2.initialSnapshot")
             ?: error("Frozen V5 checkpoint path is required")
@@ -42,18 +43,18 @@ class Neural128V5Depth2TrainingTest {
             checkpointEveryGames = 10,
             useStrategicFeatures = useStrategicFeatures,
             onCheckpoint = { completed, snapshot ->
-                File(directory, "v5-depth2-new_${completed}g.txt").writeText(snapshot)
+                File(directory, "v5-depth2-new_${priorGames + completed}g.txt").writeText(snapshot)
                 File(directory, "v5-depth2-new-latest.txt").writeText(snapshot)
             }
         )
 
         assertTrue("Must resume the frozen native V5 checkpoint",
             training.initializationDiagnostic.startsWith("Resumed native V2 checkpoint"))
-        assertEquals("All 100 depth-2 games must complete", 100, training.completedSelfPlayGames)
+        assertEquals("All 40 recovery games must complete", 40, training.completedSelfPlayGames)
         assertEquals("The continuation must perform 32 updates per completed game",
-            sourceOptimizerUpdates + 3200L,
+            sourceOptimizerUpdates + 1280L,
             NeuralValueNetworkV2.deserialize(training.latestSnapshot).optimizerUpdates)
-        assertEquals("All 3200 scheduled updates must use the restarted LR schedule", 3200L,
+        assertEquals("All 1280 scheduled updates must use the restarted LR schedule", 1280L,
             training.learningRateUpdates)
         assertTrue("Learning rate must not collapse at checkpoint continuation",
             training.learningRateMin >= 0.00005 - 1e-12)
@@ -65,7 +66,7 @@ class Neural128V5Depth2TrainingTest {
         // Promotion is decided only by the separate paired head-to-head tournament.
         assertTrue("White win rate must be a valid probability", training.whitePositiveRate in 0.0..1.0)
         assertTrue("Black win rate must be a valid probability", training.blackPositiveRate in 0.0..1.0)
-        assertEquals("All ten-game checkpoints must be retained", (10..100 step 10).toSet(),
+        assertEquals("All ten-game checkpoints must be retained", (10..40 step 10).toSet(),
             training.checkpoints.keys)
 
         val latest = File(directory, "v5-depth2-new-latest.txt")
@@ -74,6 +75,7 @@ class Neural128V5Depth2TrainingTest {
             appendLine("COSMOS V5 DEPTH-2 SELF-PLAY CONTINUATION")
             appendLine("sourceCheckpoint=${sourceFile.name}")
             appendLine("sourceWasFrozenV5=true")
+            appendLine("sourceWasPartialDepth2Checkpoint=true")
             appendLine("searchDepth=2")
             appendLine("inputFeatures=${training.inputFeatures}")
             appendLine("strategicFeatures=$useStrategicFeatures")
@@ -81,7 +83,9 @@ class Neural128V5Depth2TrainingTest {
             appendLine("learningRateMin=${training.learningRateMin}")
             appendLine("learningRateMax=${training.learningRateMax}")
             appendLine("learningRateUpdates=${training.learningRateUpdates}")
-            appendLine("selfPlayGames=${training.completedSelfPlayGames}")
+            appendLine("resumedFromGames=$priorGames")
+            appendLine("continuationGames=${training.completedSelfPlayGames}")
+            appendLine("selfPlayGames=${priorGames + training.completedSelfPlayGames}")
             appendLine("checkpointInterval=10")
             appendLine("epsilonStart=0.05")
             appendLine("epsilonEnd=0.02")
