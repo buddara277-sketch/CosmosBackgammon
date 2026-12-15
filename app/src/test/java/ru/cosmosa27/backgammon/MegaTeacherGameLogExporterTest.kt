@@ -31,7 +31,7 @@ class MegaTeacherGameLogExporterTest {
         assertTrue(lines[0].contains("\"candidate_id\":"))
         assertTrue(lines[1].contains("\"side_to_move\":\"BLACK\""))
         assertTrue(lines[1].contains("\"dice\":[4,4,4,4]"))
-        assertTrue("borne-off destination must use interchange value 24", lines[2].contains("\\"to_point\\":24"))
+        assertTrue("borne-off destination must use interchange value 24", lines[2].contains("\"to_point\":24"))
     }
 
     @Test(expected = IllegalArgumentException::class)
