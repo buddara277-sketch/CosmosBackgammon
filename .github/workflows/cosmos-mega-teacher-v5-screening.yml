@@ -1,6 +1,7 @@
 name: Mega Teacher — 100-game screening against frozen V5
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - experiment/cosmos-mega-teacher-foundation
