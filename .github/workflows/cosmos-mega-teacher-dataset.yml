@@ -10,6 +10,7 @@ on:
       - 'app/src/main/java/ru/cosmosa27/backgammon/TeacherDatasetExporter.kt'
       - 'app/src/main/java/ru/cosmosa27/backgammon/Rules.kt'
       - 'app/src/main/java/ru/cosmosa27/backgammon/Bot.kt'
+      - 'app/build.gradle.kts'
       - 'app/src/test/java/ru/cosmosa27/backgammon/TeacherDatasetExporterTest.kt'
       - 'app/src/test/java/ru/cosmosa27/backgammon/MegaTeacherGameLogExporterTest.kt'
   workflow_dispatch:
