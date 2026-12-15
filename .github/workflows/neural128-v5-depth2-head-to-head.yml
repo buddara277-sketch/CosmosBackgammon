@@ -76,13 +76,13 @@ jobs:
         env:
           COSMOS_MATCH_SHARD: ${{ matrix.shard }}
         run: |
-          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks \\
-            --tests ru.cosmosa27.backgammon.Neural128V5Depth2TournamentTest \\
-            -Dcosmos.neural128.v5depth2.matchGames=4 \\
-            -Dcosmos.neural128.v5depth2.matchShard=${{ matrix.shard }} \\
-            -Dcosmos.neural128.v5depth2.matchSeed=$((20261221 + ${{ matrix.shard }} * 524365)) \\
-            -Dcosmos.neural128.v5depth2.newSnapshot=build/neural-training-128/new/v5-depth2-new-latest.txt \\
-            -Dcosmos.neural128.v5depth2.oldSnapshot=build/neural-training-128/old/cosmos-narde-mlp-v5-latest.txt \\
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks \
+            --tests ru.cosmosa27.backgammon.Neural128V5Depth2TournamentTest \
+            -Dcosmos.neural128.v5depth2.matchGames=4 \
+            -Dcosmos.neural128.v5depth2.matchShard=${{ matrix.shard }} \
+            -Dcosmos.neural128.v5depth2.matchSeed=$((20261221 + ${{ matrix.shard }} * 524365)) \
+            -Dcosmos.neural128.v5depth2.newSnapshot=build/neural-training-128/new/v5-depth2-new-latest.txt \
+            -Dcosmos.neural128.v5depth2.oldSnapshot=build/neural-training-128/old/cosmos-narde-mlp-v5-latest.txt \
             -Dcosmos.neural128.v5depth2.matchMaxTurns=700
       - name: Verify shard report
         run: |
@@ -150,8 +150,8 @@ jobs:
               f"newV5WhiteWins={white}", f"newV5BlackWins={black}",
               "pairedSeeds=true", "colorSwap=true", "searchDepth=2", "sameSearchForBoth=true"
           ]
-          Path("v5-depth2-strategic-vs-old-100-game-report.txt").write_text("\\n".join(out) + "\\n")
-          print("\\n".join(out))
+          Path("v5-depth2-strategic-vs-old-100-game-report.txt").write_text("\n".join(out) + "\n")
+          print("\n".join(out))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
