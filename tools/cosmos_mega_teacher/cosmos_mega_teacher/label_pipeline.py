@@ -222,11 +222,25 @@ def run_labeling(
         raise ValueError("search_config is required")
 
     outcomes = []
-    for entry in materialized:
-        valid_ids = {candidate.candidate_id for candidate in entry.position.analysis.candidates}
-        for teacher in teachers:
+    requests = [entry.position.analysis for entry in materialized]
+    for teacher in teachers:
+        batch_analyzer = getattr(teacher, "analyze_many", None)
+        try:
+            if callable(batch_analyzer):
+                batch_results = list(batch_analyzer(requests))
+                if len(batch_results) != len(materialized):
+                    raise ValueError("batch teacher returned the wrong number of results")
+            else:
+                batch_results = [None] * len(materialized)
+        except Exception as error:
+            batch_results = [error] * len(materialized)
+
+        for entry, batch_result in zip(materialized, batch_results):
+            valid_ids = {candidate.candidate_id for candidate in entry.position.analysis.candidates}
             try:
-                result = teacher.analyze(entry.position.analysis)
+                if isinstance(batch_result, Exception):
+                    raise batch_result
+                result = batch_result if batch_result is not None else teacher.analyze(entry.position.analysis)
                 if not isinstance(result, StrategyResult):
                     raise TypeError("teacher must return StrategyResult")
                 if result.strategy_name != teacher.name or result.strategy_version != teacher.version:
