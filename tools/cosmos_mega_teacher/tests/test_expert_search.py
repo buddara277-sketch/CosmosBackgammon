@@ -50,7 +50,7 @@ class ExpertSearchBatchTests(unittest.TestCase):
         )
         results = ExpertSearchStrategy(timeout_seconds=120).analyze_many((request, request))
         self.assertEqual(len(results), 2)
-        self.assertTrue(all(not isinstance(result, Exception) for result in results))
+        self.assertTrue(all(not isinstance(result, Exception) for result in results), msg=repr(results))
         self.assertTrue(all(set(result.scores) == {"path-a", "path-b"} for result in results))
 
     def test_repo_root_resolves_actual_gradle_project(self):
