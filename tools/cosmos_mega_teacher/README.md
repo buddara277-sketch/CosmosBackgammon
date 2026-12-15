@@ -25,9 +25,9 @@ From the repository root, with JDK 17 and the Gradle wrapper:
 ./gradlew -q :megaTeacherBridge:run
 \`\`\`
 
-The bridge reads one tab-separated request from stdin and writes one tab-separated response to stdout. The Python adapter invokes it through Gradle; Windows uses \`gradlew.bat\`.
+The bridge reads one tab-separated request per line until stdin reaches EOF and writes exactly one response line per request. Python ExpertSearchStrategy.analyze_many(...) sends a whole position batch through one Gradle/JVM process; run_labeling(...) uses this batch interface automatically when a teacher provides it. This avoids starting Gradle once per position. The single-position analyze(...) method remains available. The Python adapter runs from the actual repository root; Windows uses gradlew.bat.
 
-No Android APK task is involved. The JVM module compiles only the three shared engine files plus its bridge entry point.
+No Android APK task is involved. The JVM module compiles shared production rules, ExpertSearch, position evaluators, neural expectiminimax, strategic features, the Mega Teacher ranker, the production JSONL exporter, and isolated compile-only fixtures.
 
 ## Python interface
 
