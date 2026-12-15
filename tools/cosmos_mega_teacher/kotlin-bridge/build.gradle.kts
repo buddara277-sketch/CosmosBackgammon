@@ -48,4 +48,11 @@ tasks.register<JavaExec>("runMegaTeacherRankerContractTest") {
     description = "Checks portable Mega Teacher inference and state-action feature encoding without running games."
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("ru.cosmosa27.backgammon.MegaTeacherActionRankerContractTestKt")
+    listOf(
+        "cosmos.mega.teacher.ranker.snapshot",
+        "cosmos.mega.teacher.ranker.expectedPlanId",
+        "cosmos.mega.teacher.ranker.expectedTrainingDataSha256"
+    ).forEach { key ->
+        System.getProperty(key)?.let { systemProperty(key, it) }
+    }
 }
