@@ -513,5 +513,24 @@ fun main() {
     }
     check(splitCandidate.strategicDelta.isFinite() && runnerCandidate.strategicDelta.isFinite())
 
+    val exportedSnapshotPath = System.getProperty("cosmos.mega.teacher.ranker.snapshot")
+    if (!exportedSnapshotPath.isNullOrBlank()) {
+        val exported = MegaTeacherActionRanker.deserialize(java.io.File(exportedSnapshotPath).readText())
+        val expectedPlanId = System.getProperty("cosmos.mega.teacher.ranker.expectedPlanId")
+        val expectedTrainingHash = System.getProperty("cosmos.mega.teacher.ranker.expectedTrainingDataSha256")
+        if (!expectedPlanId.isNullOrBlank()) check(exported.planId == expectedPlanId)
+        if (!expectedTrainingHash.isNullOrBlank()) check(exported.trainingDataSha256 == expectedTrainingHash)
+        val exportedScore = exported.scoreCandidate(
+            position, Side.WHITE, listOf(1, 2), 0, false, whitePath
+        )
+        check(exportedScore.isFinite()) { "exported model returned a non-finite score" }
+        println(
+            "EXPORTED_RANKER_PASS planId=${exported.planId}" +
+                " trainingDataSha256=${exported.trainingDataSha256}" +
+                " checkpointSha256=${exported.checkpointSha256}" +
+                " sampleScore=$exportedScore"
+        )
+    }
+
     println("MEGA_TEACHER_RANKER_CONTRACT_PASS: parser, 294-feature parity, both sides, bear-off, scalar inference, Alice ablation and legal reranking")
 }
