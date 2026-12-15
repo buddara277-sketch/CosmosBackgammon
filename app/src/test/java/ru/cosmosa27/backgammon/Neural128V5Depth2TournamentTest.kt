@@ -24,7 +24,11 @@ class Neural128V5Depth2TournamentTest {
         assertTrue("Original frozen V5 checkpoint is missing", oldFile.isFile)
         val newSnapshot = newFile.readText().trim()
         val oldSnapshot = oldFile.readText().trim()
-        assertTrue("New candidate must contain all 12 strategic inputs", newSnapshot.startsWith("COSMOS_NARDE_MLP_V3_STRATEGIC\n206,128,128,1"))
+        assertTrue(
+            "New candidate must contain all 12 strategic inputs",
+            newSnapshot.startsWith("COSMOS_NARDE_MLP_V3_STRATEGIC\n206,128,128,1") ||
+                newSnapshot.startsWith("COSMOS_NARDE_MLP_V4_STRATEGIC\n206,128,128,1")
+        )
         assertTrue("Frozen V5 champion must remain the original 194-input checkpoint", oldSnapshot.startsWith("COSMOS_NARDE_MLP_V2_NARDEAI\n194,128,128,1"))
         assertEquals(newSnapshot, NeuralValueNetworkV2.deserialize(newSnapshot).serialize().trim())
         assertEquals(oldSnapshot, NeuralValueNetworkV2.deserialize(oldSnapshot).serialize().trim())
