@@ -67,6 +67,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
           import torch
@@ -114,6 +115,9 @@ jobs:
           assert plan.plan_id == plan_data["plan_id"], "reconstructed training plan ID mismatch"
           assert bundle.artifact_sha256 == plan_data["training_data_sha256"], "training data digest mismatch"
           assert plan.total_optimizer_steps == plan_data["total_optimizer_steps"]
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"MEGA_TEACHER_PLAN_ID={plan.plan_id}\\n")
+              env_file.write(f"MEGA_TEACHER_TRAINING_DATA_SHA256={bundle.artifact_sha256}\\n")
 
           print(
               f"source_games={source_report.games} positions={source_report.entries} "
@@ -177,7 +181,7 @@ jobs:
           )
           PY
       - name: Verify the actual exported model with the Kotlin production ranker
-        run: gradle -q :megaTeacherBridge:runMegaTeacherRankerContractTest --no-daemon -Dcosmos.mega.teacher.ranker.snapshot=build/mega-teacher-training/mega-teacher-model.txt -Dcosmos.mega.teacher.ranker.expectedPlanId=ed467a72cc2483242f42161ff8a3766e45082ff729f9df043b2cf188a3208a38 -Dcosmos.mega.teacher.ranker.expectedTrainingDataSha256=12292a40169ebe0b8679110d29ea1357395448c05e9b5330e60523698e66d21e
+        run: gradle -q :megaTeacherBridge:runMegaTeacherRankerContractTest --no-daemon -Dcosmos.mega.teacher.ranker.snapshot=build/mega-teacher-training/mega-teacher-model.txt -Dcosmos.mega.teacher.ranker.expectedPlanId=${{ env.MEGA_TEACHER_PLAN_ID }} -Dcosmos.mega.teacher.ranker.expectedTrainingDataSha256=${{ env.MEGA_TEACHER_TRAINING_DATA_SHA256 }}
       - name: Upload trained checkpoint, portable model and evaluations
         if: always()
         uses: actions/upload-artifact@v4
