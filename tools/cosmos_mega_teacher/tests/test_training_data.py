@@ -96,7 +96,7 @@ class TrainingDataPreparationTests(unittest.TestCase):
         self.assertNotEqual(first.game_splits, second.game_splits)
         for bundle in (first, second):
             assignment = dict(bundle.game_splits)
-            self.assertEqual(len(assignment), 3)
+            self.assertEqual(len(assignment), 10)
             self.assertTrue(all(assignment[item.game_id] == item.split for item in bundle.examples))
 
     def test_game_splits_are_stratified_by_unordered_player_matchup(self):
