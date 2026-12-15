@@ -1,11 +1,6 @@
 name: Cosmos Mega Teacher — train and export portable model
 
 on:
-  push:
-    branches:
-      - experiment/cosmos-mega-teacher-foundation
-    paths:
-      - '.github/workflows/cosmos-mega-teacher-train.yml'
   workflow_dispatch:
     inputs:
       label_run_id:
@@ -181,7 +176,7 @@ jobs:
           )
           PY
       - name: Verify the actual exported model with the Kotlin production ranker
-        run: gradle -q :megaTeacherBridge:runMegaTeacherRankerContractTest --no-daemon -Dcosmos.mega.teacher.ranker.snapshot=build/mega-teacher-training/mega-teacher-model.txt -Dcosmos.mega.teacher.ranker.expectedPlanId=${{ env.MEGA_TEACHER_PLAN_ID }} -Dcosmos.mega.teacher.ranker.expectedTrainingDataSha256=${{ env.MEGA_TEACHER_TRAINING_DATA_SHA256 }}
+        run: gradle -q :megaTeacherBridge:runMegaTeacherRankerContractTest --no-daemon -Dcosmos.mega.teacher.ranker.snapshot="$GITHUB_WORKSPACE/build/mega-teacher-training/mega-teacher-model.txt" -Dcosmos.mega.teacher.ranker.expectedPlanId=${{ env.MEGA_TEACHER_PLAN_ID }} -Dcosmos.mega.teacher.ranker.expectedTrainingDataSha256=${{ env.MEGA_TEACHER_TRAINING_DATA_SHA256 }}
       - name: Upload trained checkpoint, portable model and evaluations
         if: always()
         uses: actions/upload-artifact@v4
