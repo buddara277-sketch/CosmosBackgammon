@@ -47,7 +47,7 @@ class Neural128ContinuationScheduleTest {
         val legacyLines = snapshot.trimEnd().lines().toMutableList()
         legacyLines[0] = "COSMOS_NARDE_MLP_V3_STRATEGIC"
         legacyLines.removeAt(4) // V3 has no independent strategic-input Adam clock.
-        val legacySnapshot = legacyLines.joinToString("\\n", postfix = "\\n")
+        val legacySnapshot = legacyLines.joinToString("\n", postfix = "\n")
         val legacyRestored = NeuralValueNetworkV2.deserialize(legacySnapshot)
         assertEquals(legacySnapshot, legacyRestored.serialize())
     }
