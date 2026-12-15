@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from cosmos_mega_teacher.contracts import AnalysisRequest, LegalCandidate, Move, PositionSnapshot
@@ -97,6 +98,27 @@ class TrainingDataPreparationTests(unittest.TestCase):
             assignment = dict(bundle.game_splits)
             self.assertEqual(len(assignment), 3)
             self.assertTrue(all(assignment[item.game_id] == item.split for item in bundle.examples))
+
+    def test_game_splits_are_stratified_by_unordered_player_matchup(self):
+        entries = []
+        for game_number in range(6):
+            entry = make_entry(game_number, 0)
+            if game_number < 3:
+                game = replace(entry.game, white_player_id="Bot3", black_player_id="Bot5")
+            else:
+                game = replace(entry.game, white_player_id="Bot4", black_player_id="Bot5")
+            entries.append(DatasetEntry(game, entry.position))
+
+        bundle = prepare(entries)
+        assignments = dict(bundle.game_splits)
+        for matchup_games in (
+            range(3),
+            range(3, 6),
+        ):
+            self.assertEqual(
+                {assignments[f"game-{game_number}"] for game_number in matchup_games},
+                {"train", "validation", "test"},
+            )
 
     def test_position_cap_balances_long_games_deterministically(self):
         bundle = prepare(make_dataset(5), max_positions_per_game=2)
