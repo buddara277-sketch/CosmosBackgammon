@@ -51,7 +51,7 @@ class CompactFeatureEncodingTests(unittest.TestCase):
 
         examples = (
             pair("candidate-b", (0, 2, 2)),
-            pair("candidate-c", (0, 3, 3)),
+            pair("candidate-c", (0, 3, 1)),
         )
         vectors, preferred_indexes, other_indexes = encode_unique_candidates(examples)
         self.assertEqual(len(vectors), 3)
