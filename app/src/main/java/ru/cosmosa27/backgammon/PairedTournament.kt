@@ -70,15 +70,47 @@ internal object PairedTournament {
         )
     }
 
+    /**
+     * Paired-seed A/B: the same frozen V5 evaluator and depth-2 search on both sides;
+     * only the candidate side receives the exported Mega Teacher root reranker.
+     */
+    fun runMegaTeacherAgainstV5(
+        v5Snapshot: String,
+        teacherSnapshot: String,
+        games: Int = 100,
+        seed: Int = 42,
+        maxTurnsPerGame: Int = 700,
+        searchDepth: Int = 2,
+        teacherWeight: Double = 0.10
+    ): ChampionReport {
+        require(searchDepth >= 1)
+        require(teacherWeight in 0.0..1.0)
+        val frozenV5 = NeuralValueNetworkV2.deserialize(v5Snapshot)
+        val teacher = MegaTeacherActionRanker.deserialize(teacherSnapshot)
+        return runAgainstOrionModels(
+            candidate = frozenV5,
+            baseline = frozenV5,
+            games = games,
+            seed = seed,
+            maxTurnsPerGame = maxTurnsPerGame,
+            searchDepth = searchDepth,
+            teacher = teacher,
+            teacherWeight = teacherWeight
+        )
+    }
+
     private fun runAgainstOrionModels(
         candidate: NeuralValueNetworkV2,
         baseline: PositionValueEvaluator,
         games: Int,
         seed: Int,
         maxTurnsPerGame: Int,
-        searchDepth: Int = 1
+        searchDepth: Int = 1,
+        teacher: MegaTeacherActionRanker? = null,
+        teacherWeight: Double = 0.10
     ): ChampionReport {
         require(games >= 2 && games % 2 == 0) { "Games must be even for paired color swaps" }
+        require(teacherWeight in 0.0..1.0)
         var completed = 0
         var candidateWins = 0
         var orionWins = 0
@@ -91,7 +123,10 @@ internal object PairedTournament {
             val pairSeed = seed + pair * 104729
             val winsBeforePair = candidateWins
             for (candidateSide in listOf(Side.WHITE, Side.BLACK)) {
-                val result = playCandidateAgainstOrion(candidate, baseline, candidateSide, Random(pairSeed), maxTurnsPerGame, searchDepth) ?: continue
+                val result = playCandidateAgainstOrion(
+                    candidate, baseline, candidateSide, Random(pairSeed), maxTurnsPerGame,
+                    searchDepth, teacher, teacherWeight
+                ) ?: continue
                 completed++
                 totalTurns += result.second
                 if (result.first == candidateSide) {
@@ -144,7 +179,9 @@ internal object PairedTournament {
         candidateSide: Side,
         random: Random,
         maxTurns: Int,
-        searchDepth: Int = 1
+        searchDepth: Int = 1,
+        teacher: MegaTeacherActionRanker? = null,
+        teacherWeight: Double = 0.10
     ): Pair<Side, Int>? {
         var position = Position.initial()
         var openingA = random.nextInt(1, 7)
@@ -174,16 +211,31 @@ internal object PairedTournament {
                 if (legalFirstMoves.isEmpty()) break
                 val evaluator: PositionValueEvaluator =
                     if (side == candidateSide) candidate else baseline
-                val chosen = NeuralExpectiminimax.chooseMove(
-                    position = position,
-                    side = side,
-                    dice = remainingDice,
-                    headMoves = headMoves,
-                    allowTwoFromHead = allowTwoFromHead,
-                    legalFirstMoves = legalFirstMoves,
-                    evaluator = evaluator,
-                    depth = searchDepth
-                )
+                val chosen = if (side == candidateSide && teacher != null) {
+                    NeuralExpectiminimax.chooseMoveWithTeacher(
+                        position = position,
+                        side = side,
+                        dice = remainingDice,
+                        headMoves = headMoves,
+                        allowTwoFromHead = allowTwoFromHead,
+                        legalFirstMoves = legalFirstMoves,
+                        evaluator = evaluator,
+                        teacher = teacher,
+                        teacherWeight = teacherWeight,
+                        depth = searchDepth
+                    )
+                } else {
+                    NeuralExpectiminimax.chooseMove(
+                        position = position,
+                        side = side,
+                        dice = remainingDice,
+                        headMoves = headMoves,
+                        allowTwoFromHead = allowTwoFromHead,
+                        legalFirstMoves = legalFirstMoves,
+                        evaluator = evaluator,
+                        depth = searchDepth
+                    )
+                }
                 val matching = paths.filter { it.firstOrNull() == chosen }
                 if (matching.isEmpty()) break
                 position = Rules.apply(position, side, chosen)
