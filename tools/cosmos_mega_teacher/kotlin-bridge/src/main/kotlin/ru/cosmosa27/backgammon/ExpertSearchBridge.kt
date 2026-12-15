@@ -38,11 +38,16 @@ fun main() {
             require(pathKey(path) in legalKeys) { "candidate $id is not a legal full-turn path" }
         }
 
-        val idsByPath = supplied.groupBy({ pathKey(it.second) }, { it.first })
+        // ExpertSearch collapses move-order duplicates that reach the same board.
+        // Share that board's score with every supplied path that reaches it.
+        val idsByPosition = supplied.groupBy(
+            { positionKey(applyPath(position, side, it.second)) },
+            { it.first }
+        )
         val analyses = ExpertSearch.analyzeCandidates(position, side, dice, headMoves, allowTwoFromHead)
         val scores = analyses.flatMap { analysis ->
-            idsByPath[pathKey(analysis.path)].orEmpty().map { id ->
-                "$id=${"%.8f".format(java.util.Locale.ROOT, tanh(analysis.rawScore / 500.0))}"
+            idsByPosition[positionKey(applyPath(position, side, analysis.path))].orEmpty().map { id ->
+                id + "=" + "%.8f".format(java.util.Locale.ROOT, tanh(analysis.rawScore / 500.0))
             }
         }
         val depth = analyses.maxOfOrNull { it.searchedDepth } ?: 0
@@ -54,6 +59,15 @@ fun main() {
         }
     }
 }
+
+private fun applyPath(start: Position, side: Side, path: List<Move>): Position {
+    var current = start
+    for (move in path) current = Rules.apply(current, side, move)
+    return current
+}
+
+private fun positionKey(position: Position): String =
+    position.points.joinToString(",") + "|" + position.whiteOff + "|" + position.blackOff
 
 private fun pathKey(path: List<Move>): String =
     path.joinToString(";") { "${it.from},${it.to},${it.die}" }
