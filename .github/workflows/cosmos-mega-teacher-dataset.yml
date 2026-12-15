@@ -18,12 +18,12 @@ on:
       positions:
         description: "Maximum number of captured analysis positions"
         required: true
-        default: "1200"
+        default: "5000"
         type: string
       seed:
         description: "Deterministic game-generation seed"
         required: true
-        default: "20261222"
+        default: "20261223"
         type: string
       max_games:
         description: "Maximum completed-game attempts"
