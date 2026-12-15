@@ -116,8 +116,8 @@ jobs:
           assert bundle.artifact_sha256 == plan_data["training_data_sha256"], "training data digest mismatch"
           assert plan.total_optimizer_steps == plan_data["total_optimizer_steps"]
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              env_file.write(f"MEGA_TEACHER_PLAN_ID={plan.plan_id}\\n")
-              env_file.write(f"MEGA_TEACHER_TRAINING_DATA_SHA256={bundle.artifact_sha256}\\n")
+              env_file.write(f"MEGA_TEACHER_PLAN_ID={plan.plan_id}\n")
+              env_file.write(f"MEGA_TEACHER_TRAINING_DATA_SHA256={bundle.artifact_sha256}\n")
 
           print(
               f"source_games={source_report.games} positions={source_report.entries} "
