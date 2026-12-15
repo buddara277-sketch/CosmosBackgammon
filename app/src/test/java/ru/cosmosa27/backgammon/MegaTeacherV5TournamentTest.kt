@@ -10,25 +10,26 @@ import java.io.File
 class MegaTeacherV5TournamentTest {
     @Test
     fun comparesV5PlusMegaTeacherAgainstFrozenV5AtDepth2() {
-        val games = System.getProperty("cosmos.mega.teacher.matchGames")?.toIntOrNull() ?: 0
+        val games = System.getProperty("cosmos.mega.teacher.matchGames")?.toIntOrNull() ?: System.getenv("COSMOS_MEGA_TEACHER_MATCH_GAMES")?.toIntOrNull() ?: 0
         assumeTrue("Set cosmos.mega.teacher.matchGames to run the separate paired screening", games > 0)
         require(games == 4) { "Each resumable Mega Teacher tournament shard is fixed at four games" }
 
-        val v5Path = System.getProperty("cosmos.mega.teacher.v5Snapshot")
+        val v5Path = System.getProperty("cosmos.mega.teacher.v5Snapshot") ?: System.getenv("COSMOS_MEGA_TEACHER_V5_SNAPSHOT")
             ?: error("Frozen V5 checkpoint path is required")
-        val teacherPath = System.getProperty("cosmos.mega.teacher.teacherSnapshot")
+        val teacherPath = System.getProperty("cosmos.mega.teacher.teacherSnapshot") ?: System.getenv("COSMOS_MEGA_TEACHER_TEACHER_SNAPSHOT")
             ?: error("Exported Mega Teacher model path is required")
         val v5File = File(v5Path)
         val teacherFile = File(teacherPath)
         assertTrue("Frozen V5 checkpoint is missing", v5File.isFile)
         assertTrue("Exported Mega Teacher model is missing", teacherFile.isFile)
 
-        val seed = System.getProperty("cosmos.mega.teacher.matchSeed")?.toIntOrNull() ?: 20261223
+        val seed = System.getProperty("cosmos.mega.teacher.matchSeed")?.toIntOrNull() ?: System.getenv("COSMOS_MEGA_TEACHER_MATCH_SEED")?.toIntOrNull() ?: 20261223
         val shard = System.getProperty("cosmos.mega.teacher.matchShard")?.toIntOrNull()
+            ?: System.getenv("COSMOS_MEGA_TEACHER_MATCH_SHARD")?.toIntOrNull()
             ?: error("Explicit Mega Teacher tournament shard index is required")
         require(shard in 0..24) { "Shard index must be between 0 and 24" }
-        val maxTurns = System.getProperty("cosmos.mega.teacher.matchMaxTurns")?.toIntOrNull() ?: 700
-        val weight = System.getProperty("cosmos.mega.teacher.teacherWeight")?.toDoubleOrNull() ?: 0.10
+        val maxTurns = System.getProperty("cosmos.mega.teacher.matchMaxTurns")?.toIntOrNull() ?: System.getenv("COSMOS_MEGA_TEACHER_MATCH_MAX_TURNS")?.toIntOrNull() ?: 700
+        val weight = System.getProperty("cosmos.mega.teacher.teacherWeight")?.toDoubleOrNull() ?: System.getenv("COSMOS_MEGA_TEACHER_WEIGHT")?.toDoubleOrNull() ?: 0.10
         require(weight in 0.0..1.0)
 
         val report = PairedTournament.runMegaTeacherAgainstV5(
