@@ -36,7 +36,7 @@ class Neural128ContinuationScheduleTest {
         assertEquals(oldGlobalStep + 1L, upgraded.optimizerUpdates)
         assertEquals(1L, upgraded.strategicInputUpdates)
         val snapshot = upgraded.serialize()
-        assertTrue(snapshot.startsWith("COSMOS_NARDE_MLP_V4_STRATEGIC\\n206,128,128,1"))
+        assertTrue(snapshot.startsWith("COSMOS_NARDE_MLP_V4_STRATEGIC\n206,128,128,1"))
 
         val restored = NeuralValueNetworkV2.deserialize(snapshot)
         assertEquals(1L, restored.strategicInputUpdates)
