@@ -214,21 +214,57 @@ def _split_games(
     *,
     seed: str,
     ratios: tuple[float, float, float],
+    strata_by_game: dict[str, tuple[str, ...]] | None = None,
 ) -> tuple[tuple[str, str], ...]:
     unique_ids = sorted(set(game_ids))
-    counts = _allocate_split_counts(len(unique_ids), ratios)
-    ranked = sorted(
-        unique_ids,
-        key=lambda game_id: (
-            hashlib.sha256((seed + "\0" + game_id).encode("utf-8")).hexdigest(),
-            game_id,
-        ),
-    )
-    assignments = []
-    offset = 0
-    for split, count in zip(_SPLIT_NAMES, counts):
-        assignments.extend((game_id, split) for game_id in ranked[offset:offset + count])
-        offset += count
+    if strata_by_game is None:
+        groups = {"all": unique_ids}
+    else:
+        if set(strata_by_game) != set(unique_ids):
+            raise ValueError("strata metadata must cover every game exactly once")
+        grouped: dict[tuple[str, ...], list[str]] = {}
+        for game_id in unique_ids:
+            grouped.setdefault(strata_by_game[game_id], []).append(game_id)
+        groups = {repr(key): value for key, value in grouped.items()}
+
+    assignments: list[tuple[str, str]] = []
+    for stratum, members in sorted(groups.items()):
+        if len(members) >= 3:
+            counts = _allocate_split_counts(len(members), ratios)
+        elif len(members) == 2:
+            digest = hashlib.sha256((seed + "\0" + stratum).encode("utf-8")).hexdigest()
+            counts = (1, 1, 0) if int(digest[:8], 16) % 2 == 0 else (1, 0, 1)
+        else:
+            counts = (len(members), 0, 0)
+
+        ranked = sorted(
+            members,
+            key=lambda game_id: (
+                hashlib.sha256((seed + "\0" + stratum + "\0" + game_id).encode("utf-8")).hexdigest(),
+                game_id,
+            ),
+        )
+        offset = 0
+        for split, count in zip(_SPLIT_NAMES, counts):
+            assignments.extend((game_id, split) for game_id in ranked[offset:offset + count])
+            offset += count
+
+    if {split for _, split in assignments} != set(_SPLIT_NAMES):
+        # Small or highly fragmented strata may not populate every split.
+        # Fall back to a deterministic global split rather than emit an invalid bundle.
+        counts = _allocate_split_counts(len(unique_ids), ratios)
+        ranked = sorted(
+            unique_ids,
+            key=lambda game_id: (
+                hashlib.sha256((seed + "\0global\0" + game_id).encode("utf-8")).hexdigest(),
+                game_id,
+            ),
+        )
+        assignments = []
+        offset = 0
+        for split, count in zip(_SPLIT_NAMES, counts):
+            assignments.extend((game_id, split) for game_id in ranked[offset:offset + count])
+            offset += count
     return tuple(sorted(assignments))
 
 
@@ -291,7 +327,18 @@ def prepare_training_data(
     for entry in materialized:
         if entry.game.game_id != entry.position.game_id:
             raise ValueError("position references a different source game")
-    splits = _split_games(game_ids, seed=split_seed, ratios=tuple(float(x) for x in ratios))
+    game_strata: dict[str, tuple[str, ...]] = {}
+    for entry in materialized:
+        matchup = tuple(sorted((entry.game.white_player_id, entry.game.black_player_id)))
+        previous = game_strata.setdefault(entry.game.game_id, matchup)
+        if previous != matchup:
+            raise ValueError(f"game {entry.game.game_id} has inconsistent player matchup metadata")
+    splits = _split_games(
+        game_ids,
+        seed=split_seed,
+        ratios=tuple(float(x) for x in ratios),
+        strata_by_game=game_strata,
+    )
     split_by_game = dict(splits)
     validate_game_splits(
         [game for game, split in splits if split == "train"],
