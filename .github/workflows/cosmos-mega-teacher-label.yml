@@ -111,7 +111,24 @@ jobs:
               source, "build/mega-teacher-registry", dataset_name, dataset_version
           )
           entries, source_report = read_game_log(registration.archive_path)
+          # Keep all 54+ games represented while bounding ExpertSearch runtime.
+          # 44 evenly spaced positions per game => <= 2,376 positions for 54 games.
+          from collections import defaultdict
+          grouped = defaultdict(list)
+          for entry in entries:
+              grouped[entry.position.game_id].append(entry)
+          sampled = []
+          for game_id in sorted(grouped):
+              game_entries = sorted(grouped[game_id], key=lambda item: item.position.ply_index)
+              if len(game_entries) <= 44:
+                  sampled.extend(game_entries)
+              else:
+                  last = len(game_entries) - 1
+                  sampled.extend(game_entries[index * last // 43] for index in range(44))
+          entries = tuple(sampled)
           print(f"source_entries={source_report.entries}")
+          print(f"labeling_sample_entries={len(entries)}")
+          print(f"labeling_sample_games={len(grouped)}")
           print(f"source_games={source_report.games}")
           print(f"source_sha256={source_report.source_sha256}")
 
