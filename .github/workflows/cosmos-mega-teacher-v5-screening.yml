@@ -2,11 +2,12 @@ name: Mega Teacher — 100-game screening against frozen V5
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - experiment/cosmos-mega-teacher-foundation
-    paths:
-      - '.github/workflows/cosmos-mega-teacher-v5-screening.yml'
+    inputs:
+      source_ref:
+        description: Branch containing the Mega Teacher tournament test
+        required: true
+        default: experiment/cosmos-mega-teacher-foundation
+        type: string
 
 permissions:
   contents: read
@@ -28,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
