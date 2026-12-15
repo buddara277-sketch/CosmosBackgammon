@@ -16,20 +16,23 @@ internal class NeuralValueNetworkV2 private constructor(
     seed: Int,
     private var optimizerStep: Long,
     private var scheduleTotalSteps: Long,
-    private val inputSize: Int = INPUTS
+    private val inputSize: Int = INPUTS,
+    private var strategicInputOptimizerStep: Long = 0L,
+    private val legacyStrategicAdamCorrection: Boolean = false
 ) : PositionValueEvaluator {
     companion object {
         const val INPUTS = 194
         const val STRATEGIC_INPUTS = INPUTS + StrategicPositionFeatures.COUNT
         const val HIDDEN = 128
         private const val MAGIC = "COSMOS_NARDE_MLP_V2_NARDEAI"
-        private const val STRATEGIC_MAGIC = "COSMOS_NARDE_MLP_V3_STRATEGIC"
+        private const val STRATEGIC_MAGIC_V3 = "COSMOS_NARDE_MLP_V3_STRATEGIC"
+        private const val STRATEGIC_MAGIC_V4 = "COSMOS_NARDE_MLP_V4_STRATEGIC"
 
         fun create(seed: Int = 20261207): NeuralValueNetworkV2 =
             NeuralValueNetworkV2(HIDDEN, seed, 0L, 0L)
 
         fun createStrategic(seed: Int = 20261207): NeuralValueNetworkV2 =
-            NeuralValueNetworkV2(HIDDEN, seed, 0L, 0L, STRATEGIC_INPUTS)
+            NeuralValueNetworkV2(HIDDEN, seed, 0L, 0L, STRATEGIC_INPUTS, 0L, false)
 
         /**
          * Imports the production Orion128 NardeAI-compatible checkpoint.
@@ -120,15 +123,25 @@ internal class NeuralValueNetworkV2 private constructor(
             val format = lines.firstOrNull()
             val inputSize = when (format) {
                 MAGIC -> INPUTS
-                STRATEGIC_MAGIC -> STRATEGIC_INPUTS
-                else -> error("Unsupported V2/V3 model format: $format")
+                STRATEGIC_MAGIC_V3, STRATEGIC_MAGIC_V4 -> STRATEGIC_INPUTS
+                else -> error("Unsupported V2/V3/V4 model format: $format")
             }
             require(lines.getOrNull(1) == "$inputSize,128,128,1") { "Unexpected model architecture" }
             val step = lines.getOrNull(2)?.toLongOrNull() ?: error("Missing Adam step")
             val scheduleTotal = lines.getOrNull(3)?.toLongOrNull() ?: error("Missing LR schedule length")
             require(step >= 0L && scheduleTotal >= 0L) { "Invalid optimizer metadata" }
-            val model = NeuralValueNetworkV2(HIDDEN, 0, step, scheduleTotal, inputSize)
             var cursor = 4
+            val legacyStrategic = format == STRATEGIC_MAGIC_V3
+            val strategicInputStep = when (format) {
+                STRATEGIC_MAGIC_V4 -> lines.getOrNull(cursor++)?.toLongOrNull()
+                    ?: error("Missing strategic-input Adam step")
+                STRATEGIC_MAGIC_V3 -> step // Preserve the original V3 global-step correction on legacy checkpoints.
+                else -> 0L
+            }
+            require(strategicInputStep >= 0L) { "Invalid strategic-input optimizer metadata" }
+            val model = NeuralValueNetworkV2(
+                HIDDEN, 0, step, scheduleTotal, inputSize, strategicInputStep, legacyStrategic
+            )
             fun vector(size: Int): FloatArray {
                 val values = lines.getOrNull(cursor++)?.split(",")?.map { token ->
                     token.toFloatOrNull() ?: error("Invalid model number at line " + cursor)
@@ -224,6 +237,8 @@ internal class NeuralValueNetworkV2 private constructor(
 
     internal val inputFeatureCount: Int get() = inputSize
     internal val optimizerUpdates: Long get() = optimizerStep
+    internal val strategicInputUpdates: Long get() =
+        if (inputSize == STRATEGIC_INPUTS) strategicInputOptimizerStep else 0L
     internal val scheduledUpdates: Long get() = scheduleTotalSteps
 
     internal fun setScheduleTotalSteps(total: Long) {
@@ -259,7 +274,12 @@ internal class NeuralValueNetworkV2 private constructor(
     internal fun withStrategicFeatures(): NeuralValueNetworkV2 {
         if (inputSize == STRATEGIC_INPUTS) return this
         require(inputSize == INPUTS) { "Only the native 194-input model can be upgraded" }
-        val upgraded = NeuralValueNetworkV2(HIDDEN, 0, optimizerStep, scheduleTotalSteps, STRATEGIC_INPUTS)
+        // The 12 new columns have zero Adam moments and therefore need their own
+        // bias-correction clock. Existing 194-input weights retain their moments
+        // and the original global optimizer clock.
+        val upgraded = NeuralValueNetworkV2(
+            HIDDEN, 0, optimizerStep, scheduleTotalSteps, STRATEGIC_INPUTS, 0L, false
+        )
         fun copyRows(source: Array<FloatArray>, target: Array<FloatArray>) {
             for (i in source.indices) {
                 source[i].copyInto(target[i], endIndex = INPUTS)
@@ -326,6 +346,13 @@ internal class NeuralValueNetworkV2 private constructor(
         optimizerStep++
         val correction1 = 1.0 - 0.9.pow(optimizerStep)
         val correction2 = 1.0 - 0.999.pow(optimizerStep)
+        if (inputSize == STRATEGIC_INPUTS && !legacyStrategicAdamCorrection) {
+            strategicInputOptimizerStep++
+        }
+        val strategicStep = if (legacyStrategicAdamCorrection) optimizerStep
+            else strategicInputOptimizerStep
+        val strategicCorrection1 = 1.0 - 0.9.pow(strategicStep)
+        val strategicCorrection2 = 1.0 - 0.999.pow(strategicStep)
         val rate = learningRate.toFloat()
 
         for (i in 0 until hidden) {
@@ -336,7 +363,11 @@ internal class NeuralValueNetworkV2 private constructor(
                 adam(w2[i], mw2[i], vw2[i], j, secondDelta[i] * pass.first[j], rate, correction1, correction2)
             }
             for (j in 0 until inputSize) {
-                adam(w1[i], mw1[i], vw1[i], j, firstDelta[i] * input[j], rate, correction1, correction2)
+                val c1 = if (inputSize == STRATEGIC_INPUTS && j >= INPUTS)
+                    strategicCorrection1 else correction1
+                val c2 = if (inputSize == STRATEGIC_INPUTS && j >= INPUTS)
+                    strategicCorrection2 else correction2
+                adam(w1[i], mw1[i], vw1[i], j, firstDelta[i] * input[j], rate, c1, c2)
             }
         }
         adamScalar(outputDelta, rate, correction1, correction2)
@@ -398,10 +429,18 @@ internal class NeuralValueNetworkV2 private constructor(
     }
 
     fun serialize(): String = buildString {
-        appendLine(if (inputSize == STRATEGIC_INPUTS) STRATEGIC_MAGIC else MAGIC)
+        val format = when {
+            inputSize == INPUTS -> MAGIC
+            legacyStrategicAdamCorrection -> STRATEGIC_MAGIC_V3
+            else -> STRATEGIC_MAGIC_V4
+        }
+        appendLine(format)
         appendLine("$inputSize,128,128,1")
         appendLine(optimizerStep)
         appendLine(scheduleTotalSteps)
+        if (inputSize == STRATEGIC_INPUTS && !legacyStrategicAdamCorrection) {
+            appendLine(strategicInputOptimizerStep)
+        }
         fun vector(values: FloatArray) { appendLine(values.joinToString(",")) }
         fun matrix(values: Array<FloatArray>) { for (row in values) vector(row) }
         matrix(w1); vector(b1); matrix(w2); vector(b2); vector(w3); vector(floatArrayOf(b3))
