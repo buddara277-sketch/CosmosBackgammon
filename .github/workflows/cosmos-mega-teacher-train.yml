@@ -1,12 +1,17 @@
 name: Cosmos Mega Teacher — train and export portable model
 
 on:
+  push:
+    branches:
+      - experiment/cosmos-mega-teacher-foundation
+    paths:
+      - '.github/workflows/cosmos-mega-teacher-train.yml'
   workflow_dispatch:
     inputs:
       label_run_id:
         description: "Successful Actions run containing labeled training data"
         required: true
-        default: "49618140369"
+        default: "49626311303"
         type: string
 
 permissions:
@@ -51,7 +56,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: cosmos-mega-teacher-labeled-training-data
-          run-id: ${{ inputs.label_run_id || '49618140369' }}
+          run-id: ${{ inputs.label_run_id || '49626311303' }}
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: label-artifact
