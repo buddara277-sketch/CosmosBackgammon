@@ -49,7 +49,42 @@ class FixedTeacher:
         return StrategyResult(self.name, self.version, self.scores, self.diagnostics)
 
 
+class BatchTeacher:
+    name = "batch-teacher"
+    version = "v1"
+
+    def __init__(self):
+        self.batch_calls = 0
+        self.request_count = 0
+
+    def analyze(self, request):
+        raise AssertionError("batch-capable teachers must not be invoked one position at a time")
+
+    def analyze_many(self, requests):
+        self.batch_calls += 1
+        self.request_count += len(requests)
+        return [
+            StrategyResult(
+                self.name, self.version,
+                {"candidate-a": 0.8, "candidate-b": 0.2},
+                {"batch": "true"},
+            )
+            for _ in requests
+        ]
+
+
 class LabelPipelineTests(unittest.TestCase):
+    def test_batch_capable_teacher_is_called_once_for_all_positions(self):
+        teacher = BatchTeacher()
+        batch = run_labeling(
+            [make_entry("position-1"), make_entry("position-2")],
+            [teacher],
+            dataset_name="fixture", dataset_version="v1", search_config="depth=3",
+        )
+        self.assertEqual(teacher.batch_calls, 1)
+        self.assertEqual(teacher.request_count, 2)
+        self.assertEqual([item.status for item in batch.outcomes], ["scored", "scored"])
+
     def make_batch(self):
         return run_labeling(
             [make_entry()],
