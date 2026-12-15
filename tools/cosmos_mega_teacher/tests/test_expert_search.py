@@ -35,8 +35,9 @@ class ExpertSearchBatchTests(unittest.TestCase):
     )
     def test_real_kotlin_bridge_process_handles_multiple_positions(self):
         board = [0] * 24
-        board[0] = 15
-        board[12] = -15
+        board[5] = 1
+        board[10] = 14
+        board[17] = -15
         request = AnalysisRequest(
             position_id="integration-position",
             game_id="integration-game",
@@ -44,8 +45,8 @@ class ExpertSearchBatchTests(unittest.TestCase):
             side_to_move="WHITE",
             dice=(1, 2),
             candidates=(
-                LegalCandidate("path-a", (Move(0, 1, 1), Move(1, 3, 2))),
-                LegalCandidate("path-b", (Move(0, 2, 2), Move(2, 3, 1))),
+                LegalCandidate("path-a", (Move(5, 6, 1), Move(6, 8, 2))),
+                LegalCandidate("path-b", (Move(5, 7, 2), Move(7, 8, 1))),
             ),
         )
         results = ExpertSearchStrategy(timeout_seconds=120).analyze_many((request, request))
