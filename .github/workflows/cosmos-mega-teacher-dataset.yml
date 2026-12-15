@@ -6,6 +6,12 @@ on:
       - experiment/cosmos-mega-teacher-foundation
     paths:
       - '.github/workflows/cosmos-mega-teacher-dataset.yml'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/MegaTeacherGameLogExporter.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/TeacherDatasetExporter.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/Rules.kt'
+      - 'app/src/main/java/ru/cosmosa27/backgammon/Bot.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/TeacherDatasetExporterTest.kt'
+      - 'app/src/test/java/ru/cosmosa27/backgammon/MegaTeacherGameLogExporterTest.kt'
   workflow_dispatch:
     inputs:
       positions:
