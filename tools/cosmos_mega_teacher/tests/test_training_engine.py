@@ -70,6 +70,9 @@ class TrainingEnginePreflightTests(unittest.TestCase):
             metadata = {
                 "schema": "cosmos-mega-teacher-checkpoint",
                 "schema_version": 1,
+                "feature_schema": "cosmos-mega-teacher-state-action",
+                "feature_schema_version": 2,
+                "feature_count": 294,
                 "plan_id": "a" * 64,
                 "training_data_sha256": "b" * 64,
                 "checkpoint_file": "model_state.pt",
