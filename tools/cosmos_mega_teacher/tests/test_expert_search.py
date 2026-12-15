@@ -45,13 +45,13 @@ class ExpertSearchBatchTests(unittest.TestCase):
             dice=(1, 2),
             candidates=(
                 LegalCandidate("path-a", (Move(0, 1, 1), Move(0, 2, 2))),
-                LegalCandidate("path-b", (Move(0, 2, 2), Move(2, 3, 1))),
+                LegalCandidate("path-b", (Move(0, 2, 2), Move(0, 1, 1))),
             ),
         )
         results = ExpertSearchStrategy(timeout_seconds=120).analyze_many((request, request))
         self.assertEqual(len(results), 2)
         self.assertTrue(all(not isinstance(result, Exception) for result in results))
-        self.assertTrue(all(result.scores for result in results))
+        self.assertTrue(all(set(result.scores) == {"path-a", "path-b"} for result in results))
 
     def test_repo_root_resolves_actual_gradle_project(self):
         root = ExpertSearchStrategy._repo_root()
