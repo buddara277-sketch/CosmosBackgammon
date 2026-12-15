@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cosmos_mega_teacher.training_data import prepare_training_data
-from cosmos_mega_teacher.training_engine import load_checkpoint, validate_training_inputs
+from cosmos_mega_teacher.training_data import PairwisePreference, prepare_training_data
+from cosmos_mega_teacher.training_engine import encode_unique_candidates, load_checkpoint, validate_training_inputs
 from cosmos_mega_teacher.training_plan import create_training_plan
 from test_training_data import make_dataset
 
@@ -21,6 +21,43 @@ def make_bundle():
         split_seed="fixed-seed",
         max_positions_per_game=None,
     )
+
+
+class CompactFeatureEncodingTests(unittest.TestCase):
+    def test_reuses_each_position_candidate_vector_across_pairwise_examples(self):
+        board = [0] * 24
+        board[0] = 15
+        board[12] = -15
+
+        def pair(other_id, other_move):
+            return PairwisePreference(
+                position_id="position-1",
+                game_id="game-1",
+                ply_index=0,
+                split="train",
+                side_to_move="WHITE",
+                board=tuple(board),
+                white_off=0,
+                black_off=0,
+                dice=(1, 2),
+                head_moves=0,
+                allow_two_from_head=False,
+                preferred_candidate_id="candidate-a",
+                preferred_moves=((0, 1, 1),),
+                other_candidate_id=other_id,
+                other_moves=(other_move,),
+                score_margin=0.25,
+            )
+
+        examples = (
+            pair("candidate-b", (0, 2, 2)),
+            pair("candidate-c", (0, 3, 3)),
+        )
+        vectors, preferred_indexes, other_indexes = encode_unique_candidates(examples)
+        self.assertEqual(len(vectors), 3)
+        self.assertEqual(len(vectors[0]), 294)
+        self.assertEqual(preferred_indexes[0], preferred_indexes[1])
+        self.assertNotEqual(other_indexes[0], other_indexes[1])
 
 
 class TrainingEnginePreflightTests(unittest.TestCase):
