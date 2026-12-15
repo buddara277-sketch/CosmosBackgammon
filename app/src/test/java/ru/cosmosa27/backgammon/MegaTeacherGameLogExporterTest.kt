@@ -5,28 +5,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MegaTeacherGameLogExporterTest {
-    @Test fun emitsOneProvenanceCompleteJsonRecordPerCapturedTurn() {
-        val provenance = MegaTeacherGameLogExporter.GameProvenance("game-\"42\"", "self_play", "branch/test", "cosmos-test", "abc123", "Bot-5", "Bot-4", 1234L, "WHITE_WIN", true)
-        val position = Position.initial()
+    @Test fun emitsCanonicalAnalysisReadyJsonWithEveryLegalFullTurnCandidate() {
+        val provenance = MegaTeacherGameLogExporter.GameProvenance(
+            "game-\"42\"", "self_play", "branch/test", "cosmos-test", "abc123",
+            "Bot-5", "Bot-4", 1234L, "WHITE_WIN", true
+        )
+        val initial = Position.initial()
+        val endgameBoard = MutableList(24) { 0 }
+        endgameBoard[23] = 15
+        endgameBoard[11] = -15
+        val endgame = Position(endgameBoard, 0, 0)
         val turns = listOf(
-            MegaTeacherGameLogExporter.CapturedTurn(0, position, Side.WHITE, listOf(6, 3), 0, false),
-            MegaTeacherGameLogExporter.CapturedTurn(1, position, Side.BLACK, listOf(4, 4, 4, 4), 1, true)
+            MegaTeacherGameLogExporter.CapturedTurn(0, initial, Side.WHITE, listOf(6, 3), 0, false),
+            MegaTeacherGameLogExporter.CapturedTurn(1, initial, Side.BLACK, listOf(4, 4, 4, 4), 1, true),
+            MegaTeacherGameLogExporter.CapturedTurn(2, endgame, Side.WHITE, listOf(5, 6), 0, false)
         )
         val lines = MegaTeacherGameLogExporter.encodeCompletedGame(provenance, turns)
-        assertEquals(2, lines.size)
-        assertTrue(lines[0].startsWith("{\"schema\":\"cosmos_mega_teacher_turn_v1\""))
-        assertTrue(lines[0].contains("\"gameId\":\"game-\\\"42\\\"\""))
-        assertTrue(lines[0].contains("\"sourceCommit\":\"abc123\""))
-        assertTrue(lines[0].contains("\"sideToMove\":\"WHITE\""))
-        assertTrue(lines[0].contains("\"dice\":[6,3]"))
-        assertTrue(lines[1].contains("\"sideToMove\":\"BLACK\""))
+        assertEquals(3, lines.size)
+        assertTrue(lines[0].startsWith("{\"game\":"))
+        assertTrue(lines[0].contains("\"schema\":\"cosmos-mega-teacher-jsonl\""))
+        assertTrue(lines[0].contains("\"game_id\":\"game-\\\"42\\\"\""))
+        assertTrue(lines[0].contains("\"source_commit\":\"abc123\""))
+        assertTrue(lines[0].contains("\"side_to_move\":\"WHITE\""))
+        assertTrue(lines[0].contains("\"candidates\":["))
+        assertTrue(lines[0].contains("\"candidate_id\":"))
+        assertTrue(lines[1].contains("\"side_to_move\":\"BLACK\""))
         assertTrue(lines[1].contains("\"dice\":[4,4,4,4]"))
-        assertTrue(lines[1].contains("\"allowTwoFromHead\":true"))
+        assertTrue(lines[2].contains("\"to_point\":24")) {
+            "borne-off destination must use interchange value 24"
+        }
     }
 
-    @Test(expected = IllegalArgumentException::class) fun rejectsUnfinishedGames() {
-        val provenance = MegaTeacherGameLogExporter.GameProvenance("unfinished", "self_play", "test", "test", "abc", "w", "b", 1L, "WHITE_WIN", false)
-        val turn = MegaTeacherGameLogExporter.CapturedTurn(0, Position.initial(), Side.WHITE, listOf(1, 2), 0, false)
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnfinishedGames() {
+        val provenance = MegaTeacherGameLogExporter.GameProvenance(
+            "unfinished", "self_play", "test", "test", "abc", "w", "b", 1L,
+            "WHITE_WIN", false
+        )
+        val turn = MegaTeacherGameLogExporter.CapturedTurn(
+            0, Position.initial(), Side.WHITE, listOf(1, 2), 0, false
+        )
         MegaTeacherGameLogExporter.encodeCompletedGame(provenance, listOf(turn))
     }
 }
