@@ -85,12 +85,25 @@ def encode_candidate(
     post = list(position.board)
     for from_point, to_point, _die in moves:
         post[from_point] -= sign
-        if to_point == 24:
-            continue
-        post[to_point] += sign
+        if to_point != 24:
+            post[to_point] += sign
 
-    def relative_counts(player_sign: int) -> list[int]:
+    own_head = head
+    opponent_head = 12 if side_to_move == "WHITE" else 0
+    opponent_sign = -sign
+
+    def absolute_counts(player_sign: int) -> list[int]:
         return [max(value * player_sign, 0) for value in post]
+
+    def relative(values: Sequence[int], player_head: int) -> list[int]:
+        return [values[(player_head + progress) % 24] for progress in range(24)]
+
+    own_absolute = absolute_counts(sign)
+    opponent_absolute = absolute_counts(opponent_sign)
+    own_relative = relative(own_absolute, own_head)
+    opponent_relative = relative(opponent_absolute, opponent_head)
+    opponent_on_own_track = relative(opponent_absolute, own_head)
+    own_on_opponent_track = relative(own_absolute, opponent_head)
 
     def max_prime(counts: Sequence[int]) -> int:
         best = run = 0
@@ -99,14 +112,18 @@ def encode_candidate(
             best = max(best, run)
         return best
 
-    def prime_potential(counts: Sequence[int]) -> int:
+    def prime_potential(counts: Sequence[int], enemy: Sequence[int]) -> int:
         best = max_prime(counts)
         for source, amount in enumerate(counts):
             if amount <= 0:
                 continue
             for distance in range(1, 7):
-                target = (source + distance) % 24
-                if counts[target] != 0:
+                target = source + distance
+                if target > 23:
+                    continue
+                # Match StrategicPositionFeatures.kt: no wraparound and no
+                # landing on either side's occupied point in long narde.
+                if counts[target] != 0 or enemy[target] != 0:
                     continue
                 moved = list(counts)
                 moved[source] -= 1
@@ -114,19 +131,40 @@ def encode_candidate(
                 best = max(best, max_prime(moved))
         return best
 
-    def blocked_behind(own_relative: Sequence[int], enemy_relative: Sequence[int]) -> int:
-        covered = 0
-        for start in range(24):
-            if all(enemy_relative[(start + offset) % 24] > 0 for offset in range(6)):
-                covered += sum(own_relative[:start])
-        return min(15, covered)
+    def blocked_behind(own_track: Sequence[int], enemy_track: Sequence[int]) -> int:
+        # A six-point prime is linear in a player's direction, never circular.
+        trapped = 0
+        for progress, amount in enumerate(own_track):
+            if amount <= 0:
+                continue
+            is_trapped = any(
+                progress < start and all(enemy_track[start + offset] > 0 for offset in range(6))
+                for start in range(19)
+            )
+            if is_trapped:
+                trapped += amount
+        return min(15, trapped)
 
-    own_counts = relative_counts(sign)
-    opponent_counts = relative_counts(-sign)
-    own_head = head
-    opponent_head = 12 if side_to_move == "WHITE" else 0
-    own_relative = [own_counts[(own_head + i) % 24] for i in range(24)]
-    opponent_relative = [opponent_counts[(opponent_head + i) % 24] for i in range(24)]
+    def accessible_home_entries(target_head: int, target_sign: int,
+                                entering_head: int, entering_sign: int) -> int:
+        accessible = 0
+        for target_home_progress in range(18, 24):
+            target = (target_head + target_home_progress) % 24
+            # The destination must be empty, not merely empty for the target side.
+            if post[target] != 0:
+                continue
+            target_progress = (target - entering_head) % 24
+            if not 1 <= target_progress <= 23:
+                continue
+            can_enter = any(
+                post[(entering_head + source_progress) % 24] * entering_sign > 0
+                and 1 <= target_progress - source_progress <= 6
+                for source_progress in range(target_progress)
+            )
+            if can_enter:
+                accessible += 1
+        return accessible
+
     features.extend((
         sum(value > 0 for value in own_relative) / 24.0,
         sum(value > 0 for value in opponent_relative) / 24.0,
@@ -134,22 +172,12 @@ def encode_candidate(
         sum(max(0, value - 2) for value in opponent_relative) / 15.0,
         max_prime(own_relative) / 6.0,
         max_prime(opponent_relative) / 6.0,
-        prime_potential(own_relative) / 6.0,
-        prime_potential(opponent_relative) / 6.0,
-        sum(1 for progress in range(18, 24)
-            if own_relative[progress] == 0 and any(
-                opponent_counts[source] > 0 and
-                1 <= (own_head + progress - source) % 24 <= 6
-                for source in range(24)
-            )) / 6.0,
-        sum(1 for progress in range(18, 24)
-            if opponent_relative[progress] == 0 and any(
-                own_counts[source] > 0 and
-                1 <= (opponent_head + progress - source) % 24 <= 6
-                for source in range(24)
-            )) / 6.0,
-        blocked_behind(own_relative, opponent_relative) / 15.0,
-        blocked_behind(opponent_relative, own_relative) / 15.0,
+        prime_potential(own_relative, opponent_on_own_track) / 6.0,
+        prime_potential(opponent_relative, own_on_opponent_track) / 6.0,
+        accessible_home_entries(own_head, sign, opponent_head, opponent_sign) / 6.0,
+        accessible_home_entries(opponent_head, opponent_sign, own_head, sign) / 6.0,
+        blocked_behind(own_relative, opponent_on_own_track) / 15.0,
+        blocked_behind(opponent_relative, own_on_opponent_track) / 15.0,
     ))
 
     available_dice = Counter(dice)
