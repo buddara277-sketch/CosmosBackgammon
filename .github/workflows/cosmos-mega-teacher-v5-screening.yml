@@ -1,0 +1,151 @@
+name: Mega Teacher — 100-game screening against frozen V5
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch containing the Mega Teacher tournament test
+        required: true
+        default: experiment/cosmos-mega-teacher-foundation
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cosmos-mega-teacher-v5-screening
+  cancel-in-progress: false
+
+jobs:
+  shards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Download trained Mega Teacher model
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-mega-teacher-trained-model
+          run-id: '49635072908'
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: build/mega-teacher-training
+      - name: Download frozen V5 champion
+        uses: actions/download-artifact@v4
+        with:
+          name: cosmos-neural128-v6-training-and-v5-match
+          run-id: '48783626724'
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: app/build/neural-training-128
+      - name: Verify both model snapshots exist
+        run: |
+          test -s build/mega-teacher-training/mega-teacher-model.txt
+          test -s app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
+      - name: Run paired four-game depth-2 shard
+        timeout-minutes: 75
+        env:
+          COSMOS_MEGA_TEACHER_MATCH_GAMES: '4'
+          COSMOS_MEGA_TEACHER_MATCH_SHARD: ${{ matrix.shard }}
+          COSMOS_MEGA_TEACHER_MATCH_SEED: ${{ 20261223 + matrix.shard * 524365 }}
+          COSMOS_MEGA_TEACHER_V5_SNAPSHOT: app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
+          COSMOS_MEGA_TEACHER_TEACHER_SNAPSHOT: build/mega-teacher-training/mega-teacher-model.txt
+          COSMOS_MEGA_TEACHER_MATCH_MAX_TURNS: '700'
+          COSMOS_MEGA_TEACHER_WEIGHT: '0.10'
+        run: gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks --tests ru.cosmosa27.backgammon.MegaTeacherV5TournamentTest
+      - name: Verify shard report
+        run: |
+          report="build/mega-teacher-training/mega-teacher-v5-match-shard-${{ matrix.shard }}.txt"
+          test -s "$report"
+          grep -q '^games=4$' "$report"
+          grep -q '^completed=4$' "$report"
+          grep -q '^pairedSeeds=true$' "$report"
+          grep -q '^colorSwap=true$' "$report"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-mega-teacher-v5-screening-shard-${{ matrix.shard }}
+          path: build/mega-teacher-training/mega-teacher-v5-match-shard-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  aggregate:
+    if: always()
+    needs: shards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cosmos-mega-teacher-v5-screening-shard-*
+          merge-multiple: true
+          path: shard-reports
+      - name: Aggregate complete screening and calculate Wilson interval
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import math
+          files = sorted(Path("shard-reports").glob("mega-teacher-v5-match-shard-*.txt"))
+          reports = []
+          for f in files:
+              d = {}
+              for line in f.read_text().splitlines():
+                  if "=" in line:
+                      k, v = line.split("=", 1)
+                      d[k] = v
+              reports.append(d)
+          shards = {int(r["shard"]): r for r in reports}
+          if len(shards) != 25 or set(shards) != set(range(25)):
+              raise SystemExit(f"Expected 25 fresh shard reports; found {sorted(shards)}")
+          if any(int(r["games"]) != 4 or int(r["completed"]) != 4 for r in reports):
+              raise SystemExit("Every shard must contain exactly four completed games")
+          games = sum(int(r["games"]) for r in reports)
+          wins = sum(int(r["candidateWins"]) for r in reports)
+          losses = sum(int(r["v5Wins"]) for r in reports)
+          white = sum(int(r["candidateWhiteWins"]) for r in reports)
+          black = sum(int(r["candidateBlackWins"]) for r in reports)
+          z = 1.959963984540054
+          p = wins / games
+          den = 1 + z*z/games
+          lower = (p + z*z/(2*games) - z*math.sqrt(p*(1-p)/games + z*z/(4*games*games))) / den
+          result = [
+              "FROZEN V5 DEPTH-2 vs FROZEN V5 DEPTH-2 + MEGA TEACHER",
+              "purpose=100_game_screening_only",
+              "championPromotionAuthorized=false",
+              f"shards={len(shards)}", f"games={games}", f"completed={games}",
+              f"candidateWins={wins}", f"v5Wins={losses}",
+              f"candidateWinRate={p}", f"wilsonLower95={lower}",
+              f"candidateWhiteWins={white}", f"candidateBlackWins={black}",
+              "pairedSeeds=true", "colorSwap=true", "searchDepth=2",
+              "teacherWeight=0.10", "sameV5EvaluatorForBoth=true"
+          ]
+          Path("mega-teacher-v5-screening-100-game-report.txt").write_text("\n".join(result) + "\n")
+          print("\n".join(result))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-mega-teacher-v5-screening-summary
+          path: mega-teacher-v5-screening-100-game-report.txt
+          if-no-files-found: warn
+          retention-days: 90
