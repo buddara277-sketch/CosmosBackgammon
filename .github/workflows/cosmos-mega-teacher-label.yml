@@ -11,7 +11,7 @@ on:
       dataset_run_id:
         description: "Successful Actions run containing cosmos-mega-teacher-game-log"
         required: true
-        default: "49615784362"
+        default: "49622390826"
         type: string
       dataset_name:
         description: "Immutable dataset registry name"
@@ -21,12 +21,12 @@ on:
       dataset_version:
         description: "Immutable dataset version"
         required: true
-        default: "v1"
+        default: "v2"
         type: string
       split_seed:
         description: "Deterministic game-level train/validation/test split seed"
         required: true
-        default: "20261222"
+        default: "20261223"
         type: string
 
 permissions:
@@ -75,8 +75,8 @@ jobs:
           PYTHONPATH: tools/cosmos_mega_teacher
           COSMOS_MEGA_TEACHER_GRADLE_COMMAND: gradle
           DATASET_NAME: ${{ inputs.dataset_name || 'cosmos-long-narde-bot-mix' }}
-          DATASET_VERSION: ${{ inputs.dataset_version || 'v1' }}
-          SPLIT_SEED: ${{ inputs.split_seed || '20261222' }}
+          DATASET_VERSION: ${{ inputs.dataset_version || 'v2' }}
+          SPLIT_SEED: ${{ inputs.split_seed || '20261223' }}
         run: |
           python - <<'PY'
           import json
@@ -162,6 +162,10 @@ jobs:
               raise SystemExit("fewer than 500 positions have complete teacher candidate coverage")
           if bundle.report.pairwise_examples < 10000:
               raise SystemExit("fewer than 10,000 pairwise training examples were prepared")
+          if bundle.report.source_games < 30:
+              raise SystemExit("at least 30 distinct completed games are required for a useful held-out evaluation")
+          if bundle.report.validation_games < 5 or bundle.report.test_games < 5:
+              raise SystemExit("validation and test splits must each contain at least five distinct games")
 
           training_path = output / "pairwise-training-data.jsonl"
           training_sha = write_training_bundle(bundle, training_path)
