@@ -1,0 +1,84 @@
+name: Cosmos Mega Teacher — export verified game dataset
+
+on:
+  workflow_dispatch:
+    inputs:
+      positions:
+        description: "Maximum number of captured analysis positions"
+        required: true
+        default: "1200"
+        type: string
+      seed:
+        description: "Deterministic game-generation seed"
+        required: true
+        default: "20261222"
+        type: string
+      max_games:
+        description: "Maximum completed-game attempts"
+        required: true
+        default: "100"
+        type: string
+      mixed_difficulty:
+        description: "Mix Bot 3, 4 and 5 matchups"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cosmos-mega-teacher-dataset-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout exact source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Generate completed games and full legal candidate paths
+        timeout-minutes: 150
+        run: gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks --tests ru.cosmosa27.backgammon.TeacherDatasetExporterTest -Dcosmos.mega.teacher.dataset.positions=${{ inputs.positions }} -Dcosmos.mega.teacher.dataset.seed=${{ inputs.seed }} -Dcosmos.mega.teacher.dataset.maxGames=${{ inputs.max_games }} -Dcosmos.mega.teacher.dataset.maxTurns=700 -Dcosmos.mega.teacher.dataset.sampleEvery=1 -Dcosmos.mega.teacher.dataset.maxSamplesPerPhase=700 -Dcosmos.mega.teacher.dataset.mixedDifficulty=${{ inputs.mixed_difficulty }} -Dcosmos.mega.teacher.dataset.sourceReference=experiment/cosmos-mega-teacher-foundation -Dcosmos.mega.teacher.dataset.engineVersion=cosmos-rules-v1 -Dcosmos.mega.teacher.dataset.sourceCommit=${{ github.sha }}
+      - name: Validate archive with the Python production reader
+        env:
+          PYTHONPATH: tools/cosmos_mega_teacher
+        run: |
+          python - <<'PY'
+          from cosmos_mega_teacher.game_log import read_game_log
+          path = "app/build/mega-teacher-dataset/game-log.jsonl"
+          entries, report = read_game_log(path)
+          assert entries, "dataset contains no importable positions"
+          assert all(entry.position.analysis.candidates for entry in entries)
+          print(f"entries={report.entries}")
+          print(f"games={report.games}")
+          print(f"sha256={report.source_sha256}")
+          print(f"positions_per_game={report.positions_per_game}")
+          PY
+      - name: Upload raw verified game log
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-mega-teacher-game-log
+          path: |
+            app/build/mega-teacher-dataset/game-log.jsonl
+            app/build/mega-teacher-dataset/game-log-report.txt
+          if-no-files-found: error
+          retention-days: 90
