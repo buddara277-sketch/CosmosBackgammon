@@ -4,8 +4,9 @@ import kotlin.math.tanh
 
 /** One-line TSV bridge. See tools/cosmos_mega_teacher/README.md for the protocol. */
 fun main() {
-    val line = readLine() ?: return
-    try {
+    while (true) {
+        val line = readLine() ?: break
+        try {
         val fields = line.split('\t')
         require(fields.size == 8) { "expected 8 TSV fields, got ${fields.size}" }
         val side = Side.valueOf(fields[0])
@@ -48,8 +49,9 @@ fun main() {
         val nodes = analyses.maxOfOrNull { it.nodes } ?: 0
         val considered = analyses.maxOfOrNull { it.rootCandidatesConsidered } ?: 0
         println(listOf("OK", depth, nodes, considered, scores.joinToString("|")).joinToString("\t"))
-    } catch (error: Throwable) {
-        println("ERROR\t${error.message ?: error::class.java.simpleName}")
+        } catch (error: Throwable) {
+            println("ERROR\t${error.message ?: error::class.java.simpleName}")
+        }
     }
 }
 
