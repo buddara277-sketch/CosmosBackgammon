@@ -13,9 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .feature_encoding import FEATURE_COUNT, FEATURE_SCHEMA, FEATURE_SCHEMA_VERSION, encode_preference
+from .contracts import PositionSnapshot
+from .feature_encoding import FEATURE_COUNT, FEATURE_SCHEMA, FEATURE_SCHEMA_VERSION, encode_candidate
 from .model import build_model, pairwise_logistic_loss_torch
-from .training_data import TrainingDataBundle
+from .training_data import PairwisePreference, TrainingDataBundle
 from .training_plan import TrainingRunConfig, TrainingRunPlan
 
 
@@ -48,6 +49,45 @@ class TrainingExecutionResult:
             },
             allow_nan=False, sort_keys=True, separators=(",", ":"),
         )
+
+
+def encode_unique_candidates(
+    examples: tuple[PairwisePreference, ...] | list[PairwisePreference],
+) -> tuple[tuple[tuple[float, ...], ...], tuple[int, ...], tuple[int, ...]]:
+    """Encode each unique state-action once and return compact pairwise index arrays.
+
+    Pairwise data repeats the same candidate in many comparisons. Caching by
+    (position_id, candidate_id) avoids materializing two Python float vectors
+    for every pair and keeps training memory proportional to unique candidates.
+    """
+    feature_by_key: dict[tuple[str, str], tuple[float, ...]] = {}
+    pair_keys: list[tuple[tuple[str, str], tuple[str, str]]] = []
+    for example in examples:
+        position = PositionSnapshot(example.board, example.white_off, example.black_off)
+        common = (
+            position,
+            example.side_to_move,
+            example.dice,
+            example.head_moves,
+            example.allow_two_from_head,
+        )
+        preferred_key = (example.position_id, example.preferred_candidate_id)
+        other_key = (example.position_id, example.other_candidate_id)
+        if preferred_key not in feature_by_key:
+            feature_by_key[preferred_key] = encode_candidate(*common, example.preferred_moves)
+        if other_key not in feature_by_key:
+            feature_by_key[other_key] = encode_candidate(*common, example.other_moves)
+        pair_keys.append((preferred_key, other_key))
+
+    ordered_keys = tuple(sorted(feature_by_key))
+    index_by_key = {key: index for index, key in enumerate(ordered_keys)}
+    preferred_indices = tuple(index_by_key[left] for left, _ in pair_keys)
+    other_indices = tuple(index_by_key[right] for _, right in pair_keys)
+    return (
+        tuple(feature_by_key[key] for key in ordered_keys),
+        preferred_indices,
+        other_indices,
+    )
 
 
 def validate_training_inputs(bundle: TrainingDataBundle, plan: TrainingRunPlan) -> None:
@@ -108,29 +148,35 @@ def train_model(
     device = torch.device(config.device)
 
     # Encode only train and validation records. Test examples are deliberately
-    # not materialized into tensors or passed to the model.
-    encoded = tuple(
-        encode_preference(example)
-        for example in bundle.examples
-        if example.split in ("train", "validation")
-    )
-    train_rows = [item for item in encoded if item.split == "train"]
-    validation_rows = [item for item in encoded if item.split == "validation"]
+    # not materialized into features or passed to the model. Reuse each unique
+    # candidate vector across all pairwise comparisons at the same position.
+    train_rows = [item for item in bundle.examples if item.split == "train"]
+    validation_rows = [item for item in bundle.examples if item.split == "validation"]
     if not train_rows or not validation_rows:
         raise ValueError("training requires non-empty train and validation splits")
 
-    train_preferred = torch.tensor(
-        [row.preferred_features for row in train_rows], dtype=torch.float32, device=device
+    feature_vectors, preferred_indexes, other_indexes = encode_unique_candidates(
+        train_rows + validation_rows
     )
-    train_other = torch.tensor(
-        [row.other_features for row in train_rows], dtype=torch.float32, device=device
+    candidate_features = torch.tensor(feature_vectors, dtype=torch.float32, device=device)
+    del feature_vectors
+    train_count = len(train_rows)
+    train_preferred_indexes = torch.tensor(
+        preferred_indexes[:train_count], dtype=torch.long, device=device
     )
-    validation_preferred = torch.tensor(
-        [row.preferred_features for row in validation_rows], dtype=torch.float32, device=device
+    train_other_indexes = torch.tensor(
+        other_indexes[:train_count], dtype=torch.long, device=device
     )
-    validation_other = torch.tensor(
-        [row.other_features for row in validation_rows], dtype=torch.float32, device=device
+    validation_preferred_indexes = torch.tensor(
+        preferred_indexes[train_count:], dtype=torch.long, device=device
     )
+    validation_other_indexes = torch.tensor(
+        other_indexes[train_count:], dtype=torch.long, device=device
+    )
+    del preferred_indexes, other_indexes
+
+    validation_preferred = candidate_features.index_select(0, validation_preferred_indexes)
+    validation_other = candidate_features.index_select(0, validation_other_indexes)
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(config.seed)
@@ -156,8 +202,10 @@ def train_model(
             for start in range(0, len(permutation), config.batch_size):
                 indexes = permutation[start:start + config.batch_size]
                 batch_index = torch.tensor(indexes, dtype=torch.long, device=device)
-                preferred = train_preferred.index_select(0, batch_index)
-                other = train_other.index_select(0, batch_index)
+                preferred_indexes = train_preferred_indexes.index_select(0, batch_index)
+                other_indexes = train_other_indexes.index_select(0, batch_index)
+                preferred = candidate_features.index_select(0, preferred_indexes)
+                other = candidate_features.index_select(0, other_indexes)
                 optimizer.zero_grad(set_to_none=True)
                 loss = pairwise_logistic_loss_torch(model(preferred), model(other))
                 if not torch.isfinite(loss):
