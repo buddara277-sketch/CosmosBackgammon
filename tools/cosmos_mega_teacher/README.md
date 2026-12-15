@@ -78,7 +78,7 @@ The production JSONL exporter includes completed-game provenance, board snapshot
 
 The function returns a JsonlReport; it does not write a file unless the caller explicitly passes that report to writeJsonl(file, report). It is not called by application startup. sourceReference, engineVersion, and sourceCommit are mandatory caller-supplied provenance; they must describe the actual run and exact engine revision. The legacy CSV exporter remains unchanged in output format.
 
-No export was executed during implementation. No game simulation, training, tournament, APK build, or production deployment was started.
+The bounded GitHub Actions workflow `Cosmos Mega Teacher — export verified game dataset` runs only by manual dispatch or an intentional change to its own workflow file. Its default pilot captures up to 1,200 positions from a mixed Bot 3/4/5 game pool, validates the resulting archive with the Python production reader, and uploads a raw JSONL artifact. It does not label positions, register a dataset, train weights, run a tournament, build an APK, or deploy a model.
 
 The isolated bridge validation also compiles TeacherDatasetExporter against compile-only fixtures and runs MegaTeacherExporterContractTest; this does not execute the game generator. A CI interoperability test passes the exact JSON line emitted by the Kotlin production encoder into the Python reader and checks that Python's canonical re-serialization is byte-identical.
 
