@@ -282,6 +282,12 @@ def load_checkpoint(
         )
     if metadata.get("schema") != "cosmos-mega-teacher-checkpoint" or metadata.get("schema_version") != 1:
         raise ValueError("unsupported checkpoint metadata schema")
+    if metadata.get("feature_schema") != FEATURE_SCHEMA:
+        raise ValueError("checkpoint feature schema is incompatible")
+    if metadata.get("feature_schema_version") != FEATURE_SCHEMA_VERSION:
+        raise ValueError("checkpoint feature schema version is incompatible")
+    if metadata.get("feature_count") != FEATURE_COUNT:
+        raise ValueError("checkpoint feature count is incompatible")
     if metadata.get("checkpoint_file") != checkpoint.name or checkpoint.name != "model_state.pt":
         raise ValueError("checkpoint filename does not match the registered metadata")
     plan_id = metadata.get("plan_id")
