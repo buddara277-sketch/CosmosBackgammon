@@ -1,4 +1,4 @@
-name: V5 depth-2 strategic continuation — 100 self-play games
+name: V5 depth-2 strategic recovery — finish 100-game run within six-hour budget
 
 on:
   push:
@@ -9,10 +9,10 @@ on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: "Run containing the frozen V5 checkpoint artifact"
+        description: "Run containing the saved 60-game V5 checkpoint"
         required: true
         type: string
-        default: "48783626724"
+        default: "49383084206"
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ concurrency:
 jobs:
   train-v5-depth2:
     runs-on: ubuntu-latest
-    timeout-minutes: 420
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,22 +44,22 @@ jobs:
           gradle-version: '8.9'
       - name: Compile depth-2 trainer and tests
         run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
-      - name: Download exact frozen V5 checkpoint
+      - name: Download saved 60-game V5 checkpoint
         uses: actions/download-artifact@v4
         with:
-          name: cosmos-neural128-v6-training-and-v5-match
-          run-id: ${{ inputs.source_run_id || '48783626724' }}
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          run-id: ${{ inputs.source_run_id || '49383084206' }}
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: app/build/neural-training-128
-      - name: Train V5 continuation with depth-2 search and 12 strategic features — exactly 100 games
-        timeout-minutes: 400
+      - name: Resume V5 depth-2 checkpoint with 12 strategic features — 40 more games, 100 total
+        timeout-minutes: 330
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.Neural128V5Depth2TrainingTest
-          -Dcosmos.neural128.v5depth2.games=100
-          -Dcosmos.neural128.v5depth2.seed=20261220
-          -Dcosmos.neural128.v5depth2.initialSnapshot=build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
+          -Dcosmos.neural128.v5depth2.games=40
+          -Dcosmos.neural128.v5depth2.seed=20261221
+          -Dcosmos.neural128.v5depth2.initialSnapshot=build/neural-training-128/v5-depth2-new-latest.txt
           -Dcosmos.neural128.v5depth2.maxTurns=700
           -Dcosmos.neural128.v5depth2.strategicFeatures=true
       - name: Verify completed 100-game depth-2 training
@@ -71,7 +71,245 @@ jobs:
           grep -q '^inputFeatures=206$' app/build/neural-training-128/v5-depth2-new-training-report.txt
           grep -q '^strategicFeatures=true$' app/build/neural-training-128/v5-depth2-new-training-report.txt
           grep -q '^learningRateSchedule=local_warmup_cosine$' app/build/neural-training-128/v5-depth2-new-training-report.txt
-          grep -q '^learningRateUpdates=3200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^learningRateUpdates=1280 app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1121920 app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^resumedFromGames=60 app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1120000$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1120000$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+          grep -q '^continuationGames=40 app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1120000$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1120000$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+          grep -q '^selfPlayGames=100 app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1120000$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1120000$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^sourceOptimizerUpdates=1120000$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          awk -F= '/^learningRateMax=/ { if ($2 + 0 > 0.0005000001) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          grep -q '^selfPlayGames=100$' app/build/neural-training-128/v5-depth2-new-training-report.txt
+          for game in 10 20 30 40 50 60 70 80 90 100; do
+            test -s "app/build/neural-training-128/v5-depth2-new_${game}g.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-neural128-v5-depth2-strategic-candidate
+          path: |
+            app/build/neural-training-128/v5-depth2-new*.txt
+          if-no-files-found: warn
+          retention-days: 90
+ app/build/neural-training-128/v5-depth2-new-training-report.txt
           grep -q '^sourceOptimizerUpdates=1120000$' app/build/neural-training-128/v5-depth2-new-training-report.txt
           grep -q '^optimizerUpdates=1123200$' app/build/neural-training-128/v5-depth2-new-training-report.txt
           awk -F= '/^learningRateMin=/ { if ($2 + 0 < 0.00005) exit 1; found=1 } END { if (!found) exit 1 }' app/build/neural-training-128/v5-depth2-new-training-report.txt
