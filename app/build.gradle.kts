@@ -74,6 +74,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "cosmos.neural128.v5depth2.seed",
         "cosmos.neural128.v5depth2.initialSnapshot",
         "cosmos.neural128.v5depth2.maxTurns",
+        "cosmos.neural128.v5depth2.strategicFeatures",
         "cosmos.neural128.v5depth2.matchGames",
         "cosmos.neural128.v5depth2.matchSeed",
         "cosmos.neural128.v5depth2.matchShard",
