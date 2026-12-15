@@ -92,6 +92,19 @@ fun main() {
         "white entry into the black home must use white-relative coordinates"
     }
 
+    // An entering-side checker already occupying an opponent-home point is not
+    // an open destination. This must match feature_encoding.py's empty-for-both rule.
+    val occupiedHomeBoard = MutableList(24) { 0 }
+    occupiedHomeBoard[0] = 1
+    occupiedHomeBoard[12] = -1
+    occupiedHomeBoard[18] = -1
+    val occupiedHomePosition = Position(occupiedHomeBoard, whiteOff = 14, blackOff = 13)
+    val occupiedHomeFeatures =
+        StrategicPositionFeatures.encode(occupiedHomePosition, Side.WHITE)
+    check(kotlin.math.abs(occupiedHomeFeatures[8] - 5f / 6f) < 1e-6) {
+        "an occupied home destination must not be counted as an open entry"
+    }
+
     // A legal six-point blockade must identify checkers behind it for both sides.
     // White has passed the block at point 12; black's six-point prime is at 6..11.
     val blockadeBoard = MutableList(24) { 0 }
