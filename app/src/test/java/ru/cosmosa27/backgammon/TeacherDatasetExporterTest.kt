@@ -57,4 +57,64 @@ class TeacherDatasetExporterTest {
         ))
         assertTrue("CSV file must be written", csvFile.isFile && csvFile.length() > 0)
     }
+    @Test
+    fun exportMegaTeacherGameLogWhenRequested() {
+        val requested = System.getProperty("cosmos.mega.teacher.dataset.positions")?.toIntOrNull() ?: 0
+        assumeTrue("Set -Dcosmos.mega.teacher.dataset.positions=1200 to export the Mega Teacher game log", requested > 0)
+
+        val seed = System.getProperty("cosmos.mega.teacher.dataset.seed")?.toIntOrNull() ?: 20261222
+        val maxGames = System.getProperty("cosmos.mega.teacher.dataset.maxGames")?.toIntOrNull() ?: 200
+        val maxTurns = System.getProperty("cosmos.mega.teacher.dataset.maxTurns")?.toIntOrNull() ?: 700
+        val sampleEvery = System.getProperty("cosmos.mega.teacher.dataset.sampleEvery")?.toIntOrNull() ?: 1
+        val maxSamplesPerPhase = System.getProperty("cosmos.mega.teacher.dataset.maxSamplesPerPhase")?.toIntOrNull() ?: 700
+        val mixedDifficulty = System.getProperty("cosmos.mega.teacher.dataset.mixedDifficulty")?.toBooleanStrictOrNull() ?: true
+        val sourceReference = System.getProperty("cosmos.mega.teacher.dataset.sourceReference") ?: "experiment/cosmos-mega-teacher-foundation"
+        val engineVersion = System.getProperty("cosmos.mega.teacher.dataset.engineVersion") ?: "cosmos-rules-v1"
+        val sourceCommit = System.getProperty("cosmos.mega.teacher.dataset.sourceCommit")
+            ?: error("Exact source commit is required for Mega Teacher dataset provenance")
+
+        val report = TeacherDatasetExporter.generateJsonl(
+            requestedPositions = requested,
+            seed = seed,
+            sourceReference = sourceReference,
+            engineVersion = engineVersion,
+            sourceCommit = sourceCommit,
+            maxGames = maxGames,
+            maxTurnsPerGame = maxTurns,
+            sampleEveryTurns = sampleEvery,
+            maxSamplesPerPhasePerGame = maxSamplesPerPhase,
+            mixedDifficulty = mixedDifficulty
+        )
+
+        val directory = File("build/mega-teacher-dataset")
+        directory.mkdirs()
+        val jsonlFile = File(directory, "game-log.jsonl")
+        TeacherDatasetExporter.writeJsonl(jsonlFile, report)
+        val summary = buildString {
+            appendLine("COSMOS MEGA TEACHER GAME LOG")
+            appendLine("requestedPositions=$requested")
+            appendLine("exportedPositions=${report.positions}")
+            appendLine("completedGames=${report.completedGames}")
+            appendLine("unfinishedGames=${report.unfinishedGames}")
+            appendLine("seed=$seed")
+            appendLine("mixedDifficulty=$mixedDifficulty")
+            appendLine("sourceReference=$sourceReference")
+            appendLine("engineVersion=$engineVersion")
+            appendLine("sourceCommit=$sourceCommit")
+            appendLine("jsonlBytes=${jsonlFile.length()}")
+            appendLine("format=cosmos-mega-teacher-jsonl/v1")
+            appendLine("candidatePaths=complete Rules.legalMovePaths")
+        }
+        File(directory, "game-log-report.txt").writeText(summary, Charsets.UTF_8)
+        println(summary)
+
+        assertTrue("At least one completed game and one analysis position must be exported",
+            report.completedGames > 0 && report.positions > 0)
+        assertTrue("Canonical JSONL file must be written", jsonlFile.isFile && jsonlFile.length() > 0)
+        assertTrue("Each exported record must include the canonical schema",
+            jsonlFile.readLines().all { it.contains("cosmos-mega-teacher-jsonl") })
+        assertTrue("Each exported record must contain legal candidate paths",
+            jsonlFile.readLines().all { it.contains("candidates") })
+    }
+
 }
