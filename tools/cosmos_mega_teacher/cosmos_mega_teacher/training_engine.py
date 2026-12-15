@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .feature_encoding import FEATURE_SCHEMA, FEATURE_SCHEMA_VERSION, encode_preference
+from .feature_encoding import FEATURE_COUNT, FEATURE_SCHEMA, FEATURE_SCHEMA_VERSION, encode_preference
 from .model import build_model, pairwise_logistic_loss_torch
 from .training_data import TrainingDataBundle
 from .training_plan import TrainingRunConfig, TrainingRunPlan
@@ -212,7 +212,7 @@ def train_model(
         "split_seed": bundle.split_seed,
         "feature_schema": FEATURE_SCHEMA,
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
-        "feature_count": 282,
+        "feature_count": FEATURE_COUNT,
         "model_family": config.model_family,
         "hidden_layers": list(config.hidden_layers),
         "optimizer": config.optimizer,
