@@ -101,6 +101,45 @@ class FeatureEncodingTests(unittest.TestCase):
             encode_candidate(position, "WHITE", (1, 2), 0, False,
                              ((0, 1, 1), (1, 2, 1), (2, 3, 1)))
 
+    def test_prime_potential_does_not_cross_opponent_occupied_points(self):
+        board = [0] * 24
+        board[0] = 2
+        for point in range(2, 7):
+            board[point] = 2
+        board[1] = -1
+        board[7] = -1
+        position = PositionSnapshot(tuple(board), white_off=3, black_off=13)
+        vector = encode_candidate(
+            position, "WHITE", (2, 3), 0, False, ((2, 4, 2),)
+        )
+        # The five-point prime is real; extending through occupied point 1 is not.
+        self.assertAlmostEqual(vector[58 + 6], 5.0 / 6.0)
+
+    def test_blockade_features_do_not_wrap_around_board_edge(self):
+        board = [0] * 24
+        board[10] = 1
+        for point in (20, 21, 22, 23, 0, 1):
+            board[point] = -1
+        position = PositionSnapshot(tuple(board), white_off=14, black_off=9)
+        vector = encode_candidate(
+            position, "WHITE", (1, 2), 0, False, ((10, 11, 1),)
+        )
+        # Points 20,21,22,23,0,1 are not a legal six-point prime in linear
+        # progress coordinates; they must not trap the checker at 11.
+        self.assertEqual(vector[58 + 10], 0.0)
+
+    def test_home_entry_is_not_accessible_when_destination_is_enemy_occupied(self):
+        board = [0] * 24
+        board[0] = 1
+        board[17] = -1
+        board[18] = -1
+        position = PositionSnapshot(tuple(board), white_off=14, black_off=13)
+        vector = encode_candidate(
+            position, "WHITE", (1, 2), 0, False, ((0, 1, 1),)
+        )
+        # Black can enter five other white-home points, but point 18 is blocked.
+        self.assertAlmostEqual(vector[58 + 8], 5.0 / 6.0)
+
     def test_bundle_encoding_is_deterministic(self):
         bundle = prepare_training_data(
             make_dataset(2),
