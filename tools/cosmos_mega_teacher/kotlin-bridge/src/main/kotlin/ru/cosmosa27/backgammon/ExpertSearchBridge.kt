@@ -2,7 +2,7 @@ package ru.cosmosa27.backgammon
 
 import kotlin.math.tanh
 
-/** One-line TSV bridge. See tools/cosmos_mega_teacher/README.md for the protocol. */
+/** One-request-per-line TSV bridge; serves a batch until stdin reaches EOF. */
 fun main() {
     while (true) {
         val line = readLine() ?: break
