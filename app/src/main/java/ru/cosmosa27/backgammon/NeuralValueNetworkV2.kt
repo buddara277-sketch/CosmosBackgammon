@@ -346,7 +346,7 @@ internal class NeuralValueNetworkV2 private constructor(
         optimizerStep++
         val correction1 = 1.0 - 0.9.pow(optimizerStep)
         val correction2 = 1.0 - 0.999.pow(optimizerStep)
-        if (inputSize == STRATEGIC_INPUTS && !legacyStrategicAdamCorrection) {
+        if (inputSize == STRATEGIC_INPUTS) {
             strategicInputOptimizerStep++
         }
         val strategicStep = if (legacyStrategicAdamCorrection) optimizerStep
