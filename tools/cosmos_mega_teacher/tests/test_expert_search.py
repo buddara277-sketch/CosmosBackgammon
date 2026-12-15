@@ -35,8 +35,8 @@ class ExpertSearchBatchTests(unittest.TestCase):
     def test_many_positions_use_one_gradle_process_and_preserve_scores(self):
         strategy = ExpertSearchStrategy()
         stdout = (
-            "OK\\t2\\t100\\t2\\tc0=0.75|c1=0.25\\n"
-            "OK\\t2\\t120\\t2\\tc0=0.60|c1=0.40\\n"
+            "OK\t2\t100\t2\tc0=0.75|c1=0.25\n"
+            "OK\t2\t120\t2\tc0=0.60|c1=0.40\n"
         )
         with patch(
             "cosmos_mega_teacher.strategies.expert_search.subprocess.run",
@@ -54,8 +54,8 @@ class ExpertSearchBatchTests(unittest.TestCase):
     def test_bridge_error_is_kept_for_its_position_only(self):
         strategy = ExpertSearchStrategy()
         stdout = (
-            "OK\\t2\\t100\\t2\\tc0=0.75|c1=0.25\\n"
-            "ERROR\\tinvalid candidate path\\n"
+            "OK\t2\t100\t2\tc0=0.75|c1=0.25\n"
+            "ERROR\tinvalid candidate path\n"
         )
         with patch(
             "cosmos_mega_teacher.strategies.expert_search.subprocess.run",
