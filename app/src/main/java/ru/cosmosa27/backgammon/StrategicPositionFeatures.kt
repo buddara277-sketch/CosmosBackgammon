@@ -69,7 +69,9 @@ internal object StrategicPositionFeatures {
             var accessible = 0
             for (targetHomeProgress in 18..23) {
                 val target = targetSide.pointAt(targetHomeProgress)
-                if (post[target] * targetSide.sign != 0) continue
+                // This feature measures open home points, not friendly occupied points.
+                // Keep it identical to the Mega Teacher Python v2 encoder.
+                if (post[target] != 0) continue
                 val targetProgress = enteringSide.progress(target)
                 if (targetProgress !in 1..23) continue
                 val canEnter = (0 until targetProgress).any { sourceProgress ->
