@@ -44,8 +44,8 @@ class ExpertSearchBatchTests(unittest.TestCase):
             side_to_move="WHITE",
             dice=(1, 2),
             candidates=(
-                LegalCandidate("path-a", (Move(0, 1, 1), Move(0, 2, 2))),
-                LegalCandidate("path-b", (Move(0, 2, 2), Move(0, 1, 1))),
+                LegalCandidate("path-a", (Move(0, 1, 1), Move(1, 3, 2))),
+                LegalCandidate("path-b", (Move(0, 2, 2), Move(2, 3, 1))),
             ),
         )
         results = ExpertSearchStrategy(timeout_seconds=120).analyze_many((request, request))
