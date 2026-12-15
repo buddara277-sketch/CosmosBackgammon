@@ -90,7 +90,7 @@ class TrainingDataPreparationTests(unittest.TestCase):
         self.assertEqual(first.report.pairwise_examples, 3)
 
     def test_split_seed_changes_assignments_but_never_leaks_games(self):
-        entries = make_dataset(1)
+        entries = tuple(make_entry(game_number, 0) for game_number in range(10))
         first = prepare(entries, split_seed="seed-a")
         second = prepare(entries, split_seed="seed-b")
         self.assertNotEqual(first.game_splits, second.game_splits)
