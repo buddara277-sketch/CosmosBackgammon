@@ -44,6 +44,24 @@ class TrainingEnginePreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fingerprint"):
             validate_training_inputs(other, create_training_plan(bundle))
 
+    def test_checkpoint_loader_rejects_wrong_feature_count_before_importing_torch(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "model_state.pt"
+            checkpoint.write_bytes(b"fixture")
+            metadata_path = root / "metadata.json"
+            metadata_path.write_text(json.dumps({
+                "schema": "cosmos-mega-teacher-checkpoint",
+                "schema_version": 1,
+                "feature_schema": "cosmos-mega-teacher-state-action",
+                "feature_schema_version": 2,
+                "feature_count": 282,
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "feature count"):
+                load_checkpoint(checkpoint, metadata_path)
+
     def test_checkpoint_loader_rejects_tampered_weights_before_importing_torch(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
