@@ -13,6 +13,10 @@ import java.io.File
 class Neural128V3CheckpointCurveTest {
     @Test
     fun evaluatesFiveV3CheckpointsAgainstTheSameV2Opponent() {
+        assumeTrue(
+            "Skipped in the four-model APK build; run the dedicated training evaluation to execute this curve",
+            System.getenv("COSMOS_SKIP_NEURAL128_CURVE") != "1"
+        )
         val games = System.getProperty("cosmos.neural128.curve.games")?.toIntOrNull() ?: 250
         assumeTrue("Set curve.games=250 to run the tournament; zero is compile-only", games > 0)
         val seed = System.getProperty("cosmos.neural128.curve.seed")?.toIntOrNull() ?: 20261213
