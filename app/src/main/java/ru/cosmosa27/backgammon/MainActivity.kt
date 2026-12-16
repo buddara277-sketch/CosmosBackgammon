@@ -32,11 +32,13 @@ class MainActivity : Activity() {
     private var musicEnabled = true
     private var effectsEnabled = true
     private var hasActiveGame = false
+    private var modelLoadError: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        NeuralContestants.configure(assets)?.let { error ->
-            Toast.makeText(this, "Не удалось загрузить модели ИИ: $error", Toast.LENGTH_LONG).show()
+        modelLoadError = NeuralContestants.configure(assets)
+        modelLoadError?.let { error ->
+            Toast.makeText(this, "Не удалось загрузить четыре модели ИИ: $error", Toast.LENGTH_LONG).show()
         }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         val prefs = getSharedPreferences("history", MODE_PRIVATE)
@@ -102,7 +104,7 @@ class MainActivity : Activity() {
         root.addView(label("ДЛИННЫЕ НАРДЫ", 34f), LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("Сложность соперника", 16f))
         val levels = Spinner(this).apply {
-            val options = listOf("1 — Орион", "2 — Нова", "3 — Алиса", "4 — Бот", "5 — Ботик")
+            val options = listOf("1 — Орион 128", "2 — V3", "3 — V4", "4 — V5")
             adapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, options
             ) {
@@ -132,7 +134,7 @@ class MainActivity : Activity() {
                 cornerRadius = dp(6).toFloat()
                 setStroke(dp(1), 0xFFC49A61.toInt())
             }
-            setSelection((game.difficulty - 1).coerceIn(0, 4))
+            setSelection((game.difficulty - 1).coerceIn(0, 3))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -167,6 +169,14 @@ class MainActivity : Activity() {
     }
 
     private fun startGame() {
+        if (!NeuralContestants.isReady) {
+            Toast.makeText(
+                this,
+                "Игра недоступна: не загружены все четыре модели. $modelLoadError",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         gameSessionId++
         selected = -1
         showGame()
