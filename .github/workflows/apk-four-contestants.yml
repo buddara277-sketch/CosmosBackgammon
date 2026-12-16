@@ -1,0 +1,64 @@
+name: APK — Orion128 V3 V4 V5
+
+on:
+  push:
+    branches:
+      - apk/orion128-v3-v4-v5
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Download frozen V3, V4 and V5 checkpoints
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48764201425 \
+            --repo "$GITHUB_REPOSITORY" \
+            --name cosmos-neural128-v5-training-and-v4-match \
+            --dir /tmp/champion-models
+
+      - name: Add Orion128 and four model assets
+        run: |
+          mkdir -p app/src/main/assets
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/buddara277-sketch/CosmosBackgammon/feature/orion128-ai-level6/app/src/main/assets/orion128.txt \
+            --output app/src/main/assets/orion128.txt
+          cp /tmp/champion-models/cosmos-narde-mlp-v3-latest.txt app/src/main/assets/v3.txt
+          cp /tmp/champion-models/cosmos-narde-mlp-v4-latest.txt app/src/main/assets/v4.txt
+          cp /tmp/champion-models/cosmos-narde-mlp-v5-latest.txt app/src/main/assets/v5.txt
+          test "$(head -n 1 app/src/main/assets/orion128.txt)" = "COSMOS_NARDE_MLP_NARDEAI_V1"
+          for model in v3 v4 v5; do
+            test "$(head -n 1 "app/src/main/assets/$model.txt")" = "COSMOS_NARDE_MLP_V2_NARDEAI"
+            test "$(sed -n '2p' "app/src/main/assets/$model.txt")" = "194,128,128,1"
+          done
+          ls -lh app/src/main/assets/{orion128,v3,v4,v5}.txt
+
+      - name: Verify all four models and build APK
+        run: |
+          gradle testDebugUnitTest
+          gradle assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CosmosBackgammon-Orion128-V3-V4-V5
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
