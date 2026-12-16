@@ -81,7 +81,9 @@ jobs:
         run: |
           seed=$((20261223 + ${{ matrix.shard }} * 524365))
           export COSMOS_MEGA_TEACHER_MATCH_SEED="$seed"
-          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks \\\n  --tests ru.cosmosa27.backgammon.MegaTeacherActionRankerTest \\\n  --tests ru.cosmosa27.backgammon.MegaTeacherV5TournamentTest
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks \
+            --tests ru.cosmosa27.backgammon.MegaTeacherActionRankerTest \
+            --tests ru.cosmosa27.backgammon.MegaTeacherV5TournamentTest
       - name: Print and preserve unit-test diagnostics
         if: always()
         run: |
