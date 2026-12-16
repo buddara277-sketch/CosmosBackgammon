@@ -39,7 +39,7 @@ class GameEngine(
         private set
     var lastMessage = "Бросьте кубики"
         private set
-    var difficulty = 3
+    var difficulty = 4
     private var headMoves = 0
     private var isDoubleRoll = false
     private var allowTwoFromHead = false
@@ -243,19 +243,15 @@ class GameEngine(
             endTurn()
             return null
         }
-        val level = difficulty.coerceIn(1, 5)
-        val chosen = when (level) {
-            1, 2, 3 -> if (NeuralContestants.isReady) {
-                NeuralContestants.chooseMove(
-                    position, Side.BLACK, moves, dice, headMoves, allowTwoFromHead, level
-                )
-            } else {
-                // Android assets are configured by MainActivity; this fallback keeps
-                // pure engine/unit-test usage independent from Android resources.
-                Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, level, allowTwoFromHead)
-            }
-            4 -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 1, allowTwoFromHead)
-            else -> Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, 5, allowTwoFromHead)
+        val level = difficulty.coerceIn(1, 4)
+        val chosen = if (NeuralContestants.isReady) {
+            NeuralContestants.chooseMove(
+                position, Side.BLACK, moves, dice, headMoves, allowTwoFromHead, level
+            )
+        } else {
+            // Резерв для изолированных unit-тестов без Android assets.
+            // В APK запуск игры блокируется, пока четыре модели не загружены.
+            Bot.chooseMove(position, Side.BLACK, moves, dice, headMoves, level, allowTwoFromHead)
         }
         apply(chosen)
         if (position.blackOff >= 15) {
