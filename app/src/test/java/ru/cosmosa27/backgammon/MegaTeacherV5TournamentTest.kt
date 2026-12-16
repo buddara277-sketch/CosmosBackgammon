@@ -67,9 +67,16 @@ class MegaTeacherV5TournamentTest {
             appendLine("maxTurns=$maxTurns")
             appendLine("averageTurns=${report.averageTurns}")
         }
-        val directory = File("build/mega-teacher-training")
-        directory.mkdirs()
-        File(directory, "mega-teacher-v5-match-shard-$shard.txt").writeText(text)
+        // Gradle executes Android unit tests with the app module as user.dir.
+        // Write reports to the repository workspace so workflow verification,
+        // artifact upload, and aggregation all consume the same canonical path.
+        val workspace = System.getenv("GITHUB_WORKSPACE")?.let(::File)
+            ?: File("..").canonicalFile
+        val reportDirectory = System.getenv("COSMOS_MEGA_TEACHER_REPORT_DIR")
+            ?.let(::File)
+            ?: File(workspace, "build/mega-teacher-training")
+        reportDirectory.mkdirs()
+        File(reportDirectory, "mega-teacher-v5-match-shard-$shard.txt").writeText(text)
         println(text)
     }
 }
