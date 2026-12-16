@@ -8,6 +8,11 @@ on:
         required: true
         default: experiment/cosmos-mega-teacher-foundation
         type: string
+      pilot_only:
+        description: Run only shard 0 (4 games) as a path/dependency smoke test
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -23,9 +28,9 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 2
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        shard: ${{ fromJSON(inputs.pilot_only && '[0]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,15 +65,17 @@ jobs:
           path: app/build/neural-training-128
       - name: Verify both model snapshots exist
         run: |
-          test -s build/mega-teacher-training/mega-teacher-model.txt
-          test -s app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
+          test -s "${GITHUB_WORKSPACE}/build/mega-teacher-training/mega-teacher-model.txt"
+          test -s "${GITHUB_WORKSPACE}/app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt"
+          printf 'V5 snapshot: %s\\n' "${GITHUB_WORKSPACE}/app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt"
+          printf 'Teacher snapshot: %s\\n' "${GITHUB_WORKSPACE}/build/mega-teacher-training/mega-teacher-model.txt"
       - name: Run paired four-game depth-2 shard
         timeout-minutes: 75
         env:
           COSMOS_MEGA_TEACHER_MATCH_GAMES: '4'
           COSMOS_MEGA_TEACHER_MATCH_SHARD: ${{ matrix.shard }}
-          COSMOS_MEGA_TEACHER_V5_SNAPSHOT: app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
-          COSMOS_MEGA_TEACHER_TEACHER_SNAPSHOT: build/mega-teacher-training/mega-teacher-model.txt
+          COSMOS_MEGA_TEACHER_V5_SNAPSHOT: ${{ github.workspace }}/app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
+          COSMOS_MEGA_TEACHER_TEACHER_SNAPSHOT: ${{ github.workspace }}/build/mega-teacher-training/mega-teacher-model.txt
           COSMOS_MEGA_TEACHER_MATCH_MAX_TURNS: '700'
           COSMOS_MEGA_TEACHER_WEIGHT: '0.10'
         run: |
@@ -103,6 +110,8 @@ jobs:
           path: shard-reports
       - name: Aggregate complete screening and calculate Wilson interval
         shell: bash
+        env:
+          EXPECTED_SHARDS: ${{ inputs.pilot_only && '1' || '25' }}
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -117,8 +126,11 @@ jobs:
                       d[k] = v
               reports.append(d)
           shards = {int(r["shard"]): r for r in reports}
-          if len(shards) != 25 or set(shards) != set(range(25)):
-              raise SystemExit(f"Expected 25 fresh shard reports; found {sorted(shards)}")
+          import os
+          expected_count = int(os.environ["EXPECTED_SHARDS"])
+          expected_ids = set(range(expected_count))
+          if len(shards) != expected_count or set(shards) != expected_ids:
+              raise SystemExit(f"Expected {expected_count} fresh shard reports; found {sorted(shards)}")
           if any(int(r["games"]) != 4 or int(r["completed"]) != 4 for r in reports):
               raise SystemExit("Every shard must contain exactly four completed games")
           games = sum(int(r["games"]) for r in reports)
@@ -130,9 +142,10 @@ jobs:
           p = wins / games
           den = 1 + z*z/games
           lower = (p + z*z/(2*games) - z*math.sqrt(p*(1-p)/games + z*z/(4*games*games))) / den
+          purpose = "4_game_pilot_only" if games == 4 else "100_game_screening_only"
           result = [
               "FROZEN V5 DEPTH-2 vs FROZEN V5 DEPTH-2 + MEGA TEACHER",
-              "purpose=100_game_screening_only",
+              f"purpose={purpose}",
               "championPromotionAuthorized=false",
               f"shards={len(shards)}", f"games={games}", f"completed={games}",
               f"candidateWins={wins}", f"v5Wins={losses}",
