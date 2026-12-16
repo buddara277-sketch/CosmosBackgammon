@@ -20,8 +20,8 @@ class MegaTeacherV5TournamentTest {
             ?: error("Exported Mega Teacher model path is required")
         val v5File = File(v5Path)
         val teacherFile = File(teacherPath)
-        assertTrue("Frozen V5 checkpoint is missing", v5File.isFile)
-        assertTrue("Exported Mega Teacher model is missing", teacherFile.isFile)
+        assertTrue("Frozen V5 checkpoint is missing: ${v5File.absolutePath}", v5File.isFile)
+        assertTrue("Exported Mega Teacher model is missing: ${teacherFile.absolutePath}", teacherFile.isFile)
 
         val seed = System.getProperty("cosmos.mega.teacher.matchSeed")?.toIntOrNull() ?: System.getenv("COSMOS_MEGA_TEACHER_MATCH_SEED")?.toIntOrNull() ?: 20261223
         val shard = System.getProperty("cosmos.mega.teacher.matchShard")?.toIntOrNull()
