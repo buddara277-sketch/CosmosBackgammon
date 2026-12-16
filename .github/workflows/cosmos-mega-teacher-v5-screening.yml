@@ -67,12 +67,14 @@ jobs:
         env:
           COSMOS_MEGA_TEACHER_MATCH_GAMES: '4'
           COSMOS_MEGA_TEACHER_MATCH_SHARD: ${{ matrix.shard }}
-          COSMOS_MEGA_TEACHER_MATCH_SEED: ${{ 20261223 + matrix.shard * 524365 }}
           COSMOS_MEGA_TEACHER_V5_SNAPSHOT: app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
           COSMOS_MEGA_TEACHER_TEACHER_SNAPSHOT: build/mega-teacher-training/mega-teacher-model.txt
           COSMOS_MEGA_TEACHER_MATCH_MAX_TURNS: '700'
           COSMOS_MEGA_TEACHER_WEIGHT: '0.10'
-        run: gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks --tests ru.cosmosa27.backgammon.MegaTeacherV5TournamentTest
+        run: |
+          seed=$((20261223 + ${{ matrix.shard }} * 524365))
+          export COSMOS_MEGA_TEACHER_MATCH_SEED="$seed"
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks --tests ru.cosmosa27.backgammon.MegaTeacherV5TournamentTest
       - name: Verify shard report
         run: |
           report="build/mega-teacher-training/mega-teacher-v5-match-shard-${{ matrix.shard }}.txt"
