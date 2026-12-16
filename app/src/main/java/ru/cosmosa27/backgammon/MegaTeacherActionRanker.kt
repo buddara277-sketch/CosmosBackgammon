@@ -130,9 +130,13 @@ internal object MegaTeacherFeatureEncoder {
         allowTwoFromHead: Boolean,
         moves: List<Move>
     ): FloatArray {
-        require(dice.size == 2 || dice.size == 4) { "Dice must contain two values or four doubles" }
+        require(dice.size in 1..4) { "Remaining dice must contain one to four values" }
         require(dice.all { it in 1..6 }) { "Dice values must be in [1, 6]" }
-        require(dice.size != 4 || dice.distinct().size == 1) { "Four dice must represent a double" }
+        // The reranker is called again after each individual checker move.
+        // A non-double can therefore leave one die; a double can leave 1–3.
+        require(dice.size <= 2 || dice.distinct().size == 1) {
+            "Three or four remaining dice must represent a double"
+        }
         require(headMoves in 0..2) { "headMoves must be in [0, 2]" }
         require(moves.isNotEmpty() && moves.size <= 4 && moves.size <= dice.size) {
             "Candidate must contain one to four moves"
