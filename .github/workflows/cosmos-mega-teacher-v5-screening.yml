@@ -81,7 +81,30 @@ jobs:
         run: |
           seed=$((20261223 + ${{ matrix.shard }} * 524365))
           export COSMOS_MEGA_TEACHER_MATCH_SEED="$seed"
-          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks --tests ru.cosmosa27.backgammon.MegaTeacherV5TournamentTest
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks \\\n  --tests ru.cosmosa27.backgammon.MegaTeacherActionRankerTest \\\n  --tests ru.cosmosa27.backgammon.MegaTeacherV5TournamentTest
+      - name: Print and preserve unit-test diagnostics
+        if: always()
+        run: |
+          shopt -s nullglob
+          reports=(app/build/test-results/testDebugUnitTest/*.xml)
+          if (( ${#reports[@]} == 0 )); then
+            echo "No JUnit XML report was produced."
+          else
+            for report in "${reports[@]}"; do
+              echo "===== $report ====="
+              cat "$report"
+            done
+          fi
+      - name: Upload unit-test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-mega-teacher-v5-test-diagnostics-${{ matrix.shard }}
+          path: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Verify shard report
         run: |
           report="build/mega-teacher-training/mega-teacher-v5-match-shard-${{ matrix.shard }}.txt"
