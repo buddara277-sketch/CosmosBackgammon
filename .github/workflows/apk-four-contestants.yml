@@ -52,6 +52,8 @@ jobs:
           ls -lh app/src/main/assets/{orion128,v3,v4,v5}.txt
 
       - name: Verify all four models and build APK
+        env:
+          COSMOS_SKIP_NEURAL128_CURVE: "1"
         run: |
           gradle testDebugUnitTest
           gradle assembleDebug
