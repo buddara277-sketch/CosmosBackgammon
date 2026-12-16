@@ -11,7 +11,7 @@ on:
       pilot_only:
         description: Run only shard 0 (4 games) as a path/dependency smoke test
         required: true
-        default: true
+        default: false
         type: boolean
 
 permissions:
