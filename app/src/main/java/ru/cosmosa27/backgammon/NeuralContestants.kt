@@ -3,48 +3,47 @@ package ru.cosmosa27.backgammon
 import android.content.res.AssetManager
 
 /**
- * Runtime registry for the three trained contestants.
- *
- * Orion/Nova use the exact NardeAI-compatible 194-feature encoder from training.
- * Alice uses her sigmoid-logit adapter and legacy Cosmos feature encoding.
+ * Ровно четыре нейросетевых соперника, включённых в APK:
+ * Orion128, V3, V4 и V5. Все используют один depth-1 expectiminimax.
  */
 internal object NeuralContestants {
-    @Volatile private var orion: PositionValueEvaluator? = null
-    @Volatile private var nova: PositionValueEvaluator? = null
-    @Volatile private var alice: PositionValueEvaluator? = null
+    @Volatile private var orion128: PositionValueEvaluator? = null
+    @Volatile private var v3: PositionValueEvaluator? = null
+    @Volatile private var v4: PositionValueEvaluator? = null
+    @Volatile private var v5: PositionValueEvaluator? = null
 
     val isReady: Boolean
-        get() = orion != null && nova != null && alice != null
+        get() = orion128 != null && v3 != null && v4 != null && v5 != null
 
-    /** Returns null on success, otherwise a short diagnostic for the UI. */
+    /** Загружает все четыре модели атомарно: частичный набор не публикуется. */
     @Synchronized
     fun configure(assets: AssetManager): String? {
         return try {
-            val orionSnapshot = assets.open("orion128.txt").bufferedReader().use { it.readText() }
-            val novaSnapshot = assets.open("nova64.txt").bufferedReader().use { it.readText() }
-            val aliceSnapshot = assets.open("alice64.txt").bufferedReader().use { it.readText() }
+            fun read(name: String) =
+                assets.open(name).bufferedReader().use { it.readText() }
 
-            // Parse all snapshots before publishing any of them, so a partial load
-            // can never leave the game with a mixed set of trained contestants.
-            val parsedOrion = NeuralPositionEvaluator.deserialize(orionSnapshot)
-            val parsedNova = NeuralPositionEvaluator.deserialize(novaSnapshot)
-            val parsedAlice = AliceEnsembleEvaluator.deserialize(aliceSnapshot)
+            val parsedOrion128 = NeuralPositionEvaluator.deserialize(read("orion128.txt"))
+            val parsedV3 = NeuralValueNetworkV2.deserialize(read("v3.txt"))
+            val parsedV4 = NeuralValueNetworkV2.deserialize(read("v4.txt"))
+            val parsedV5 = NeuralValueNetworkV2.deserialize(read("v5.txt"))
 
-            orion = parsedOrion
-            nova = parsedNova
-            alice = parsedAlice
+            orion128 = parsedOrion128
+            v3 = parsedV3
+            v4 = parsedV4
+            v5 = parsedV5
             null
         } catch (error: Exception) {
-            orion = null
-            nova = null
-            alice = null
+            orion128 = null
+            v3 = null
+            v4 = null
+            v5 = null
             error.message ?: error.javaClass.simpleName
         }
     }
 
     /**
-     * Contestant ids: 1 Orion128, 2 Nova64, 3 Alice64.
-     * Uses the same depth-1 expectiminimax policy as the completed tournament.
+     * ID соперников: 1 Orion128, 2 V3, 3 V4, 4 V5.
+     * Для всех моделей используется одинаковый поиск глубины 1.
      */
     fun chooseMove(
         position: Position,
@@ -56,9 +55,10 @@ internal object NeuralContestants {
         contestant: Int
     ): Move {
         val evaluator = when (contestant) {
-            1 -> orion
-            2 -> nova
-            3 -> alice
+            1 -> orion128
+            2 -> v3
+            3 -> v4
+            4 -> v5
             else -> null
         } ?: error("Trained contestant $contestant is not loaded")
 
