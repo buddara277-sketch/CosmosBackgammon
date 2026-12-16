@@ -77,6 +77,7 @@ jobs:
           COSMOS_MEGA_TEACHER_V5_SNAPSHOT: ${{ github.workspace }}/app/build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
           COSMOS_MEGA_TEACHER_TEACHER_SNAPSHOT: ${{ github.workspace }}/build/mega-teacher-training/mega-teacher-model.txt
           COSMOS_MEGA_TEACHER_MATCH_MAX_TURNS: '700'
+          COSMOS_MEGA_TEACHER_REPORT_DIR: ${{ github.workspace }}/build/mega-teacher-training
           COSMOS_MEGA_TEACHER_WEIGHT: '0.10'
         run: |
           seed=$((20261223 + ${{ matrix.shard }} * 524365))
