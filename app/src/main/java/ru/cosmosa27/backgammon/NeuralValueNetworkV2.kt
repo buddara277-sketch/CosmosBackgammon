@@ -396,6 +396,80 @@ internal class NeuralValueNetworkV2 private constructor(
         )
     }
 
+
+    /**
+     * Fine-tunes only the 12 appended strategic input columns.
+     * Every V5 parameter and optimizer moment is deliberately immutable.
+     */
+    internal fun trainStrategicFeaturesOnly(
+        input: FloatArray,
+        target: Double,
+        learningRate: Double
+    ): TrainStats {
+        require(inputSize == STRATEGIC_INPUTS) { "Strategic-only training requires 206 inputs" }
+        require(input.size == inputSize && target in 0.0..1.0)
+        require(learningRate > 0.0 && learningRate.isFinite())
+        val pass = forward(input)
+        val probability = sigmoid(pass.logit.toDouble())
+        val outputDelta = (probability - target).toFloat()
+        val secondDelta = FloatArray(hidden)
+        for (i in 0 until hidden) {
+            secondDelta[i] = outputDelta * w3[i] * if (pass.second[i] > 0f) 1f else 0f
+        }
+        val firstDelta = FloatArray(hidden)
+        for (i in 0 until hidden) {
+            var propagated = 0f
+            for (j in 0 until hidden) propagated += secondDelta[j] * w2[j][i]
+            firstDelta[i] = propagated * if (pass.first[i] > 0f) 1f else 0f
+        }
+
+        strategicInputOptimizerStep++
+        val c1 = 1.0 - 0.9.pow(strategicInputOptimizerStep)
+        val c2 = 1.0 - 0.999.pow(strategicInputOptimizerStep)
+        val rate = learningRate.toFloat()
+        var strategicGradSquared = 0.0
+        for (i in 0 until hidden) {
+            for (j in INPUTS until STRATEGIC_INPUTS) {
+                val gradient = firstDelta[i] * input[j]
+                strategicGradSquared += gradient.toDouble() * gradient.toDouble()
+                adam(w1[i], mw1[i], vw1[i], j, gradient, rate, c1, c2)
+            }
+        }
+        val loss = max(pass.logit.toDouble(), 0.0) -
+            pass.logit.toDouble() * target + ln1p(exp(-kotlin.math.abs(pass.logit.toDouble())))
+        return TrainStats(
+            loss = loss,
+            probability = probability,
+            gradNorm1 = sqrt(strategicGradSquared),
+            gradNorm2 = 0.0,
+            gradNorm3 = 0.0
+        )
+    }
+
+    /** Exact guard used by tests to prove the original V5 network and Adam state did not drift. */
+    internal fun frozenCoreMatches(reference: NeuralValueNetworkV2): Boolean {
+        if (inputSize != STRATEGIC_INPUTS || reference.inputSize != INPUTS) return false
+        fun sameRows(left: Array<FloatArray>, right: Array<FloatArray>, columns: Int = -1): Boolean =
+            left.indices.all { i ->
+                val count = if (columns < 0) left[i].size else columns
+                (0 until count).all { j -> left[i][j].toBits() == right[i][j].toBits() }
+            }
+        fun same(left: FloatArray, right: FloatArray): Boolean =
+            left.size == right.size && left.indices.all { left[it].toBits() == right[it].toBits() }
+        return optimizerStep == reference.optimizerStep &&
+            scheduleTotalSteps == reference.scheduleTotalSteps &&
+            sameRows(w1, reference.w1, INPUTS) &&
+            same(b1, reference.b1) && sameRows(mw1, reference.mw1, INPUTS) &&
+            same(mb1, reference.mb1) && sameRows(vw1, reference.vw1, INPUTS) &&
+            same(vb1, reference.vb1) && sameRows(w2, reference.w2) &&
+            same(b2, reference.b2) && sameRows(mw2, reference.mw2) &&
+            same(mb2, reference.mb2) && sameRows(vw2, reference.vw2) &&
+            same(vb2, reference.vb2) && same(w3, reference.w3) &&
+            b3.toBits() == reference.b3.toBits() && same(mw3, reference.mw3) &&
+            mb3.toBits() == reference.mb3.toBits() && same(vw3, reference.vw3) &&
+            vb3.toBits() == reference.vb3.toBits()
+    }
+
     private fun adamScalar(gradient: Float, rate: Float, c1: Double, c2: Double) {
         val g = gradient
         mb3 = 0.9f * mb3 + 0.1f * g
