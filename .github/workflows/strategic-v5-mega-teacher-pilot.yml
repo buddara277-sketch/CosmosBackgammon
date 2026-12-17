@@ -1,13 +1,6 @@
 name: Strategic V5 — Mega Teacher 100-game screening
 
 on:
-  push:
-    branches:
-      - dev/strategic-v5-mega-teacher
-    paths:
-      - .github/workflows/strategic-v5-mega-teacher-pilot.yml
-      - app/src/main/java/ru/cosmosa27/backgammon/**
-      - app/src/test/java/ru/cosmosa27/backgammon/MegaTeacher*
   workflow_dispatch:
 
 permissions:
