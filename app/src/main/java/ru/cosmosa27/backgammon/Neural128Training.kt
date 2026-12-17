@@ -275,6 +275,7 @@ internal object Neural128Training {
 
 
     /**
+     * Experimental path: preserves the V5 core and trains only the appended strategic inputs.
      * Frozen-teacher data generation: V5 plays both colors and is never updated.
      * TD(lambda) targets use frozen V5 bootstrap values; only appended strategic
      * input columns are optimized in the 206-input candidate.
