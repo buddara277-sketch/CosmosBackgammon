@@ -350,9 +350,10 @@ internal object Neural128Training {
                     val rate = continuationLearningRate(baseRate, scheduleStep, estimatedSteps)
                     lrMin = minOf(lrMin, rate)
                     lrMax = maxOf(lrMax, rate)
+                    val selected = snapshot[random.nextInt(snapshot.size)]
                     val stats = model.trainStrategicFeaturesOnly(
-                        snapshot[random.nextInt(snapshot.size)].features,
-                        snapshot[random.nextInt(snapshot.size)].target,
+                        selected.features,
+                        selected.target,
                         rate
                     )
                     lossSum += stats.loss
