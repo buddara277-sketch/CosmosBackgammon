@@ -23,7 +23,7 @@ concurrency:
 jobs:
   strategic-v6-pilot:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,12 +56,15 @@ jobs:
           mkdir -p app/build/neural-training-128
           cp app/build/v5-source-artifact/cosmos-narde-mlp-v5-latest.txt app/build/neural-training-128/
           rm -rf app/build/v5-source-artifact
-      - name: Generate 1000 frozen-V5 games, train only 12 strategic inputs, then run 400-game paired V5 match
+      - name: Generate 50 frozen-V5 depth-2 games, train only 12 strategic inputs, then run 100-game depth-2 paired screen
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.Neural128StrategicV6TrainingTest
-          -Dcosmos.neural128.strategic.games=1000
+          -Dcosmos.neural128.strategic.games=50
           -Dcosmos.neural128.strategic.seed=20261217
+          -Dcosmos.neural128.strategic.searchDepth=2
+          -Dcosmos.neural128.strategic.matchGames=100
+          -Dcosmos.neural128.strategic.matchSeed=20261219
           -Dcosmos.neural128.initialSnapshot=build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
           -Dcosmos.neural128.maxTurns=700
       - name: Verify the strategic training and tournament actually ran
