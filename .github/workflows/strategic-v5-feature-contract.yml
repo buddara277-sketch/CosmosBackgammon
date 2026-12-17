@@ -1,0 +1,58 @@
+name: Strategic V5 feature contract
+
+on:
+  push:
+    branches:
+      - dev/strategic-v5-mega-teacher
+    paths:
+      - .github/workflows/strategic-v5-feature-contract.yml
+      - app/src/main/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2.kt
+      - app/src/main/java/ru/cosmosa27/backgammon/StrategicPositionFeatures.kt
+      - app/src/test/java/ru/cosmosa27/backgammon/StrategicFeatureExpansionTest.kt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strategic-v5-feature-contract
+  cancel-in-progress: false
+
+jobs:
+  feature-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev/strategic-v5-mega-teacher
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile and run strategic feature contract tests
+        run: gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks --tests ru.cosmosa27.backgammon.StrategicFeatureExpansionTest
+      - name: Verify the test was executed
+        run: |
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          cases = []
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"):
+              root = ET.parse(path).getroot()
+              cases += [c for c in root.iter("testcase") if "StrategicFeatureExpansionTest" in c.attrib.get("classname", "")]
+          if not cases:
+              sys.exit("Strategic feature contract tests were not executed.")
+          skipped = [c for c in cases if c.find("skipped") is not None]
+          failed = [c for c in cases if c.find("failure") is not None or c.find("error") is not None]
+          if skipped or failed:
+              sys.exit(f"Strategic feature contract failed: skipped={len(skipped)}, failed={len(failed)}")
+          print(f"Verified {len(cases)} strategic feature contract tests.")
+          PY
