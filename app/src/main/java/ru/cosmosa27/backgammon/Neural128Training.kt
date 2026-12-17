@@ -273,6 +273,137 @@ internal object Neural128Training {
         )
     }
 
+
+    /**
+     * Frozen-teacher data generation: V5 plays both colors and is never updated.
+     * TD(lambda) targets use frozen V5 bootstrap values; only appended strategic
+     * input columns are optimized in the 206-input candidate.
+     */
+    fun trainStrategicOnlyFromFrozenV5(
+        selfPlayGames: Int,
+        seed: Int,
+        maxTurnsPerGame: Int = 700,
+        initialSnapshot: String,
+        lambda: Double = 0.7,
+        checkpointEveryGames: Int = 250,
+        onCheckpoint: ((Int, String) -> Unit)? = null
+    ): Report {
+        require(selfPlayGames > 0 && maxTurnsPerGame > 0 && lambda in 0.0..1.0)
+        require(checkpointEveryGames > 0)
+        val frozenV5 = NeuralValueNetworkV2.deserialize(initialSnapshot)
+        require(frozenV5.inputFeatureCount == NeuralValueNetworkV2.INPUTS)
+        val model = frozenV5.withStrategicFeatures()
+        val random = Random(seed)
+        val replay = ArrayDeque<Sample>()
+        val checkpoints = linkedMapOf<Int, String>()
+        val diagnostics = StringBuilder()
+        var completed = 0
+        var positionCount = 0
+        var totalTurns = 0
+        var whiteWins = 0
+        var blackWins = 0
+        var updates = 0L
+        var lossSum = 0.0
+        var lrMin = Double.POSITIVE_INFINITY
+        var lrMax = 0.0
+        val estimatedSteps = selfPlayGames.toLong() * 32L
+        var scheduleStep = 0L
+        val baseRate = 0.0005
+
+        for (gameIndex in 0 until selfPlayGames) {
+            val result = playSelfPlayGame(
+                evaluator = frozenV5,
+                random = Random(seed.toLong() + 700001L * (gameIndex + 1)),
+                maxTurns = maxTurnsPerGame,
+                epsilon = 0.02,
+                searchDepth = 1
+            ) ?: continue
+            completed++
+            totalTurns += result.turns
+            if (result.winner == Side.WHITE) whiteWins++ else blackWins++
+            val fresh = ArrayList<Sample>(result.samples.size)
+            var futureReturn = 0.0
+            for (index in result.samples.indices.reversed()) {
+                val current = result.samples[index]
+                val target = if (index == result.samples.lastIndex) {
+                    terminalTarget(result.winner, current.side)
+                } else {
+                    val next = result.samples[index + 1]
+                    tdLambdaTarget(
+                        currentSide = current.side,
+                        nextSide = next.side,
+                        nextProbability = frozenV5.probability(next.position, next.side),
+                        futureReturn = futureReturn,
+                        lambda = lambda
+                    )
+                }
+                futureReturn = target
+                val sample = Sample(model.encode(current.position, current.side), target)
+                fresh += sample
+                replay.addLast(sample)
+                if (replay.size > 50000) replay.removeFirst()
+            }
+            positionCount += fresh.size
+            val snapshot = replay.toList()
+            repeat(32) {
+                if (snapshot.isNotEmpty()) {
+                    val rate = continuationLearningRate(baseRate, scheduleStep, estimatedSteps)
+                    lrMin = minOf(lrMin, rate)
+                    lrMax = maxOf(lrMax, rate)
+                    val stats = model.trainStrategicFeaturesOnly(
+                        snapshot[random.nextInt(snapshot.size)].features,
+                        snapshot[random.nextInt(snapshot.size)].target,
+                        rate
+                    )
+                    lossSum += stats.loss
+                    updates++
+                    scheduleStep++
+                }
+            }
+            if ((gameIndex + 1) % 50 == 0 || gameIndex == selfPlayGames - 1) {
+                diagnostics.appendLine(
+                    "game=${gameIndex + 1}, completed=$completed, positions=$positionCount" +
+                        ", avgTurns=${if (completed == 0) 0.0 else totalTurns.toDouble() / completed}" +
+                        ", avgLoss=${if (updates == 0L) 0.0 else lossSum / updates}" +
+                        ", strategicUpdates=$updates, replay=${replay.size}"
+                )
+                lossSum = 0.0
+            }
+            if ((gameIndex + 1) % checkpointEveryGames == 0) {
+                val snapshotText = model.serialize()
+                checkpoints[gameIndex + 1] = snapshotText
+                onCheckpoint?.invoke(gameIndex + 1, snapshotText)
+            }
+        }
+        require(completed == selfPlayGames) { "Only $completed/$selfPlayGames frozen V5 games completed" }
+        val finalSnapshot = model.serialize()
+        if (selfPlayGames !in checkpoints) checkpoints[selfPlayGames] = finalSnapshot
+        require(model.frozenCoreMatches(frozenV5)) { "Frozen V5 core changed during strategic-only training" }
+        return Report(
+            requestedSelfPlayGames = selfPlayGames,
+            completedSelfPlayGames = completed,
+            selfPlayPositions = positionCount,
+            outputMin = 0.0,
+            outputMax = 1.0,
+            outputMean = 0.0,
+            diagnostics = diagnostics.toString(),
+            modelSnapshot = finalSnapshot,
+            latestSnapshot = finalSnapshot,
+            checkpoints = checkpoints,
+            whitePositiveRate = whiteWins.toDouble() / completed,
+            blackPositiveRate = blackWins.toDouble() / completed,
+            averageTurns = totalTurns.toDouble() / completed,
+            learningRateMin = if (lrMin.isFinite()) lrMin else 0.0,
+            learningRateMax = lrMax,
+            learningRateUpdates = scheduleStep,
+            inputFeatures = model.inputFeatureCount,
+            initializedFromOrion = false,
+            initializationDiagnostic = "Frozen V5 generated all trajectories; only 12 strategic input columns updated",
+            zBalanceValid = whiteWins.toDouble() / completed in 0.45..0.55 &&
+                blackWins.toDouble() / completed in 0.45..0.55
+        )
+    }
+
     private fun playSelfPlayGame(
         evaluator: NeuralValueNetworkV2,
         random: Random,
