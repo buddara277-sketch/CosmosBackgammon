@@ -91,11 +91,9 @@ class StrategicFeatureExpansionTest {
         points[Side.WHITE.pointAt(8)] = 2
         points[Side.WHITE.pointAt(9)] = 2
         points[Side.WHITE.pointAt(10)] = 3
-        points[Side.BLACK.pointAt(3)] = -2
-        points[Side.BLACK.pointAt(12)] = -2
-        points[Side.BLACK.pointAt(18)] = -2
-        points[Side.BLACK.pointAt(20)] = -2
-        points[Side.BLACK.pointAt(22)] = -2
+        val blackPoints = (0 until 24).filter { points[it] == 0 }.take(6)
+        val blackCounts = listOf(3, 3, 3, 2, 2, 2)
+        blackPoints.forEachIndexed { index, point -> points[point] = -blackCounts[index] }
         return Position(points)
     }
 
