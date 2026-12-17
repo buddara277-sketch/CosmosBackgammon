@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/strategic-v6-pilot.yml
       - app/src/main/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2.kt
+      - app/src/main/java/ru/cosmosa27/backgammon/Neural128Training.kt
       - app/src/test/java/ru/cosmosa27/backgammon/Neural128StrategicV6TrainingTest.kt
       - app/build.gradle.kts
   workflow_dispatch:
@@ -55,7 +56,7 @@ jobs:
           mkdir -p app/build/neural-training-128
           cp app/build/v5-source-artifact/cosmos-narde-mlp-v5-latest.txt app/build/neural-training-128/
           rm -rf app/build/v5-source-artifact
-      - name: Train 1000 self-play games with 12 strategic inputs and run 400-game paired V5 match
+      - name: Generate 1000 frozen-V5 games, train only 12 strategic inputs, then run 400-game paired V5 match
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.Neural128StrategicV6TrainingTest
@@ -73,7 +74,7 @@ jobs:
               root = ET.parse(path).getroot()
               cases += [c for c in root.iter("testcase") if "Neural128StrategicV6TrainingTest" in c.attrib.get("classname", "")]
           if not cases:
-              sys.exit("Strategic V6 validation failed: training test was not executed.")
+              sys.exit("Frozen-V5 strategic-only validation failed: training test was not executed.")
           skipped = [c for c in cases if c.find("skipped") is not None]
           failed = [c for c in cases if c.find("failure") is not None or c.find("error") is not None]
           if skipped or failed:
