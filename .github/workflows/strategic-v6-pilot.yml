@@ -17,7 +17,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: strategic-v6-pilot
+  group: strategic-v6-frozen-core-pilot
   cancel-in-progress: false
 
 jobs:
