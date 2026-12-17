@@ -1,0 +1,137 @@
+package ru.cosmosa27.backgammon
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Controlled V6 experiment: continue the frozen V5 champion with 12 strategic inputs.
+ * No Mega Teacher labels, no production model changes, and no APK promotion.
+ */
+class Neural128StrategicV6TrainingTest {
+    @Test
+    fun trainsStrategicV6FromFrozenV5AndChallengesV5WhenRequested() {
+        val games = System.getProperty("cosmos.neural128.strategic.games")?.toIntOrNull() ?: 0
+        assumeTrue("Set -Dcosmos.neural128.strategic.games=1000 to run the pilot", games > 0)
+
+        val sourcePath = System.getProperty("cosmos.neural128.initialSnapshot")
+            ?: error("Frozen V5 checkpoint path is required")
+        val sourceFile = File(sourcePath)
+        assertTrue("Frozen V5 checkpoint is missing: ${sourceFile.absolutePath}", sourceFile.isFile)
+        val v5Snapshot = sourceFile.readText().trim()
+        assertTrue("Source must be a native 194-input V5 checkpoint", v5Snapshot.startsWith("COSMOS_NARDE_MLP_V2_NARDEAI"))
+
+        val frozenV5 = NeuralValueNetworkV2.deserialize(v5Snapshot)
+        assertEquals("Source checkpoint must contain the original 194 inputs", NeuralValueNetworkV2.INPUTS, frozenV5.inputFeatureCount)
+        assertEquals("V5 checkpoint round-trip must preserve weights and Adam state", v5Snapshot, frozenV5.serialize().trim())
+
+        // Verify exact functional equivalence on the real frozen V5 artifact before training.
+        val expandedBeforeTraining = frozenV5.withStrategicFeatures()
+        assertEquals(NeuralValueNetworkV2.STRATEGIC_INPUTS, expandedBeforeTraining.inputFeatureCount)
+        assertEquals(0.0, expandedBeforeTraining.strategicInputWeightNorm(), 0.0)
+        for (side in Side.values()) {
+            assertEquals(
+                "Expansion must preserve the real V5 prediction before learning: side=$side",
+                frozenV5.value(Position.initial(), side),
+                expandedBeforeTraining.value(Position.initial(), side),
+                1e-12
+            )
+        }
+
+        val seed = System.getProperty("cosmos.neural128.strategic.seed")?.toIntOrNull() ?: 20261217
+        val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
+        val training = Neural128Training.train(
+            selfPlayGames = games,
+            seed = seed,
+            maxTurnsPerGame = maxTurns,
+            initialSnapshot = v5Snapshot,
+            epsilonStart = 0.05,
+            epsilonEnd = 0.02,
+            lambda = 0.7,
+            searchDepth = 1,
+            checkpointEveryGames = 250,
+            useStrategicFeatures = true
+        )
+
+        assertEquals("Every requested strategic self-play game must complete", games, training.completedSelfPlayGames)
+        assertEquals("Strategic V6 must use 206 inputs", NeuralValueNetworkV2.STRATEGIC_INPUTS, training.inputFeatures)
+        assertTrue("Both colors must contribute balanced trajectories", training.zBalanceValid)
+
+        val trainedModel = NeuralValueNetworkV2.deserialize(training.latestSnapshot)
+        assertEquals(NeuralValueNetworkV2.STRATEGIC_INPUTS, trainedModel.inputFeatureCount)
+        assertTrue("Strategic Adam clock must advance", trainedModel.strategicInputUpdates > 0L)
+        assertTrue("At least some new strategic input weights must be learned", trainedModel.strategicInputWeightNorm() > 0.0)
+
+        val directory = File("build/neural-training-128")
+        directory.mkdirs()
+        for ((game, snapshot) in training.checkpoints) {
+            File(directory, "strategic_v6_${game}g.txt").writeText(snapshot)
+        }
+        val candidateFile = File(directory, "cosmos-narde-mlp-v6-strategic-latest.txt")
+        candidateFile.writeText(training.latestSnapshot)
+
+        val trainingReport = buildString {
+            appendLine("COSMOS STRATEGIC V6 PILOT")
+            appendLine("initializedFromFrozenV5=true")
+            appendLine("sourceCheckpoint=${sourceFile.name}")
+            appendLine("baselineArchitecture=194-128-128-1")
+            appendLine("candidateArchitecture=206-128-128-1")
+            appendLine("strategicFeatures=12")
+            appendLine("selfPlayGames=${training.completedSelfPlayGames}")
+            appendLine("searchDepth=1")
+            appendLine("epsilonStart=0.05")
+            appendLine("epsilonEnd=0.02")
+            appendLine("lambda=0.7")
+            appendLine("optimizerUpdates=${trainedModel.optimizerUpdates}")
+            appendLine("strategicInputUpdates=${trainedModel.strategicInputUpdates}")
+            appendLine("strategicInputWeightNorm=${trainedModel.strategicInputWeightNorm()}")
+            appendLine("whitePositiveRate=${training.whitePositiveRate}")
+            appendLine("blackPositiveRate=${training.blackPositiveRate}")
+            appendLine("averageTurns=${training.averageTurns}")
+            appendLine("learningRateMin=${training.learningRateMin}")
+            appendLine("learningRateMax=${training.learningRateMax}")
+            appendLine("zBalanceValid=${training.zBalanceValid}")
+            appendLine("initializationDiagnostic=${training.initializationDiagnostic}")
+            appendLine()
+            append(training.diagnostics)
+        }
+        File(directory, "strategic-v6-training-report.txt").writeText(trainingReport)
+        println(trainingReport)
+
+        // Same frozen V5 evaluator and same depth-1 search on both sides;
+        // only the candidate has 12 additional trained strategic inputs.
+        val match = PairedTournament.runAgainstV2(
+            candidateSnapshot = training.latestSnapshot,
+            championSnapshot = v5Snapshot,
+            games = 400,
+            seed = 20261218,
+            maxTurnsPerGame = maxTurns,
+            searchDepth = 1
+        )
+        val matchReport = buildString {
+            appendLine("STRATEGIC V6 (206 INPUTS) vs FROZEN V5 (194 INPUTS)")
+            appendLine("games=${match.games}")
+            appendLine("completed=${match.completedGames}")
+            appendLine("strategicV6Wins=${match.candidateWins}")
+            appendLine("frozenV5Wins=${match.orionWins}")
+            appendLine("winRate=${match.winRate}")
+            appendLine("wilsonLower95=${match.confidenceLower95}")
+            appendLine("qualifiesAsChampion=${match.qualifiesAsChampion}")
+            appendLine("averageTurns=${match.averageTurns}")
+            appendLine("candidateWhiteWins=${match.candidateWhiteWins}")
+            appendLine("candidateBlackWins=${match.candidateBlackWins}")
+            appendLine("pairsOneToOne=${match.tiedPairs}")
+            appendLine("pairsTwoToZeroOrZeroToTwo=${match.decisivePairs}")
+            appendLine("pairedSeeds=true")
+            appendLine("colorSwap=true")
+            appendLine("seed=20261218")
+            appendLine("searchDepth=1")
+            appendLine("maxTurns=$maxTurns")
+        }
+        File(directory, "strategic-v6-vs-v5-400-game-report.txt").writeText(matchReport)
+        println(matchReport)
+        assertEquals("All 400 paired strategic V6/V5 games must finish", 400, match.completedGames)
+    }
+}
