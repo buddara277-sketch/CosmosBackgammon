@@ -100,12 +100,12 @@ class StrategicFeatureExpansionTest {
     private fun positionWithDistributedCheckers(): Position {
         val points = MutableList(24) { 0 }
         val whiteProgress = listOf(0, 2, 4, 7, 9, 12, 14, 16, 18, 20, 22)
-        val blackProgress = listOf(1, 3, 5, 8, 10, 13, 15, 17, 19, 21, 23)
         whiteProgress.forEachIndexed { index, progress ->
             points[Side.WHITE.pointAt(progress)] = if (index < 4) 2 else 1
         }
-        blackProgress.forEachIndexed { index, progress ->
-            points[Side.BLACK.pointAt(progress)] = -(if (index < 4) 2 else 1)
+        val blackPoints = (0 until 24).filter { points[it] == 0 }.take(11)
+        blackPoints.forEachIndexed { index, point ->
+            points[point] = -(if (index < 4) 2 else 1)
         }
         return Position(points, whiteOff = 0, blackOff = 0)
     }
