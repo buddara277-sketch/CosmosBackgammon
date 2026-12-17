@@ -8,6 +8,7 @@ on:
       - .github/workflows/strategic-v6-pilot.yml
       - app/src/main/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2.kt
       - app/src/test/java/ru/cosmosa27/backgammon/Neural128StrategicV6TrainingTest.kt
+      - app/build.gradle.kts
   workflow_dispatch:
 
 permissions:
@@ -47,7 +48,13 @@ jobs:
           run-id: 48783626724
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          path: app/build/neural-training-128
+          path: app/build/v5-source-artifact
+      - name: Prepare clean strategic V6 output directory
+        run: |
+          test -s app/build/v5-source-artifact/cosmos-narde-mlp-v5-latest.txt
+          mkdir -p app/build/neural-training-128
+          cp app/build/v5-source-artifact/cosmos-narde-mlp-v5-latest.txt app/build/neural-training-128/
+          rm -rf app/build/v5-source-artifact
       - name: Train 1000 self-play games with 12 strategic inputs and run 400-game paired V5 match
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
