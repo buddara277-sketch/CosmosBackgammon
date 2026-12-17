@@ -8,7 +8,7 @@ import java.io.File
 
 /**
  * Controlled V6 experiment: continue the frozen V5 champion with 12 strategic inputs.
- * No Mega Teacher labels, no production model changes, and no APK promotion.
+ * Frozen V5 trajectories; only 12 appended input columns are trainable.
  */
 class Neural128StrategicV6TrainingTest {
     @Test
@@ -51,17 +51,13 @@ class Neural128StrategicV6TrainingTest {
 
         val seed = System.getProperty("cosmos.neural128.strategic.seed")?.toIntOrNull() ?: 20261217
         val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
-        val training = Neural128Training.train(
+        val training = Neural128Training.trainStrategicOnlyFromFrozenV5(
             selfPlayGames = games,
             seed = seed,
             maxTurnsPerGame = maxTurns,
             initialSnapshot = v5Snapshot,
-            epsilonStart = 0.05,
-            epsilonEnd = 0.02,
             lambda = 0.7,
-            searchDepth = 1,
-            checkpointEveryGames = 250,
-            useStrategicFeatures = true
+            checkpointEveryGames = 250
         )
 
         assertEquals("Every requested strategic self-play game must complete", games, training.completedSelfPlayGames)
@@ -72,6 +68,8 @@ class Neural128StrategicV6TrainingTest {
         assertEquals(NeuralValueNetworkV2.STRATEGIC_INPUTS, trainedModel.inputFeatureCount)
         assertTrue("Strategic Adam clock must advance", trainedModel.strategicInputUpdates > 0L)
         assertTrue("At least some new strategic input weights must be learned", trainedModel.strategicInputWeightNorm() > 0.0)
+        assertTrue("All original V5 weights and Adam moments must remain bit-identical",
+            trainedModel.frozenCoreMatches(frozenV5))
 
         val directory = File("build/neural-training-128")
         directory.mkdirs()
@@ -82,7 +80,7 @@ class Neural128StrategicV6TrainingTest {
         candidateFile.writeText(training.latestSnapshot)
 
         val trainingReport = buildString {
-            appendLine("COSMOS STRATEGIC V6 PILOT")
+            appendLine("COSMOS FROZEN-V5 STRATEGIC-ONLY PILOT")
             appendLine("initializedFromFrozenV5=true")
             appendLine("sourceCheckpoint=${sourceFile.name}")
             appendLine("baselineArchitecture=194-128-128-1")
