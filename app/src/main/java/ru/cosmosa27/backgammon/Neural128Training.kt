@@ -286,10 +286,12 @@ internal object Neural128Training {
         maxTurnsPerGame: Int = 700,
         initialSnapshot: String,
         lambda: Double = 0.7,
+        searchDepth: Int = 2,
         checkpointEveryGames: Int = 250,
         onCheckpoint: ((Int, String) -> Unit)? = null
     ): Report {
         require(selfPlayGames > 0 && maxTurnsPerGame > 0 && lambda in 0.0..1.0)
+        require(searchDepth >= 1)
         require(checkpointEveryGames > 0)
         val frozenV5 = NeuralValueNetworkV2.deserialize(initialSnapshot)
         require(frozenV5.inputFeatureCount == NeuralValueNetworkV2.INPUTS)
@@ -317,7 +319,7 @@ internal object Neural128Training {
                 random = Random(seed.toLong() + 700001L * (gameIndex + 1)),
                 maxTurns = maxTurnsPerGame,
                 epsilon = 0.02,
-                searchDepth = 1
+                searchDepth = searchDepth
             ) ?: continue
             completed++
             totalTurns += result.turns
