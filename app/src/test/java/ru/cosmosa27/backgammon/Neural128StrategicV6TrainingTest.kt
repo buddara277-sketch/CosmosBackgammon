@@ -14,7 +14,7 @@ class Neural128StrategicV6TrainingTest {
     @Test
     fun trainsStrategicV6FromFrozenV5AndChallengesV5WhenRequested() {
         val games = System.getProperty("cosmos.neural128.strategic.games")?.toIntOrNull() ?: 0
-        assumeTrue("Set -Dcosmos.neural128.strategic.games=1000 to run the pilot", games > 0)
+        assumeTrue("Set -Dcosmos.neural128.strategic.games to run the pilot", games > 0)
 
         val sourcePath = System.getProperty("cosmos.neural128.initialSnapshot")
             ?: error("Frozen V5 checkpoint path is required")
@@ -51,13 +51,17 @@ class Neural128StrategicV6TrainingTest {
 
         val seed = System.getProperty("cosmos.neural128.strategic.seed")?.toIntOrNull() ?: 20261217
         val maxTurns = System.getProperty("cosmos.neural128.maxTurns")?.toIntOrNull() ?: 700
+        val searchDepth = System.getProperty("cosmos.neural128.strategic.searchDepth")?.toIntOrNull() ?: 2
+        val matchGames = System.getProperty("cosmos.neural128.strategic.matchGames")?.toIntOrNull() ?: 100
+        val matchSeed = System.getProperty("cosmos.neural128.strategic.matchSeed")?.toIntOrNull() ?: 20261218
         val training = Neural128Training.trainStrategicOnlyFromFrozenV5(
             selfPlayGames = games,
             seed = seed,
             maxTurnsPerGame = maxTurns,
             initialSnapshot = v5Snapshot,
             lambda = 0.7,
-            checkpointEveryGames = 250
+            searchDepth = searchDepth,
+            checkpointEveryGames = 10
         )
 
         assertEquals("Every requested strategic self-play game must complete", games, training.completedSelfPlayGames)
@@ -87,7 +91,7 @@ class Neural128StrategicV6TrainingTest {
             appendLine("candidateArchitecture=206-128-128-1")
             appendLine("strategicFeatures=12")
             appendLine("selfPlayGames=${training.completedSelfPlayGames}")
-            appendLine("searchDepth=1")
+            appendLine("searchDepth=$searchDepth")
             appendLine("epsilonStart=0.05")
             appendLine("epsilonEnd=0.02")
             appendLine("lambda=0.7")
@@ -112,10 +116,10 @@ class Neural128StrategicV6TrainingTest {
         val match = PairedTournament.runAgainstV2(
             candidateSnapshot = training.latestSnapshot,
             championSnapshot = v5Snapshot,
-            games = 400,
-            seed = 20261218,
+            games = matchGames,
+            seed = matchSeed,
             maxTurnsPerGame = maxTurns,
-            searchDepth = 1
+            searchDepth = searchDepth
         )
         val matchReport = buildString {
             appendLine("STRATEGIC V6 (206 INPUTS) vs FROZEN V5 (194 INPUTS)")
@@ -133,12 +137,12 @@ class Neural128StrategicV6TrainingTest {
             appendLine("pairsTwoToZeroOrZeroToTwo=${match.decisivePairs}")
             appendLine("pairedSeeds=true")
             appendLine("colorSwap=true")
-            appendLine("seed=20261218")
-            appendLine("searchDepth=1")
+            appendLine("seed=$matchSeed")
+            appendLine("searchDepth=$searchDepth")
             appendLine("maxTurns=$maxTurns")
         }
         File(directory, "strategic-v6-vs-v5-400-game-report.txt").writeText(matchReport)
         println(matchReport)
-        assertEquals("All 400 paired strategic V6/V5 games must finish", 400, match.completedGames)
+        assertEquals("All paired strategic V6/V5 screening games must finish", matchGames, match.completedGames)
     }
 }
