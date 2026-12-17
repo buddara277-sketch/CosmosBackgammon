@@ -31,13 +31,22 @@ class Neural128StrategicV6TrainingTest {
         val expandedBeforeTraining = frozenV5.withStrategicFeatures()
         assertEquals(NeuralValueNetworkV2.STRATEGIC_INPUTS, expandedBeforeTraining.inputFeatureCount)
         assertEquals(0.0, expandedBeforeTraining.strategicInputWeightNorm(), 0.0)
-        for (side in Side.values()) {
-            assertEquals(
-                "Expansion must preserve the real V5 prediction before learning: side=$side",
-                frozenV5.value(Position.initial(), side),
-                expandedBeforeTraining.value(Position.initial(), side),
-                1e-12
-            )
+        val initialPosition = Position.initial()
+        val firstPath = Rules.legalMovePaths(initialPosition, Side.WHITE, listOf(6, 1), 0, false)
+            .firstOrNull().orEmpty()
+        val equivalencePositions = listOf(
+            initialPosition,
+            if (firstPath.isEmpty()) initialPosition else Rules.apply(initialPosition, Side.WHITE, firstPath.first())
+        )
+        for (position in equivalencePositions) {
+            for (side in Side.values()) {
+                assertEquals(
+                    "Expansion must preserve the real V5 prediction before learning: side=$side",
+                    frozenV5.value(position, side),
+                    expandedBeforeTraining.value(position, side),
+                    1e-12
+                )
+            }
         }
 
         val seed = System.getProperty("cosmos.neural128.strategic.seed")?.toIntOrNull() ?: 20261217
