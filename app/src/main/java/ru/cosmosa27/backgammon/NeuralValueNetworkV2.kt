@@ -239,6 +239,19 @@ internal class NeuralValueNetworkV2 private constructor(
     internal val optimizerUpdates: Long get() = optimizerStep
     internal val strategicInputUpdates: Long get() =
         if (inputSize == STRATEGIC_INPUTS) strategicInputOptimizerStep else 0L
+
+    /** L2 norm of the twelve added input columns; zero before strategic fine-tuning. */
+    internal fun strategicInputWeightNorm(): Double {
+        if (inputSize != STRATEGIC_INPUTS) return 0.0
+        var sum = 0.0
+        for (row in w1) {
+            for (index in INPUTS until STRATEGIC_INPUTS) {
+                val weight = row[index].toDouble()
+                sum += weight * weight
+            }
+        }
+        return sqrt(sum)
+    }
     internal val scheduledUpdates: Long get() = scheduleTotalSteps
 
     internal fun setScheduleTotalSteps(total: Long) {
