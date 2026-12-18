@@ -113,7 +113,7 @@ class Neural128StrategicV6TrainingTest {
         File(directory, "strategic-v6-training-report.txt").writeText(trainingReport)
         println(trainingReport)
 
-        // Same frozen V5 evaluator and same depth-1 search on both sides;
+        // Same frozen V5 evaluator and same configured search depth on both sides;
         // only the candidate has 12 additional trained strategic inputs.
         val match = PairedTournament.runAgainstV2(
             candidateSnapshot = training.latestSnapshot,
@@ -143,7 +143,7 @@ class Neural128StrategicV6TrainingTest {
             appendLine("searchDepth=$searchDepth")
             appendLine("maxTurns=$maxTurns")
         }
-        File(directory, "strategic-v6-vs-v5-400-game-report.txt").writeText(matchReport)
+        File(directory, "strategic-v6-vs-v5-screening-report.txt").writeText(matchReport)
         println(matchReport)
         assertEquals("All paired strategic V6/V5 screening games must finish", matchGames, match.completedGames)
     }
