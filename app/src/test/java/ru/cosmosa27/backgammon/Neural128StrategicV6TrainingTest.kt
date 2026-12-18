@@ -113,6 +113,8 @@ class Neural128StrategicV6TrainingTest {
         File(directory, "strategic-v6-training-report.txt").writeText(trainingReport)
         println(trainingReport)
 
+        if (System.getProperty("cosmos.neural128.strategic.skipMatch") == "true") return
+
         // Same frozen V5 evaluator and same configured search depth on both sides;
         // only the candidate has 12 additional trained strategic inputs.
         val match = PairedTournament.runAgainstV2(

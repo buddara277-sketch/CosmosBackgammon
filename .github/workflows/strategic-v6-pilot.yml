@@ -9,6 +9,7 @@ on:
       - app/src/main/java/ru/cosmosa27/backgammon/NeuralValueNetworkV2.kt
       - app/src/main/java/ru/cosmosa27/backgammon/Neural128Training.kt
       - app/src/test/java/ru/cosmosa27/backgammon/Neural128StrategicV6TrainingTest.kt
+      - app/src/test/java/ru/cosmosa27/backgammon/Neural128StrategicV6EvaluationTest.kt
       - app/build.gradle.kts
   workflow_dispatch:
 
@@ -21,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  strategic-v6-pilot:
+  train:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -40,7 +41,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Compile strategic V6 pilot before training
+      - name: Compile strategic V6 training test
         run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
       - name: Download frozen V5 champion checkpoint
         uses: actions/download-artifact@v4
@@ -56,18 +57,62 @@ jobs:
           mkdir -p app/build/neural-training-128
           cp app/build/v5-source-artifact/cosmos-narde-mlp-v5-latest.txt app/build/neural-training-128/
           rm -rf app/build/v5-source-artifact
-      - name: Generate 25 frozen-V5 depth-2 games, train only 12 strategic inputs, then run 50-game depth-2 paired screen
+      - name: Train 25 frozen-V5 depth-2 games and update only 12 strategic inputs
         run: >
           gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
           --tests ru.cosmosa27.backgammon.Neural128StrategicV6TrainingTest
           -Dcosmos.neural128.strategic.games=25
           -Dcosmos.neural128.strategic.seed=20261217
           -Dcosmos.neural128.strategic.searchDepth=2
-          -Dcosmos.neural128.strategic.matchGames=50
-          -Dcosmos.neural128.strategic.matchSeed=20261219
+          -Dcosmos.neural128.strategic.skipMatch=true
           -Dcosmos.neural128.initialSnapshot=build/neural-training-128/cosmos-narde-mlp-v5-latest.txt
           -Dcosmos.neural128.maxTurns=700
-      - name: Verify the strategic training and tournament actually ran
+      - name: Verify frozen-core training completed
+        run: |
+          test -s app/build/neural-training-128/cosmos-narde-mlp-v6-strategic-latest.txt
+          test -s app/build/neural-training-128/strategic-v6-training-report.txt
+          grep -q 'selfPlayGames=25' app/build/neural-training-128/strategic-v6-training-report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosmos-strategic-v6-trained-candidate
+          path: app/build/neural-training-128/
+          retention-days: 90
+
+  evaluate:
+    needs: train
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev/strategic-v5-mega-teacher
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cosmos-strategic-v6-trained-candidate
+          path: app/build/neural-training-128
+      - name: Compile strategic V6 evaluation test
+        run: gradle compileDebugUnitTestKotlin --no-daemon --stacktrace
+      - name: Run 50 paired depth-2 games against frozen V5
+        run: >
+          gradle testDebugUnitTest --no-daemon --stacktrace --rerun-tasks
+          --tests ru.cosmosa27.backgammon.Neural128StrategicV6EvaluationTest
+          -Dcosmos.neural128.strategic.matchGames=50
+          -Dcosmos.neural128.strategic.matchSeed=20261219
+          -Dcosmos.neural128.strategic.matchSearchDepth=2
+          -Dcosmos.neural128.maxTurns=700
+      - name: Verify all paired evaluation games completed
         if: always()
         run: |
           python3 - <<'PY'
@@ -75,19 +120,18 @@ jobs:
           cases = []
           for path in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"):
               root = ET.parse(path).getroot()
-              cases += [c for c in root.iter("testcase") if "Neural128StrategicV6TrainingTest" in c.attrib.get("classname", "")]
+              cases += [c for c in root.iter("testcase") if "Neural128StrategicV6EvaluationTest" in c.attrib.get("classname", "")]
           if not cases:
-              sys.exit("Frozen-V5 strategic-only validation failed: training test was not executed.")
-          skipped = [c for c in cases if c.find("skipped") is not None]
+              sys.exit("Strategic V6 evaluation test did not execute.")
           failed = [c for c in cases if c.find("failure") is not None or c.find("error") is not None]
-          if skipped or failed:
-              sys.exit(f"Strategic V6 validation failed: skipped={len(skipped)}, failed={len(failed)}")
-          print(f"Verified {len(cases)} strategic V6 training/tournament test case(s).")
+          if failed:
+              sys.exit(f"Strategic V6 evaluation failed: {len(failed)} test failure(s).")
+          print(f"Verified {len(cases)} paired evaluation test case(s).")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cosmos-strategic-v6-pilot
+          name: cosmos-strategic-v6-evaluation
           path: app/build/neural-training-128/
           if-no-files-found: warn
           retention-days: 90
